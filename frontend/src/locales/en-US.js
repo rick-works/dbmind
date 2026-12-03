@@ -2421,6 +2421,7 @@ export default {
   'settings.about.rel1.note2': 'Change requests now support Skip and Reopen with real persistence and activity-log entries; post-approval runs no longer propose the same SQL again or harvest SQL from the reply body.',
   'settings.about.rel1.note3': 'Each change card lists the read-only results actually collected after execution as verification evidence, and the request log gained a Decisions tab.',
   'settings.about.rel1.note4': 'Whole-database export and transfer log "table X written, N rows" per table, and a polling bug that left export dialog logs frozen and the final file unwritten is fixed.',
+  'settings.about.rel1.note5': 'Whole-database dump is easier to use: object types are now tabs with selected/total counts and multi-column lists; output writes tables before views and routines; DROP IF EXISTS now covers tables, views, procedures, functions, triggers and events; dumping only views or only functions no longer fails with a missing-parameter error.',
   'settings.about.rel2.version': 'v2.3.3',
   'settings.about.rel2.level': 'patch',
   'settings.about.rel2.date': '2026-11-27',

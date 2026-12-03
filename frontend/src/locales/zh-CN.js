@@ -2442,6 +2442,7 @@ export default {
   'settings.about.rel1.note2': '跳过与重新处理：跳过会真正落库并记进操作流水；审批后续跑不再重复提同一句 SQL，也不会从回答正文补建单。',
   'settings.about.rel1.note3': '执行后可验证：变更卡会展示真实跑过的只读回读结果作为证据，请求日志新增「审批依据」页签。',
   'settings.about.rel1.note4': '导出进度更清楚：整库导出/转存逐表输出「表 X 已写入 N 行」，并修复进度轮询失效导致对话框日志不刷新、完成后不落盘的问题。',
+  'settings.about.rel1.note5': '整库转储更顺手：对象类型改成页签（带「已选/总数」）、列表按多列网格铺开；导出顺序改为「表 → 视图/例程」，勾选 DROP IF EXISTS 时表、视图、存储过程、函数、触发器、事件都会先删；只勾视图或只勾函数等按类型导出不再报「缺少参数」。',
   'settings.about.rel2.version': 'v2.3.3',
   'settings.about.rel2.level': 'patch',
   'settings.about.rel2.date': '2026-11-27',

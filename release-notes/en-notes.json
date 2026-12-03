@@ -839,6 +839,7 @@
     "New Duty tab for scheduled AI checks: fixed interval, daily, or monthly at a chosen time, with four built-in templates (structure check, AI daily report, slow queries and indexes, capacity growth). Task name and prompt are now required.",
     "Change requests now support Skip and Reopen with real persistence and activity-log entries; post-approval runs no longer propose the same SQL again or harvest SQL from the reply body.",
     "Each change card lists the read-only results actually collected after execution as verification evidence, and the request log gained a Decisions tab.",
-    "Whole-database export and transfer log \"table X written, N rows\" per table, and a polling bug that left export dialog logs frozen and the final file unwritten is fixed."
+    "Whole-database export and transfer log \"table X written, N rows\" per table, and a polling bug that left export dialog logs frozen and the final file unwritten is fixed.",
+    "Whole-database dump is easier to use: object types are now tabs with selected/total counts and multi-column lists; output writes tables before views and routines; DROP IF EXISTS now covers tables, views, procedures, functions, triggers and events; dumping only views or only functions no longer fails with a missing-parameter error."
   ]
 }
