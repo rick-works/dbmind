@@ -1729,7 +1729,8 @@ async fn export_dump(
             }
             writeln!(out, "{};\n", ddl.trim().trim_end_matches(';')).map_err(io_error)?;
 
-            let rows = if req.include_data && req.format != Format::Ddl {
+            let with_data = req.include_data && req.format != Format::Ddl;
+            let rows = if with_data {
                 let mut sink = make_text_sink(Format::SqlInsert, &mut out, table, &req.pk, dialect)?;
                 pump_rows(state, id, req, table, dialect, &mut sink, task, &mut notices).await?
             } else {
@@ -1740,10 +1741,15 @@ async fn export_dump(
                 task.set_done(index as u64 + 1);
                 // 小表不到 LOG_ROWS(5000) 行时 pump_rows 一条日志都不写，
                 // 界面就只剩阶段占位看着像没日志。每张表收尾补一行可追溯的记录。
-                task.log(format!(
-                    "表 {} 已写入 {} 行（{}/{}）",
-                    table, rows, index + 1, tables.len()
-                ));
+                // 仅结构导出不读数据，说「已写入 0 行」会让人以为数据被导丢了。
+                task.log(if with_data {
+                    format!(
+                        "表 {} 已写入 {} 行（{}/{}）",
+                        table, rows, index + 1, tables.len()
+                    )
+                } else {
+                    format!("表 {} 已导出结构（{}/{}）", table, index + 1, tables.len())
+                });
             }
         }
         out.flush().map_err(io_error)?;
