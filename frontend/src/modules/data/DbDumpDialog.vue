@@ -71,7 +71,7 @@
       :logs="exportTask.logs"
       :canceling="exportTask.canceling"
       :backgroundable="true"
-      @cancel="exportTask.cancel(props.conn.id)"
+      @cancel="exportTask.cancel(ctx.connId)"
       @close="onTaskClose"
     />
   </el-dialog>
@@ -83,6 +83,7 @@ import { ref, computed, watch, onBeforeUnmount } from 'vue'
 import { ElMessage } from 'element-plus'
 import { t } from '../../utils/i18n'
 import { listTables, listProcedures, listTriggers, listEvents, exportDbStart } from '../../api'
+import { splitRoutines } from '../../utils/routines'
 import TaskProgressDialog from '../../common/TaskProgressDialog.vue'
 import { useExportTask } from '../../utils/useExportTask'
 
@@ -127,6 +128,16 @@ const allFunc = ref(false)
 const allProc = ref(false)
 const allTrigger = ref(false)
 const allEvent = ref(false)
+
+/**
+ * 打开那一刻钉住的连接与库。
+ *
+ * 弹窗开着的时候主界面仍可能切换连接（树的懒加载完成、标签页联动都会改 currentConnId），
+ * 各处请求若各读各的 `props.conn`，就会出现「表清单来自 A 连接、例程清单来自 B 连接」
+ * 的串台（真机：MySQL 的 demo 库配上一个 PostgreSQL 连接去查 events）。
+ * 所有请求与导出参数都用这份快照，与外部当前选中项解耦。
+ */
+const ctx = ref({ connId: '', connName: '', database: '' })
 // 转储走异步任务，显示进度条 + 实时日志 + 可取消 + 完成后自动下载
 const exportTask = useExportTask()
 // 转储进行中被卸载（换页、关窗）：关掉任务，别留一个孤儿轮询
@@ -162,24 +173,29 @@ const reset = () => {
 }
 
 const loadObjects = async (type) => {
-  const db = props.database
-  if (!db) return
+  const db = ctx.value.database
+  const connId = ctx.value.connId
+  if (!db || !connId) return
   try {
     switch (type) {
       case 'function':
-        // 后端暂无 listFunctions，先用空列表
-        funcs.value = []
+        // 函数与存储过程共用同一个清单接口（返回里带 routineType），
+        // 由下面 procedure 那一支一起填，这里不用再请求一次
         break
       case 'procedure':
-        { const list = await listProcedures(props.conn?.id, db)
-          procs.value = list.map(o => o.name || o.Name || o.PROCEDURE_NAME || String(o)) }
+        { const list = await listProcedures(connId, db)
+          // 这个清单同时包含存储过程与函数：以前全塞进「存储过程」，函数页签永远是 0/0，
+          // 而勾了函数会按「存储过程」去取定义（show create procedure 找不到）—— 按类型分开
+          const { procedures, functions } = splitRoutines(list)
+          procs.value = procedures
+          funcs.value = functions }
         break
       case 'trigger':
-        { const list = await listTriggers(props.conn?.id, db)
+        { const list = await listTriggers(connId, db)
           triggers.value = list.map(o => o.name || o.Name || o.TRIGGER_NAME || String(o)) }
         break
       case 'event':
-        { const list = await listEvents(props.conn?.id, db)
+        { const list = await listEvents(connId, db)
           events.value = list.map(o => o.name || o.Name || o.EVENT_NAME || String(o)) }
         break
     }
@@ -197,11 +213,13 @@ let loadSeq = 0
 watch(() => props.modelValue, (open) => {
   if (!open || !props.database || !props.conn) return
   const seq = ++loadSeq
+  // 钉住本次要导的连接与库，后面所有请求 / 导出都只认这份快照
+  ctx.value = { connId: props.conn.id, connName: props.conn.name || '', database: props.database }
   reset()
   loading.value = true
   ;(async () => {
     try {
-      const list = await listTables(props.conn.id, props.database)
+      const list = await listTables(ctx.value.connId, ctx.value.database)
       if (seq !== loadSeq) return
       tables.value = list.filter(t => (t.type || 'TABLE') === 'TABLE').map(t => t.name)
       views.value = list.filter(t => t.type === 'VIEW').map(t => t.name)
@@ -233,8 +251,9 @@ const toggleAllByType = (type, val) => {
 }
 
 const doDump = async () => {
-  const db = props.database
-  if (!db || totalSelected.value === 0) return
+  const db = ctx.value.database
+  const connId = ctx.value.connId
+  if (!db || !connId || totalSelected.value === 0) return
   const fmt = format.value
   // 落盘本次选择，下次打开沿用
   try {
@@ -262,9 +281,9 @@ const doDump = async () => {
   const dlFormat = (fmt === 'csv' || fmt === 'json' || fmt === 'excel') ? 'zip' : 'sql'
   // kind='dump'：任务中心把「整库 SQL 转存」与「表/查询结果导出」分开列；
   // title 带连接名与库名 —— 关掉弹窗之后，任务中心里这是唯一能认出它的信息
-  await exportTask.start(props.conn.id, payload, db, dlFormat, exportDbStart, {
+  await exportTask.start(connId, payload, db, dlFormat, exportDbStart, {
     kind: 'dump',
-    title: `${props.conn.name || ''} / ${db} · ${t('sync.kindDump')}`,
+    title: `${ctx.value.connName || ''} / ${db} · ${t('sync.kindDump')}`,
     database: db
   })
 }
