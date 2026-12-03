@@ -1,5 +1,5 @@
 <template>
-  <el-dialog v-model="visible" width="720px" :close-on-click-modal="false" append-to-body class="main-dialog dump-dialog">
+  <el-dialog v-model="visible" width="820px" :close-on-click-modal="false" append-to-body class="main-dialog dump-dialog">
     <template #header>
       <div class="dlg-title">
         <span class="dlg-title-ic"><el-icon :size="16"><Download /></el-icon></span>
@@ -7,9 +7,9 @@
       </div>
     </template>
     <el-form label-width="80px" size="small" v-loading="loading" :element-loading-text="$t('dump.loadingObjects')">
-        <!-- 导出格式 -->
+        <!-- 导出格式：SQL（结构+数据）已含数据，无需再单独勾「表数据」 -->
         <el-form-item :label="$t('dump.exportFormat')">
-          <el-radio-group v-model="format" @change="onFormatChange">
+          <el-radio-group v-model="format">
             <el-radio-button value="sql">{{ $t('dump.fmtSql') }}</el-radio-button>
             <el-radio-button value="sql-ddl">{{ $t('dump.fmtDdl') }}</el-radio-button>
           </el-radio-group>
@@ -19,94 +19,29 @@
         <el-form-item :label="$t('dump.commonOptions')">
           <div style="display:flex;flex-wrap:wrap;gap:4px 14px;">
             <el-checkbox v-model="opts.includeDrop">DROP IF EXISTS</el-checkbox>
-            <el-checkbox v-model="opts.includeData" :disabled="format === 'sql-ddl'">{{ $t('dump.includeData') }}</el-checkbox>
           </div>
         </el-form-item>
 
-        <!-- 对象类型选择 -->
-        <el-form-item :label="$t('dump.objectTypes')">
-          <el-checkbox-group v-model="objTypes" style="display:flex;flex-wrap:wrap;gap:4px 14px;">
-            <el-checkbox value="table">{{ $t('dump.objTable') }}</el-checkbox>
-            <el-checkbox value="view">{{ $t('dump.objView') }}</el-checkbox>
-            <el-checkbox value="function">{{ $t('dump.objFunction') }}</el-checkbox>
-            <el-checkbox value="procedure">{{ $t('dump.objProcedure') }}</el-checkbox>
-            <el-checkbox value="trigger">{{ $t('dump.objTrigger') }}</el-checkbox>
-            <el-checkbox value="event">{{ $t('dump.objEvent') }}</el-checkbox>
-          </el-checkbox-group>
-        </el-form-item>
-
-        <!-- 对象列表（按类型分 Tab） -->
+        <!-- 对象选择：类型即页签（带「已选/总数」），列表按多列网格铺开 ——
+             一屏能看到几十个对象，比原来一列滚到底快得多；类型为空的页签置灰 -->
         <el-form-item :label="$t('dump.chooseObjects')">
           <el-tabs v-model="activeTab" type="border-card" size="small" style="width:100%;background:transparent;" class="dump-tabs">
-            <el-tab-pane v-if="objTypes.includes('table')" :label="$t('dump.objTable')" name="table">
+            <el-tab-pane v-for="g in dumpGroups" :key="g.key" :name="g.key"
+                         :disabled="g.key !== 'table' && !g.list.length">
+              <template #label>
+                <span class="dump-tab-label">
+                  {{ $t(g.labelKey) }}<span class="dump-tab-n">{{ g.selected.value.length }}/{{ g.list.length }}</span>
+                </span>
+              </template>
               <div class="dump-obj-list">
-                <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px;">
-                  <el-checkbox v-model="allTable" @change="toggleAllByType('table', $event)" style="margin-right:auto;">{{ $t('common.selectAll') }}</el-checkbox>
-                  <span style="color:var(--dc-muted);font-size: 13px;">{{ $t('dmp.selected', { n: selectedTable.length, total: tables.length }) }}</span>
+                <div class="dump-obj-head">
+                  <el-checkbox v-model="g.all.value" @change="(v) => toggleAllByType(g.key, v)">
+                    {{ $t('common.selectAll') }}
+                  </el-checkbox>
+                  <span class="dump-obj-count">{{ $t('dmp.selected', { n: g.selected.value.length, total: g.list.length }) }}</span>
                 </div>
-                <el-divider style="margin:6px 0" />
-                <el-checkbox-group v-model="selectedTable" style="display:flex;flex-direction:column;gap:3px;">
-                  <el-checkbox v-for="t in tables" :key="t" :value="t" style="margin:0;">{{ t }}</el-checkbox>
-                </el-checkbox-group>
-              </div>
-            </el-tab-pane>
-            <el-tab-pane v-if="objTypes.includes('view')" :label="$t('dump.objView')" name="view">
-              <div class="dump-obj-list">
-                <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px;">
-                  <el-checkbox v-model="allView" @change="toggleAllByType('view', $event)" style="margin-right:auto;">{{ $t('common.selectAll') }}</el-checkbox>
-                  <span style="color:var(--dc-muted);font-size: 13px;">{{ $t('dmp.selected', { n: selectedView.length, total: views.length }) }}</span>
-                </div>
-                <el-divider style="margin:6px 0" />
-                <el-checkbox-group v-model="selectedView" style="display:flex;flex-direction:column;gap:3px;">
-                  <el-checkbox v-for="t in views" :key="t" :value="t" style="margin:0;">{{ t }}</el-checkbox>
-                </el-checkbox-group>
-              </div>
-            </el-tab-pane>
-            <el-tab-pane v-if="objTypes.includes('function')" :label="$t('dump.objFunction')" name="function">
-              <div class="dump-obj-list">
-                <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px;">
-                  <el-checkbox v-model="allFunc" @change="toggleAllByType('function', $event)" style="margin-right:auto;">{{ $t('common.selectAll') }}</el-checkbox>
-                  <span style="color:var(--dc-muted);font-size: 13px;">{{ $t('dmp.selected', { n: selectedFunc.length, total: funcs.length }) }}</span>
-                </div>
-                <el-divider style="margin:6px 0" />
-                <el-checkbox-group v-model="selectedFunc" style="display:flex;flex-direction:column;gap:3px;">
-                  <el-checkbox v-for="t in funcs" :key="t" :value="t" style="margin:0;">{{ t }}</el-checkbox>
-                </el-checkbox-group>
-              </div>
-            </el-tab-pane>
-            <el-tab-pane v-if="objTypes.includes('procedure')" :label="$t('dump.objProcedure')" name="procedure">
-              <div class="dump-obj-list">
-                <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px;">
-                  <el-checkbox v-model="allProc" @change="toggleAllByType('procedure', $event)" style="margin-right:auto;">{{ $t('common.selectAll') }}</el-checkbox>
-                  <span style="color:var(--dc-muted);font-size: 13px;">{{ $t('dmp.selected', { n: selectedProc.length, total: procs.length }) }}</span>
-                </div>
-                <el-divider style="margin:6px 0" />
-                <el-checkbox-group v-model="selectedProc" style="display:flex;flex-direction:column;gap:3px;">
-                  <el-checkbox v-for="t in procs" :key="t" :value="t" style="margin:0;">{{ t }}</el-checkbox>
-                </el-checkbox-group>
-              </div>
-            </el-tab-pane>
-            <el-tab-pane v-if="objTypes.includes('trigger')" :label="$t('dump.objTrigger')" name="trigger">
-              <div class="dump-obj-list">
-                <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px;">
-                  <el-checkbox v-model="allTrigger" @change="toggleAllByType('trigger', $event)" style="margin-right:auto;">{{ $t('common.selectAll') }}</el-checkbox>
-                  <span style="color:var(--dc-muted);font-size: 13px;">{{ $t('dmp.selected', { n: selectedTrigger.length, total: triggers.length }) }}</span>
-                </div>
-                <el-divider style="margin:6px 0" />
-                <el-checkbox-group v-model="selectedTrigger" style="display:flex;flex-direction:column;gap:3px;">
-                  <el-checkbox v-for="t in triggers" :key="t" :value="t" style="margin:0;">{{ t }}</el-checkbox>
-                </el-checkbox-group>
-              </div>
-            </el-tab-pane>
-            <el-tab-pane v-if="objTypes.includes('event')" :label="$t('dump.objEvent')" name="event">
-              <div class="dump-obj-list">
-                <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px;">
-                  <el-checkbox v-model="allEvent" @change="toggleAllByType('event', $event)" style="margin-right:auto;">{{ $t('common.selectAll') }}</el-checkbox>
-                  <span style="color:var(--dc-muted);font-size: 13px;">{{ $t('dmp.selected', { n: selectedEvent.length, total: events.length }) }}</span>
-                </div>
-                <el-divider style="margin:6px 0" />
-                <el-checkbox-group v-model="selectedEvent" style="display:flex;flex-direction:column;gap:3px;">
-                  <el-checkbox v-for="t in events" :key="t" :value="t" style="margin:0;">{{ t }}</el-checkbox>
+                <el-checkbox-group v-model="g.selected.value" class="dump-obj-grid">
+                  <el-checkbox v-for="t in g.list" :key="t" :value="t" :title="t" class="dump-obj-cell">{{ t }}</el-checkbox>
                 </el-checkbox-group>
               </div>
             </el-tab-pane>
@@ -172,8 +107,7 @@ const loadDumpPrefs = () => {
 }
 const lastPrefs = loadDumpPrefs()
 const format = ref(lastPrefs.format || 'sql')
-const opts = ref({ includeDrop: lastPrefs.includeDrop ?? true, includeData: lastPrefs.includeData ?? true })
-const objTypes = ref(['table'])
+const opts = ref({ includeDrop: lastPrefs.includeDrop ?? true })
 const activeTab = ref('table')
 const tables = ref([])
 const views = ref([])
@@ -205,11 +139,19 @@ const totalSelected = computed(() =>
   selectedTrigger.value.length +
   selectedEvent.value.length
 )
+/** 页签 = 对象类型：列表与选中项都是 ref，模板里按 g.selected.value 读写 */
+const dumpGroups = computed(() => [
+  { key: 'table', labelKey: 'dump.objTable', list: tables.value, selected: selectedTable, all: allTable },
+  { key: 'view', labelKey: 'dump.objView', list: views.value, selected: selectedView, all: allView },
+  { key: 'function', labelKey: 'dump.objFunction', list: funcs.value, selected: selectedFunc, all: allFunc },
+  { key: 'procedure', labelKey: 'dump.objProcedure', list: procs.value, selected: selectedProc, all: allProc },
+  { key: 'trigger', labelKey: 'dump.objTrigger', list: triggers.value, selected: selectedTrigger, all: allTrigger },
+  { key: 'event', labelKey: 'dump.objEvent', list: events.value, selected: selectedEvent, all: allEvent }
+])
 
 const reset = () => {
   format.value = 'sql'
-  opts.value = { includeDrop: true, includeData: true }
-  objTypes.value = ['table']
+  opts.value = { includeDrop: true }
   activeTab.value = 'table'
   tables.value = []; views.value = []; funcs.value = []
   procs.value = []; triggers.value = []; events.value = []
@@ -277,12 +219,7 @@ watch(() => props.modelValue, (open) => {
   })().finally(() => { if (seq === loadSeq) loading.value = false })
 })
 
-// 切换导出格式时重置
-const onFormatChange = () => {
-  if (format.value === 'sql-ddl') {
-    opts.value.includeData = false
-  }
-}
+// 切换导出格式不再需要联动别的复选框：格式本身就决定了带不带数据
 
 const toggleAllByType = (type, val) => {
   switch (type) {
@@ -301,7 +238,7 @@ const doDump = async () => {
   const fmt = format.value
   // 落盘本次选择，下次打开沿用
   try {
-    localStorage.setItem(DUMP_KEY, JSON.stringify({ format: fmt, includeDrop: opts.value.includeDrop, includeData: opts.value.includeData }))
+    localStorage.setItem(DUMP_KEY, JSON.stringify({ format: fmt, includeDrop: opts.value.includeDrop }))
   } catch { /* 存不进就只当本次没记 */ }
   const payload = {
     database: db,
@@ -314,7 +251,8 @@ const doDump = async () => {
     events: selectedEvent.value,
     options: {
       includeDrop: opts.value.includeDrop,
-      includeData: opts.value.includeData && fmt === 'sql'
+      // 数据只由格式决定：SQL（结构+数据）带数据，仅 DDL 不带（后端也按 format 兜底）
+      includeData: fmt === 'sql'
     }
   }
   // zip 类（csv/json/excel）下载文件扩展名为 .zip，sql 类为 .sql
@@ -383,7 +321,23 @@ const onTaskClose = () => {
   flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden;
 }
 /* 列表自己滚：min-height 必须是 0（原来写 160px，空间不够时会被它顶出去） */
-.dump-obj-list { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 4px; }
+.dump-obj-list { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 6px 8px; }
+/* 多列网格：宽屏一屏能看几十个对象；名字过长用省略号，悬浮 title 看全名 */
+.dump-obj-grid {
+  display: grid; align-content: start;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 2px 14px;
+}
+.dump-obj-cell { margin: 0; min-width: 0; }
+.dump-obj-cell :deep(.el-checkbox__label) {
+  display: block; width: 100%;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.dump-obj-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.dump-obj-count { margin-left: auto; font-size: 12px; color: var(--dc-text-dim); font-variant-numeric: tabular-nums; }
+/* 页签上带「已选/总数」，不用切进去也知道选了多少 */
+.dump-tab-label { display: inline-flex; align-items: center; gap: 6px; }
+.dump-tab-n { font-size: 11px; opacity: .75; font-variant-numeric: tabular-nums; }
 /* 转储弹窗 tabs 深色适配 */
 .dump-tabs :deep(.el-tabs__header) { background: var(--dc-bg-input); border: 1px solid var(--dc-border); border-bottom: none; }
 .dump-tabs :deep(.el-tabs__nav-wrap::after) { background-color: var(--dc-border); }

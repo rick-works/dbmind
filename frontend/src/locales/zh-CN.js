@@ -4540,8 +4540,6 @@ export default {
   'dump.fmtSql': 'SQL（结构+数据）',
   'dump.fmtDdl': '仅结构 (DDL)',
   'dump.commonOptions': '通用选项',
-  'dump.includeData': '表数据 (INSERT)',
-  'dump.objectTypes': '对象类型',
   'dump.chooseObjects': '选择对象',
   'dump.objTable': '表',
   'dump.objView': '视图',

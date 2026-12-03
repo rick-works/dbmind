@@ -4507,8 +4507,6 @@ export default {
   'dump.fmtSql': 'SQL (schema + data)',
   'dump.fmtDdl': 'Schema only (DDL)',
   'dump.commonOptions': 'General options',
-  'dump.includeData': 'Table data (INSERT)',
-  'dump.objectTypes': 'Object types',
   'dump.chooseObjects': 'Choose objects',
   'dump.objTable': 'Tables',
   'dump.objView': 'Views',
