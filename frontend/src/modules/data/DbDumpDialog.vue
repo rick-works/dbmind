@@ -243,6 +243,9 @@ const doDump = async () => {
   const payload = {
     database: db,
     format: fmt,
+    // 对象清单就是用户勾的这些：明确告诉后端「表为空」不等于「整库全部表」，
+    // 否则只勾视图时会被当成「全部表 + 这些视图」
+    allTables: false,
     tables: selectedTable.value,
     views: selectedView.value,
     functions: selectedFunc.value,

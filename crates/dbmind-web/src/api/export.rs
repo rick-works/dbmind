@@ -260,6 +260,11 @@ pub struct ExportReq {
     pub pk: Vec<String>,
     /// 整库转储的对象范围（空 = 全部表）
     pub tables: Vec<String>,
+    /// 表清单为空时是否按「整库全部表」处理。
+    ///
+    /// 老客户端不传（默认 true，保持历史语义）；转储弹窗里每个对象都是用户勾的，
+    /// 传 false —— 否则「只选视图、不选表」会被当成「导出全部表 + 这些视图」。
+    pub all_tables: bool,
     pub views: Vec<String>,
     pub procedures: Vec<String>,
     pub functions: Vec<String>,
@@ -284,6 +289,7 @@ impl ExportReq {
             size: field_u64(body, "size"),
             pk: split_list(&field_str(body, "pkColumns")),
             tables: field_list(body, "tables"),
+            all_tables: body.get("allTables").and_then(Value::as_bool).unwrap_or(true),
             views: field_list(body, "views"),
             procedures: field_list(body, "procedures"),
             functions: field_list(body, "functions"),
@@ -306,8 +312,17 @@ impl ExportReq {
                 self.format.label()
             )));
         }
-        if self.sql.trim().is_empty() && self.table.trim().is_empty() && self.tables.is_empty() {
-            return Err(XError::bad_request("缺少 sql 或 table 参数"));
+        // 转储可以只选视图 / 例程等（此时表清单为空、且明确不是「整库全部表」）：
+        // 以前这里只看 tables，于是「只导出视图」在建任务前就被判成「缺少 sql 或 table 参数」。
+        let has_objects = !self.tables.is_empty()
+            || !self.views.is_empty()
+            || !self.procedures.is_empty()
+            || !self.functions.is_empty()
+            || !self.triggers.is_empty()
+            || !self.events.is_empty();
+        if self.sql.trim().is_empty() && self.table.trim().is_empty() && !has_objects && !self.all_tables
+        {
+            return Err(XError::bad_request("没有选择要导出的对象（表 / 视图 / 例程等）"));
         }
         Ok(())
     }
@@ -1300,7 +1315,34 @@ pub(crate) async fn ddl_of(
 pub struct Outcome {
     pub rows: u64,
     pub total: i64,
+    /// 表以外的对象数（视图 / 例程 / 触发器 / 事件）：完成提示里要带上，
+    /// 否则「只导出视图」会被说成「0 张表」，看着像什么都没导出。
+    pub others: usize,
     pub notices: Vec<String>,
+}
+
+/// 视图 / 例程 / 触发器 / 事件的 `drop … if exists`（整库转储用）。
+///
+/// 两处保守：
+/// ① 方言不支持这种写法（Oracle / DM / DB2 / Derby）就返回 `None` —— 不写，
+///    总比写一条导入时必然报错的语句强；
+/// ② PostgreSQL 的触发器删除必须带 `on <所属表>`，这里拿不到，同样跳过。
+fn object_drop_sql(
+    dialect: Dialect,
+    kind: &str,
+    name: &str,
+    database: &str,
+    schema: &str,
+) -> Option<String> {
+    dialect.drop_object_sql(kind, name)?;
+    if kind == "trigger" && dialect.key() == "postgresql" {
+        return None;
+    }
+    Some(format!(
+        "drop {} if exists {};",
+        kind,
+        qualified(name, database, Some(schema), dialect)
+    ))
 }
 
 /// 导出「一个查询」（当前页 或 全部）。
@@ -1328,6 +1370,7 @@ async fn export_query(
         return Ok(Outcome {
             rows: 0,
             total: -1,
+            others: 0,
             notices,
         });
     }
@@ -1528,6 +1571,7 @@ async fn export_query(
     Ok(Outcome {
         rows: written,
         total,
+        others: 0,
         notices: Vec::new(),
     })
 }
@@ -1555,7 +1599,7 @@ async fn export_dump(
 ) -> XResult<Outcome> {
     let record = require_record(state, id).await?;
     let dialect = Dialect::new(record.kind());
-    let tables = if req.tables.is_empty() {
+    let tables = if req.tables.is_empty() && req.all_tables {
         list_tables(state, id, &req.database).await?
     } else {
         req.tables.clone()
@@ -1658,52 +1702,10 @@ async fn export_dump(
         )
         .map_err(io_error)?;
 
-        // 视图 / 例程 / 触发器 / 事件：定义都从 `object_source` 取 ——
-        // 与右键「查看定义」是同一条路，那边显示得出来，这边就该导得出去。
-        // （早前这里只导出视图，其余类型在开头写一句"N 个存储过程未导出"就完了：
-        //  用户既不知道是哪一个，也不知道为什么。现在按对象逐个说明。）
         let schema = crate::api::meta::split_db_schema(&req.database, &dialect).1;
-        for (kind, label, names) in [
-            ("view", "视图", &req.views),
-            ("procedure", "存储过程", &req.procedures),
-            ("function", "函数", &req.functions),
-            ("trigger", "触发器", &req.triggers),
-            ("event", "事件", &req.events),
-        ] {
-            for name in names {
-                // `Absent` = 该方言**没有**这类对象（PG 没有事件、ClickHouse 没有例程…）：
-                // 静默跳过。以前这里只看 `sql()` 是否为 None，于是"没这类对象"与"还没实现"
-                // 被当成同一件事，每个对象都打一句"定义查询尚未实现，未导出" —— 看着像漏导了东西。
-                if matches!(dialect.object_source(kind, name, schema.as_deref()), Meta::Absent) {
-                    continue;
-                }
-                match dialect.object_source(kind, name, schema.as_deref()).sql() {
-                    Some(sql) => {
-                        let result = run_sql_in(state, id, &req.database, sql, 5).await?;
-                        let mut found = false;
-                        for row in rows_of(&result) {
-                            for value in row.values() {
-                                if let Some(text) = value.as_str() {
-                                    // 行首必须是 create —— 否则 `show create procedure` 的
-                                    // sql_mode 列（含 NO_AUTO_CREATE_USER）也会被写进脚本，
-                                    // 导出的文件重新导入会报错（见 looks_like_ddl 的注释）
-                                    if crate::api::meta::looks_like_ddl(text) {
-                                        writeln!(out, "{};\n", text.trim_end_matches(';'))
-                                            .map_err(io_error)?;
-                                        found = true;
-                                    }
-                                }
-                            }
-                        }
-                        if !found {
-                            notices.push(format!("{label} {name} 的定义没取到，未导出"));
-                        }
-                    }
-                    None => notices.push(format!("{label} {name} 的定义查询尚未实现，未导出")),
-                }
-            }
-        }
 
+        // 先表后视图/例程：视图的定义依赖表，导出脚本按「建表 → 建视图」的顺序排，
+        // 才可能直接整段执行（此前视图排在表前面，导入时必然找不到表）。
         for (index, table) in tables.iter().enumerate() {
             if let Some(task) = task {
                 task.check_canceled().map_err(XError::internal)?;
@@ -1752,12 +1754,78 @@ async fn export_dump(
                 });
             }
         }
+
+        // 视图 / 例程 / 触发器 / 事件：定义都从 `object_source` 取 ——
+        // 与右键「查看定义」是同一条路，那边显示得出来，这边就该导得出去。
+        // （早前这里只导出视图，其余类型在开头写一句"N 个存储过程未导出"就完了：
+        //  用户既不知道是哪一个，也不知道为什么。现在按对象逐个说明。）
+        for (kind, label, names) in [
+            ("view", "视图", &req.views),
+            ("procedure", "存储过程", &req.procedures),
+            ("function", "函数", &req.functions),
+            ("trigger", "触发器", &req.triggers),
+            ("event", "事件", &req.events),
+        ] {
+            for name in names {
+                // `Absent` = 该方言**没有**这类对象（PG 没有事件、ClickHouse 没有例程…）：
+                // 静默跳过。以前这里只看 `sql()` 是否为 None，于是"没这类对象"与"还没实现"
+                // 被当成同一件事，每个对象都打一句"定义查询尚未实现，未导出" —— 看着像漏导了东西。
+                if matches!(dialect.object_source(kind, name, schema.as_deref()), Meta::Absent) {
+                    continue;
+                }
+                match dialect.object_source(kind, name, schema.as_deref()).sql() {
+                    Some(sql) => {
+                        let result = run_sql_in(state, id, &req.database, sql, 5).await?;
+                        let mut found = false;
+                        for row in rows_of(&result) {
+                            for value in row.values() {
+                                if let Some(text) = value.as_str() {
+                                    // 行首必须是 create —— 否则 `show create procedure` 的
+                                    // sql_mode 列（含 NO_AUTO_CREATE_USER）也会被写进脚本，
+                                    // 导出的文件重新导入会报错（见 looks_like_ddl 的注释）
+                                    if crate::api::meta::looks_like_ddl(text) {
+                                        // 勾了 DROP IF EXISTS 就每种对象都先删：以前只有表带删除，
+                                        // 视图/例程重名时导入会直接报「对象已存在」。
+                                        if req.include_drop {
+                                            if let Some(drop_sql) = object_drop_sql(
+                                                dialect,
+                                                kind,
+                                                name,
+                                                &req.database,
+                                                req.schema.as_str(),
+                                            ) {
+                                                writeln!(out, "{drop_sql}").map_err(io_error)?;
+                                            }
+                                        }
+                                        writeln!(out, "{};\n", text.trim_end_matches(';'))
+                                            .map_err(io_error)?;
+                                        found = true;
+                                    }
+                                }
+                            }
+                        }
+                        if !found {
+                            notices.push(format!("{label} {name} 的定义没取到，未导出"));
+                        } else if let Some(task) = task {
+                            // 与表一样留一行过程流水：只导视图/例程时日志区不至于空着
+                            task.log(format!("{label} {name} 已导出"));
+                        }
+                    }
+                    None => notices.push(format!("{label} {name} 的定义查询尚未实现，未导出")),
+                }
+            }
+        }
         out.flush().map_err(io_error)?;
     }
 
     Ok(Outcome {
         rows: written,
         total: tables.len() as i64,
+        others: req.views.len()
+            + req.procedures.len()
+            + req.functions.len()
+            + req.triggers.len()
+            + req.events.len(),
         notices,
     })
 }
@@ -2140,10 +2208,19 @@ pub async fn dump_task(
             };
             let filename = format!("dump_{}.{ext}", tasks::stamp());
             // 同上：不显示后端中转路径（用户早已在另存为面板选好落盘位置）
+            // 只导视图/例程时「N 张表」会是 0，看着像什么都没导出 —— 把其他对象数补上
+            let scope = if outcome.others > 0 {
+                format!(
+                    "{} 张表 + {} 个视图/例程等对象",
+                    outcome.total.max(0),
+                    outcome.others
+                )
+            } else {
+                format!("{} 张表", outcome.total.max(0))
+            };
             task.set_message(format!(
-                "整库转储完成：{} 张表 / {} 行（连接 {label}）",
-                outcome.total.max(0),
-                outcome.rows
+                "整库转储完成：{} / {} 行（连接 {label}）",
+                scope, outcome.rows
             ));
             for notice in &outcome.notices {
                 task.log(notice.clone());
@@ -2545,5 +2622,47 @@ mod format_table_tests {
         assert_eq!(Format::Xlsx.ext(), "xlsx");
         assert!(Format::Xlsx.media().contains("spreadsheet"));
         assert_eq!(Format::SqlInsert.ext(), "sql");
+    }
+}
+
+#[cfg(test)]
+mod dump_scope_tests {
+    use super::*;
+
+    fn req(body: Value) -> ExportReq {
+        ExportReq::parse(&body, true).expect("请求体应能解析")
+    }
+
+    /// 「只导出视图、不选表」曾被 validate 判成「缺少 sql 或 table 参数」
+    /// —— 转储的对象是人一个个勾的，只要勾了东西就必须放行。
+    #[test]
+    fn 只选视图也能通过校验() {
+        let r = req(json!({
+            "database": "demo",
+            "format": "sql",
+            "allTables": false,
+            "views": ["v1"],
+            "options": { "includeData": false }
+        }));
+        assert_eq!(r.views, vec!["v1".to_string()]);
+        assert!(r.tables.is_empty());
+        assert!(
+            r.validate().is_ok(),
+            "只勾视图不该被当成「缺少 sql 或 table 参数」"
+        );
+    }
+
+    #[test]
+    fn 什么都没勾才报错() {
+        let r = req(json!({ "database": "demo", "format": "sql", "allTables": false }));
+        assert!(r.validate().is_err());
+    }
+
+    /// 老客户端不传 allTables：空表清单仍按「整库全部表」处理，行为不能变。
+    #[test]
+    fn 缺省按整库全部表处理() {
+        let r = req(json!({ "database": "demo", "format": "sql" }));
+        assert!(r.all_tables, "缺省 true：空表清单 = 整库全部表");
+        assert!(r.validate().is_ok());
     }
 }
