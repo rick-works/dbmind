@@ -11,6 +11,8 @@ path = "src/main.rs"
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
+# build.rs 要读写 TAURI_CONFIG（JSON merge patch），只在构建期用。
+serde_json = "1"
 
 [dependencies]
 # 桌面壳不直接依赖内核，而是依赖 **HTTP 壳**并用它的 `spawn_embedded`：

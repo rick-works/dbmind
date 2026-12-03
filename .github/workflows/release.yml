@@ -61,6 +61,8 @@ jobs:
   build:
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
+    # job 级兜底：单个挂死的 step（签名 keychain、tauri build、下载）不能占住 runner 6 小时。
+    timeout-minutes: 90
     # 签名相关的值统一提到 job 级：一来 `if:` 里不能直接引用 secrets，但可以引用 env
     # （没配就是空串，所有签名分支自动跳过）；二来 signCommand 由 Tauri 在构建进程里执行，
     # 需要这些变量已经在环境里。GitHub 会把 secrets 值在日志里打码，不会泄漏。
@@ -220,13 +222,12 @@ jobs:
       # 而这里的循环/路径写法要三平台一致（Git Bash 在 Windows runner 上是现成的）。
       #
       # [1] 前端产物 —— tauri.conf.json 把 ../../frontend/dist 作为 web/ 打进包
-      #     用 `npm install` 而不是 `npm ci`：仓库里的 package-lock.json 与 package.json
-      #     已经不同步（npm ci 直接拒装），锁文件该由维护者重新生成后提交。
+      #     锁文件已与 package.json 同步，统一用 npm ci 保证四个平台拿到同一份依赖。
       - name: 构建前端
         shell: bash
         working-directory: frontend
         run: |
-          npm install --no-audit --no-fund
+          npm ci --no-audit --no-fund
           npm run build
 
       # [2] 四个 Java 宿主 jar —— 缺了它们，装完只有 SQLite 能用（其它类型全报「驱动未就绪」）
@@ -648,7 +649,7 @@ jobs:
         if: runner.os == 'Windows' && matrix.portables == 'true'
         shell: pwsh
         run: |
-          ./scripts/build/package.ps1 -SkipCargo -SkipAgents -SkipFrontend
+          ./scripts/build/package.ps1 -SkipCargo -SkipAgents -SkipFrontend -Strict
           $ver = (Select-String -Path Cargo.toml -Pattern '(?m)^version = "([^"]+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
           Copy-Item dist/jre "dist/dbmind-$ver/jre" -Recurse -Force
           tar.exe -a -c -f "dist/dbmind-$ver-portable.zip" -C dist "dbmind-$ver"
@@ -663,7 +664,7 @@ jobs:
         with:
           name: ${{ matrix.art }}-installers
           path: ${{ matrix.patterns }}
-          if-no-files-found: warn
+          if-no-files-found: error
 
       # [5b] 挂到同一个 Release（tag 触发，或手动触发且指定了 tag）。
       #      同样 always()：部分产物先挂上去，好过整批丢掉。

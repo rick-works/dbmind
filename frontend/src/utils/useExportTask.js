@@ -369,6 +369,9 @@ export function useExportTask() {
         }
       }
     }, POLL_MS)
+    // 必须把句柄记回 timer：上面的防重入判断正是拿它认领当前轮询。
+    // 少了这一行，每次 tick 都会在第一句 return —— 日志不刷、终态不收、产物不落盘。
+    timer = myTimer
   }
 
   /**

@@ -61,6 +61,11 @@ const write = (relPath, transform) => {
 // 1) 三个版本号文件
 write('Cargo.toml', (s) => s.replace(/(\[workspace\.package\][\s\S]*?version = ")[^"]+(")/, `$1${version}$2`))
 write('frontend/package.json', (s) => s.replace(/("version": ")[^"]+(")/, `$1${version}$2`))
+// package-lock.json 也有两处“自己是哪个版本”：顶层与 packages[""]。漏改会让 npm ci 与
+// package.json 不同步（CI 曾因此被迫用 npm install 绕过，装到漂移的依赖）。
+write('frontend/package-lock.json', (s) => s
+  .replace(/(\{\r?\n  "name": "dbmind-frontend",\r?\n  "version": ")[^"]+(")/, `$1${version}$2`)
+  .replace(/("": \{\r?\n      "name": "dbmind-frontend",\r?\n      "version": ")[^"]+(")/, `$1${version}$2`))
 write('crates/dbmind-desktop/tauri.conf.json', (s) => s.replace(/("version": ")[^"]+(")/, `$1${version}$2`))
 
 // 1b) 还有两处"跟着版本走"的产物，原先靠人记得，漏过：
@@ -68,7 +73,7 @@ write('crates/dbmind-desktop/tauri.conf.json', (s) => s.replace(/("version": ")[
 //     锁文件里还写着旧版本，要等谁跑一次 cargo 才被悄悄改回来（1.2.7 那次就漏了，事后手工补的）。
 //   · macOS 的 DMG 说明书 —— 里面那条 curl 一行命令写死了版本号（要能直接复制粘贴才顺手），
 //     说明书是随包发出去的，不跟着改就会指向上一版的文件名。
-write('Cargo.lock', (s) => s.replace(/(\[\[package\]\]\nname = "dbmind-[^"]*"\nversion = ")[^"]+(")/g, `$1${version}$2`))
+write('Cargo.lock', (s) => s.replace(/(\[\[package\]\]\r?\nname = "dbmind-[^"]*"\r?\nversion = ")[^"]+(")/g, `$1${version}$2`))
 write('resources/mac/首次打开请看这里.txt', (s) => s.replace(/\d+\.\d+\.\d+/g, version))
 
 // 1c) README 顶部的 release 徽章：shields.io 是静态徽章，版本号写死在 URL 里，漏改就会
@@ -130,18 +135,18 @@ for (const [file, noteLines] of Object.entries(notes)) {
           ? `  'settings.about.releaseVersion': 'v${version}',`
           : l
       )
-      .join('\n')
+      .join(eol)
   })
 }
 
-// 3) 官网：版本区要跟着加条目（源在主仓 website/index.html，发布用 scripts/release/publish-site.ps1）
+// 3) 官网：版本区要跟着加条目（源在主仓 website/index.html，Cloudflare Pages 自动部署）
 //    这一步曾经整段被漏掉 —— 官网一连落后 8 个版本（用户反馈"官网版本内容都没更新"），
 //    所以这里做一次检查并明确提示，而不是只在文档里写一句。
 const site = path.join(ROOT, 'website/index.html')
 if (fs.existsSync(site) && !fs.readFileSync(site, 'utf8').includes(`>v${version}<`)) {
   console.log(`\n注意：官网 website/index.html 里还没出现 v${version} —— 记得`)
   console.log('      ① 在版本区顶部加一条（并把「最新」标从上一版挪过来）；')
-  console.log('      ② 跑 scripts\\publish-site.ps1 推到 gh-pages，线上才会更新。')
+  console.log('      ② commit 并 push master，Cloudflare 会自动重新部署 website/，无需手动发布。')
 }
 
 console.log(`${dryRun ? '[dry-run] 将修改' : '已修改'}：${version}（${level}，${date}）`)

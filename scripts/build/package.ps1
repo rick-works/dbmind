@@ -21,7 +21,9 @@ param(
     [ValidateSet('release', 'debug')][string]$Profile = 'release',
     [switch]$SkipCargo,
     [switch]$SkipAgents,
-    [switch]$SkipFrontend
+    [switch]$SkipFrontend,
+    # Local checks may tolerate a partial bundle; CI must never zip/upload one.
+    [switch]$Strict
 )
 
 $ErrorActionPreference = 'Stop'
@@ -133,7 +135,11 @@ foreach ($extra in @('README.md', 'LICENSE', 'NOTICE', 'THIRD-PARTY-NOTICES.md')
 }
 
 if ($missing.Count -gt 0) {
-    Write-Host ('  [WARN] not included: ' + ($missing -join ', ')) -ForegroundColor Yellow
+    $detail = $missing -join ', '
+    if ($Strict) {
+        throw "Portable bundle is incomplete; missing: $detail"
+    }
+    Write-Host ('  [WARN] not included: ' + $detail) -ForegroundColor Yellow
 }
 
 # ---------------------------------------------------------------- report

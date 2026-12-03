@@ -31,6 +31,8 @@ const NOTES_DIR = path.join(ROOT, 'release-notes')
 const SITE = path.join(ROOT, 'website', 'index.html')
 const ZH = path.join(ROOT, 'frontend', 'src', 'locales', 'zh-CN.js')
 const EN = path.join(ROOT, 'frontend', 'src', 'locales', 'en-US.js')
+// 插入新行时沿用文件原行尾：Windows 上这三个文件都是 CRLF，写死 '\n' 会掺入裸 LF。
+const eolOf = (text) => (text.includes('\r\n') ? '\r\n' : '\n')
 
 // 安装包表格：顺序固定 Windows → macOS → Linux，形态说明沿用既有口径
 const ORDER = [
@@ -214,9 +216,10 @@ for (const [tag, bullets] of bulletsByTag) {
     new RegExp(
       `(<span class="rel-ver">${newest}</span>[\\s\\S]*?<span class="rel-tag tag-(?:patch|minor|major)">[^<]*</span>)`,
     ),
-    '$1\n            <span class="rel-tag tag-latest">最新</span>',
+    `$1${eolOf(html)}            <span class="rel-tag tag-latest">最新</span>`,
   )
-  html = html.replace(/<!--\s*(v[\d.]+)（最新）\s*-->/, '<!-- $1 -->')
+  // 注释里的「（最新）」也要全局清：新条目自带（最新）时，只替换首个会把标记留在上一版
+  html = html.replace(/<!--\s*(v[\d.]+)（最新）\s*-->/g, '<!-- $1 -->')
   html = html.replace('<!-- ' + newest + ' -->', `<!-- ${newest}（最新） -->`)
   fs.writeFileSync(SITE, html, 'utf8')
   console.log(`官网：更新 ${touched} 个版本条目，「最新」在 ${newest}`)
@@ -224,7 +227,9 @@ for (const [tag, bullets] of bulletsByTag) {
 
 // ---------- ③ 应用「关于」页（中文）：relN.noteX ----------
 {
-  let lines = fs.readFileSync(ZH, 'utf8').split('\n')
+  const zhRaw = fs.readFileSync(ZH, 'utf8')
+  let lines = zhRaw.split('\n')
+  const cr = zhRaw.includes('\r\n') ? '\r' : ''
   const order = [...bulletsByTag.keys()] // rel1 = 最新
   // 槽位**按版本号反查**，不要按顺序去数：`order` 来自"有 md 的版本"，中间某版本缺 md、
   // 或只同步某一个版本时，顺序就会与词典里的 relN 错位 —— 结果是 A 版本的要点写进 B 版本的槽位
@@ -260,7 +265,7 @@ for (const [tag, bullets] of bulletsByTag) {
     // 关于页是**纯文本**（Vue 直接插值，不渲染 HTML），所以剥掉 md 装饰：
     // `**加粗**` 会显示字面星号，反引号也没有对应样式。
     const newNotes = bullets.map(
-      (b, k) => `  'settings.about.rel${n}.note${k + 1}': '${mdPlain(b).replace(/'/g, "\\'")}',`
+      (b, k) => `  'settings.about.rel${n}.note${k + 1}': '${mdPlain(b).replace(/'/g, "\\'")}',${cr}`
     )
     lines.splice(end + 1, 0, ...newNotes)
     changed++
@@ -276,7 +281,9 @@ for (const [tag, bullets] of bulletsByTag) {
     console.log('应用「关于」页（英文）：release-notes/en-notes.json 不存在，跳过')
   } else {
     const map = JSON.parse(fs.readFileSync(src, 'utf8'))
-    const lines = fs.readFileSync(EN, 'utf8').split('\n')
+    const enRaw = fs.readFileSync(EN, 'utf8')
+    const lines = enRaw.split('\n')
+    const cr = enRaw.includes('\r\n') ? '\r' : ''
     const order = [...bulletsByTag.keys()]
     const missing = []
     // 槽位按版本号反查（同 ③）：与 order 的顺序无关
@@ -311,7 +318,7 @@ for (const [tag, bullets] of bulletsByTag) {
       while (end + 1 < lines.length && blockRe.test(lines[end + 1])) end++
       const kept = lines.slice(start, end + 1)
       const newNotes = notes.map(
-        (b, k) => `  'settings.about.rel${n}.note${k + 1}': '${mdPlain(b).replace(/'/g, "\\'")}',`
+        (b, k) => `  'settings.about.rel${n}.note${k + 1}': '${mdPlain(b).replace(/'/g, "\\'")}',${cr}`
       )
       lines.splice(start, end - start + 1, ...kept, ...newNotes)
       changed++

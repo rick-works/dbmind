@@ -161,6 +161,7 @@ attach_list() {
 
 FAILED=0
 SKIPPED=0
+SKIPPED_NAMES=()
 i=0
 for f in "$WORK"/assets/*; do
   [ -e "$f" ] || continue
@@ -170,6 +171,7 @@ for f in "$WORK"/assets/*; do
   if [ "${fsize:-0}" -gt "$GITEE_MAX" ]; then
     echo "    ${fname} (${size}) 跳过（超过 Gitee 单附件 100MB 上限，只能从 GitHub Release 下载）"
     SKIPPED=$((SKIPPED + 1))
+    SKIPPED_NAMES+=("$fname")
     continue
   fi
   row=$(attach_list | awk -F'\t' -v n="$fname" '$2 == n { print; exit }')
@@ -228,10 +230,15 @@ for r in "$RES"/*; do
 done
 
 if [ "$SKIPPED" -gt 0 ]; then
-  echo "==> 提示：${SKIPPED} 个附件因超过 100MB 未上传到 Gitee"
+  echo "::warning::${SKIPPED} 个附件因超过 Gitee 单附件 100MB 上限未同步：${SKIPPED_NAMES[*]}"
+  echo "==> 提示：${SKIPPED} 个附件因超过 100MB 未上传到 Gitee（只能从 GitHub Release 下载）"
 fi
 if [ "$FAILED" -gt 0 ]; then
-  echo "==> 完成，但有 ${FAILED} 个附件上传失败（多为超过 Gitee 单附件大小限制）"
+  echo "==> 完成，但有 ${FAILED} 个附件上传失败"
   exit 2
+fi
+if [ "$SKIPPED" -gt 0 ]; then
+  # 3 = 成功但附件不全；调用方据此打印明确提示，不再混在「全部完成」里。
+  exit 3
 fi
 echo "==> 完成：Gitee Release ${TAG} 与附件已同步"

@@ -649,6 +649,11 @@ impl Store {
         if !has_col("ai_memories", "connection_name")? {
             conn.execute_batch("ALTER TABLE ai_memories ADD COLUMN connection_name TEXT NOT NULL DEFAULT '';")?;
         }
+        // ai_tasks 加 at_time：值班任务除了「每隔 N 分钟」还要能定在每天某个时间点
+        // （运维习惯了「每天 8:30 看一次」）。老库补空串 = 继续按间隔跑。
+        if !has_col("ai_tasks", "at_time")? {
+            conn.execute_batch("ALTER TABLE ai_tasks ADD COLUMN at_time TEXT NOT NULL DEFAULT '';")?;
+        }
         Ok(())
     }
 
@@ -2183,6 +2188,8 @@ pub struct AiTaskRow {
     pub connection_id: String,
     pub database_name: String,
     pub every_minutes: u64,
+    /// 具体时间点（`HH:MM`，本地时区）。非空 = 每天这个点跑，忽略 `every_minutes`。
+    pub at_time: String,
     pub enabled: bool,
     pub last_run_at: Option<String>,
     pub next_run_at: String,
@@ -2438,6 +2445,13 @@ impl Store {
         Ok(())
     }
 
+    /// 按来源删记忆：撤销「用户跳过/拒绝」这类决定时，必须把当时写下的长期口径一起清掉，
+    /// 否则界面上恢复了 pending，跨会话的 system 还仍带着「以后不要提」。
+    pub fn ai_memory_delete_by_source(&self, source: &str) -> Result<usize> {
+        let conn = self.lock();
+        Ok(conn.execute("DELETE FROM ai_memories WHERE source = ?1", params![source])?)
+    }
+
     /// 补/更新一条记忆的连接名快照（连接还在、只是名字改过时用）。
     pub fn ai_memory_set_conn_name(&self, id: &str, name: &str) -> Result<()> {
         let conn = self.lock();
@@ -2502,6 +2516,12 @@ impl Store {
 
     // ---- 变更单
 
+    const AI_CHANGE_SELECT: &'static str = concat!(
+        "SELECT id, job_id, thread_id, connection_id, database_name, title, reason, sql, undo_sql, ",
+        "risk, status, approved_by, approved_at, applied_at, error, created_at, updated_at, ",
+        "connection_name FROM ai_changes"
+    );
+
     pub fn ai_change_add(&self, row: &AiChangeRow) -> Result<String> {
         let id = if row.id.is_empty() {
             new_id("chg")
@@ -2536,36 +2556,92 @@ impl Store {
     pub fn ai_change_list(&self, status: Option<&str>, limit: usize) -> Result<Vec<AiChangeRow>> {
         let conn = self.lock();
         let mut rows = {
-            let mut stmt = conn.prepare(
-                "SELECT id, job_id, thread_id, connection_id, database_name, title, reason, sql, undo_sql, \
-                     risk, status, approved_by, approved_at, applied_at, error, created_at, updated_at, \
-                     connection_name \
-                 FROM ai_changes WHERE (?1 = '' OR status = ?1) ORDER BY created_at DESC LIMIT ?2",
-            )?;
+            let mut stmt = conn.prepare(&format!(
+                "{} WHERE (?1 = '' OR status = ?1) ORDER BY created_at DESC LIMIT ?2",
+                Self::AI_CHANGE_SELECT
+            ))?;
             let out = stmt
                 .query_map(params![status.unwrap_or(""), limit as i64], change_of)?
                 .collect::<rusqlite::Result<Vec<_>>>()?;
             out
         };
-        // 加列之前建的老记录没有名字：到查询历史里把这条连接当时用过的名字找回来 ——
-        // 连接被删掉之后，那是唯一还留着名字的地方（变更记录本身只有 id）。
-        for row in rows.iter_mut() {
-            if !row.connection_name.is_empty() || row.connection_id.is_empty() {
-                continue;
-            }
-            let name: Option<String> = conn
-                .query_row(
-                    "SELECT connection_name FROM query_history \
-                     WHERE connection_id = ?1 AND connection_name <> '' \
-                     ORDER BY created_at DESC LIMIT 1",
-                    params![row.connection_id],
-                    |r| r.get(0),
-                )
-                .ok();
-            if let Some(name) = name {
-                row.connection_name = name;
-            }
-        }
+        fill_change_connection_names(&conn, &mut rows)?;
+        Ok(rows)
+    }
+
+    /// 只看某张任务下的变更单。**别再先全库 LIMIT 再在内存里按 job_id 过滤**：
+    /// 决策回喂、待办状态都要求「本任务一张不漏」，全局截断会让用户刚点的拒绝失效。
+    pub fn ai_change_list_by_job(&self, job_id: &str, limit: usize) -> Result<Vec<AiChangeRow>> {
+        let conn = self.lock();
+        let mut rows = {
+            let mut stmt = conn.prepare(&format!(
+                "{} WHERE job_id = ?1 ORDER BY created_at DESC LIMIT ?2",
+                Self::AI_CHANGE_SELECT
+            ))?;
+            let out = stmt
+                .query_map(params![job_id, limit as i64], change_of)?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            out
+        };
+        fill_change_connection_names(&conn, &mut rows)?;
+        Ok(rows)
+    }
+
+    /// 续跑决策回喂：优先取本任务下的单；首跑在出单后、收尾前失败时 job_id 还没回填，
+    /// 这类「孤儿单」按会话兜底捞回，否则 resume 会以为用户没表过态，又提案一次。
+    pub fn ai_change_list_for_decision(
+        &self,
+        job_id: &str,
+        thread_id: &str,
+        limit: usize,
+    ) -> Result<Vec<AiChangeRow>> {
+        let conn = self.lock();
+        let mut rows = {
+            let mut stmt = conn.prepare(&format!(
+                "{} WHERE (?1 <> '' AND job_id = ?1) \
+                    OR (job_id = '' AND ?2 <> '' AND thread_id = ?2) \
+                 ORDER BY created_at DESC LIMIT ?3",
+                Self::AI_CHANGE_SELECT
+            ))?;
+            let out = stmt
+                .query_map(params![job_id, thread_id, limit as i64], change_of)?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            out
+        };
+        fill_change_connection_names(&conn, &mut rows)?;
+        Ok(rows)
+    }
+
+    pub fn ai_change_count_by_job_status(&self, job_id: &str, status: &str) -> Result<usize> {
+        let conn = self.lock();
+        Ok(conn.query_row(
+            "SELECT COUNT(*) FROM ai_changes WHERE job_id = ?1 AND status = ?2",
+            params![job_id, status],
+            |row| row.get::<_, i64>(0),
+        )? as usize)
+    }
+
+    /// 按连接+库取候选单，供「同一句 SQL 不再出第二张单」使用。
+    /// 这里只按连接收窄，不按状态/全局条数收窄：用户拒绝过的单也必须挡住重提。
+    pub fn ai_change_list_for_sql(
+        &self,
+        connection_id: &str,
+        database_name: &str,
+        limit: usize,
+    ) -> Result<Vec<AiChangeRow>> {
+        let conn = self.lock();
+        let mut rows = {
+            let mut stmt = conn.prepare(&format!(
+                "{} WHERE connection_id = ?1 AND database_name = ?2 \
+                 ORDER BY created_at DESC LIMIT ?3",
+                Self::AI_CHANGE_SELECT
+            ))?;
+            let out = stmt
+                .query_map(params![connection_id, database_name, limit as i64], change_of)?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            out
+        };
+        fill_change_connection_names(&conn, &mut rows)?;
         Ok(rows)
     }
 
@@ -2575,17 +2651,31 @@ impl Store {
 
     /// 改状态。时间戳按状态自动补：批准记 approved_*，执行记 applied_*，失败记 error。
     pub fn ai_change_set_status(&self, id: &str, status: &str, actor: &str, error: &str) -> Result<()> {
+        self.ai_change_set_status_if(id, status, actor, error, None)?;
+        Ok(())
+    }
+
+    /// 带期望状态的改状态（CAS）：并发点两个按钮时，只有一个能改成功，避免终态被回写。
+    /// 返回是否真的改到了行；`expected` 为 None 时退化为普通更新。
+    pub fn ai_change_set_status_if(
+        &self,
+        id: &str,
+        status: &str,
+        actor: &str,
+        error: &str,
+        expected: Option<&str>,
+    ) -> Result<bool> {
         let now = now_iso();
         let conn = self.lock();
-        conn.execute(
+        let affected = conn.execute(
             "UPDATE ai_changes SET status = ?2, updated_at = ?3, error = ?4, \
                  approved_by = CASE WHEN ?2 = 'approved' THEN ?5 ELSE approved_by END, \
                  approved_at = CASE WHEN ?2 = 'approved' THEN ?3 ELSE approved_at END, \
                  applied_at = CASE WHEN ?2 = 'applied' THEN ?3 ELSE applied_at END \
-             WHERE id = ?1",
-            params![id, status, now, error, actor],
+             WHERE id = ?1 AND (?6 IS NULL OR status = ?6)",
+            params![id, status, now, error, actor, expected],
         )?;
-        Ok(())
+        Ok(affected > 0)
     }
 
     /// 删一条变更记录：**只删记录**，不撤销已执行的修改（撤销是另一个动作）。
@@ -2631,7 +2721,7 @@ impl Store {
         let conn = self.lock();
         let mut stmt = conn.prepare(
             "SELECT id, title, prompt, connection_id, database_name, every_minutes, enabled, \
-                 last_run_at, next_run_at, last_status, created_at \
+                 last_run_at, next_run_at, last_status, created_at, at_time \
              FROM ai_tasks ORDER BY created_at DESC",
         )?;
         let rows = stmt.query_map([], |row| {
@@ -2647,6 +2737,7 @@ impl Store {
                 next_run_at: row.get(8)?,
                 last_status: row.get(9)?,
                 created_at: row.get(10)?,
+                at_time: row.get(11)?,
             })
         })?;
         Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
@@ -2661,9 +2752,10 @@ impl Store {
         let conn = self.lock();
         conn.execute(
             "INSERT INTO ai_tasks (id, title, prompt, connection_id, database_name, every_minutes, \
-                 enabled, next_run_at, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9) \
+                 enabled, next_run_at, created_at, at_time) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10) \
              ON CONFLICT(id) DO UPDATE SET title = ?2, prompt = ?3, connection_id = ?4, \
-                 database_name = ?5, every_minutes = ?6, enabled = ?7, next_run_at = ?8",
+                 database_name = ?5, every_minutes = ?6, enabled = ?7, next_run_at = ?8, at_time = ?10",
             params![
                 id,
                 row.title,
@@ -2673,7 +2765,8 @@ impl Store {
                 row.every_minutes.max(1) as i64,
                 if row.enabled { 1 } else { 0 },
                 if row.next_run_at.is_empty() { now_iso() } else { row.next_run_at.clone() },
-                now_iso()
+                now_iso(),
+                row.at_time,
             ],
         )?;
         Ok(id)
@@ -2858,6 +2951,29 @@ fn change_of(row: &Row<'_>) -> rusqlite::Result<AiChangeRow> {
         updated_at: row.get(16)?,
         connection_name: row.get(17)?,
     })
+}
+
+/// 加列之前建的老记录没有名字：到查询历史里把这条连接当时用过的名字找回来 ——
+/// 连接被删掉之后，那是唯一还留着名字的地方（变更记录本身只有 id）。
+fn fill_change_connection_names(conn: &Connection, rows: &mut [AiChangeRow]) -> Result<()> {
+    for row in rows.iter_mut() {
+        if !row.connection_name.is_empty() || row.connection_id.is_empty() {
+            continue;
+        }
+        let name: Option<String> = conn
+            .query_row(
+                "SELECT connection_name FROM query_history \
+                 WHERE connection_id = ?1 AND connection_name <> '' \
+                 ORDER BY created_at DESC LIMIT 1",
+                params![row.connection_id],
+                |r| r.get(0),
+            )
+            .ok();
+        if let Some(name) = name {
+            row.connection_name = name;
+        }
+    }
+    Ok(())
 }
 
 // ---------------------------------------------------------------- 全局句柄
@@ -3196,7 +3312,7 @@ CREATE TABLE IF NOT EXISTS ai_changes (
 );
 CREATE INDEX IF NOT EXISTS idx_ai_changes_status ON ai_changes(status, created_at);
 
--- 定时检查（"值班"）：every_minutes 到点就跑一次，产物进 ai_jobs。
+-- 定时检查（"值班"）：at_time 非空就每天这个点跑，否则按 every_minutes 到点跑，产物进 ai_jobs。
 CREATE TABLE IF NOT EXISTS ai_tasks (
     id            TEXT PRIMARY KEY,
     title         TEXT NOT NULL DEFAULT '',
@@ -3204,6 +3320,7 @@ CREATE TABLE IF NOT EXISTS ai_tasks (
     connection_id TEXT NOT NULL DEFAULT '',
     database_name TEXT NOT NULL DEFAULT '',
     every_minutes INTEGER NOT NULL DEFAULT 1440,
+    at_time       TEXT NOT NULL DEFAULT '',
     enabled       INTEGER NOT NULL DEFAULT 1,
     last_run_at   TEXT,
     next_run_at   TEXT NOT NULL DEFAULT '',
@@ -3594,6 +3711,131 @@ mod tests {
         assert_eq!(s.ai_change_get(&id).unwrap().unwrap().job_id, "");
         s.ai_change_attach_job(&[id.clone()], "job_1").unwrap();
         assert_eq!(s.ai_change_get(&id).unwrap().unwrap().job_id, "job_1");
+    }
+
+    #[test]
+    fn 按任务查变更单不受全局截断影响() {
+        let s = store();
+        // 目标单最老：全局 LIMIT 500 必然取不到，按 job 查必须仍拿得到。
+        s.ai_change_add(&AiChangeRow {
+            job_id: "job_target".into(),
+            title: "目标单".into(),
+            status: "rejected".into(),
+            sql: "alter table t add c int".into(),
+            ..AiChangeRow::default()
+        })
+        .unwrap();
+        for i in 0..600 {
+            s.ai_change_add(&AiChangeRow {
+                job_id: format!("noise_{i}"),
+                status: "rejected".into(),
+                sql: format!("alter table t_{i} add c int"),
+                ..AiChangeRow::default()
+            })
+            .unwrap();
+        }
+
+        let global = s.ai_change_list(None, 500).unwrap();
+        assert!(global.iter().all(|row| row.job_id != "job_target"));
+        let rows = s.ai_change_list_by_job("job_target", 500).unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].title, "目标单");
+        assert_eq!(
+            s.ai_change_count_by_job_status("job_target", "rejected").unwrap(),
+            1
+        );
+        assert_eq!(
+            s.ai_change_count_by_job_status("job_target", "pending").unwrap(),
+            0
+        );
+    }
+
+    #[test]
+    fn 按连接和库查变更单候选() {
+        let s = store();
+        let sql = "alter table t add c int";
+        for (conn, database) in [("c1", "d1"), ("c1", "d2"), ("c2", "d1")] {
+            s.ai_change_add(&AiChangeRow {
+                connection_id: conn.into(),
+                database_name: database.into(),
+                status: "rejected".into(),
+                sql: sql.into(),
+                ..AiChangeRow::default()
+            })
+            .unwrap();
+        }
+        let rows = s.ai_change_list_for_sql("c1", "d1", 100).unwrap();
+        assert_eq!(rows.len(), 1, "去重必须按连接+库收窄，不能靠全库截断");
+        assert_eq!(rows[0].status, "rejected", "已拒绝的单也要参与去重");
+    }
+
+    #[test]
+    fn 变更状态带期望值更新不会因为并发回写终态() {
+        let s = store();
+        let id = s.ai_change_add(&AiChangeRow {
+            status: "pending".into(),
+            title: "待处理".into(),
+            ..AiChangeRow::default()
+        }).unwrap();
+
+        assert!(s.ai_change_set_status_if(&id, "skipped", "user", "", Some("pending")).unwrap());
+        assert_eq!(s.ai_change_get(&id).unwrap().unwrap().status, "skipped");
+        assert!(!s.ai_change_set_status_if(&id, "rejected", "user", "", Some("pending")).unwrap());
+        assert_eq!(s.ai_change_get(&id).unwrap().unwrap().status, "skipped");
+        assert!(s.ai_change_set_status_if(&id, "rejected", "user", "", Some("skipped")).unwrap());
+        assert_eq!(s.ai_change_get(&id).unwrap().unwrap().status, "rejected");
+    }
+
+    #[test]
+    fn 续跑决策查询包含未挂任务的同会话孤儿单() {
+        let s = store();
+        s.ai_change_add(&AiChangeRow {
+            job_id: "job_target".into(),
+            title: "本任务".into(),
+            status: "rejected".into(),
+            ..AiChangeRow::default()
+        }).unwrap();
+        s.ai_change_add(&AiChangeRow {
+            job_id: String::new(),
+            thread_id: "thr_1".into(),
+            title: "早失败孤儿单".into(),
+            status: "skipped".into(),
+            ..AiChangeRow::default()
+        }).unwrap();
+        s.ai_change_add(&AiChangeRow {
+            job_id: String::new(),
+            thread_id: "thr_other".into(),
+            title: "别的会话".into(),
+            status: "skipped".into(),
+            ..AiChangeRow::default()
+        }).unwrap();
+
+        let rows = s.ai_change_list_for_decision("job_target", "thr_1", 100).unwrap();
+        let titles: Vec<_> = rows.iter().map(|row| row.title.as_str()).collect();
+        assert!(titles.contains(&"本任务"));
+        assert!(titles.contains(&"早失败孤儿单"));
+        assert!(!titles.contains(&"别的会话"));
+        assert!(s.ai_change_list_for_decision("", "thr_1", 100).unwrap().iter().all(|r| r.job_id.is_empty()));
+    }
+
+    #[test]
+    fn 按来源删记忆只删对应决策口径() {
+        let s = store();
+        for (fact, source) in [
+            ("用户跳过了这张单", "change:skipped:chg_1"),
+            ("用户保留了这张单", "user"),
+        ] {
+            s.ai_memory_add(&AiMemoryRow {
+                connection_id: "c1".into(),
+                fact: fact.into(),
+                source: source.into(),
+                ..AiMemoryRow::default()
+            }).unwrap();
+        }
+        assert_eq!(s.ai_memory_delete_by_source("change:skipped:chg_1").unwrap(), 1);
+        let rest = s.ai_memory_list(None, 100).unwrap();
+        assert_eq!(rest.len(), 1);
+        assert_eq!(rest[0].source, "user");
     }
 
     #[test]

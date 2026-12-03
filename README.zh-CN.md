@@ -4,7 +4,7 @@
 
 🌐 **官网**：<https://www.dbmind.top/> · 🏠 **仓库**：<https://gitee.com/rick-works/dbmind>（GitHub 镜像：<https://github.com/rick-works/dbmind>）
 
-[![release](https://img.shields.io/badge/release-v2.3.3-0a7cff)](https://gitee.com/rick-works/dbmind/releases)
+[![release](https://img.shields.io/badge/release-v2.4.0-0a7cff)](https://gitee.com/rick-works/dbmind/releases)
 
 **给数据库装上「大脑」** —— DBmind（Database + Mind）是 AI 原生的多数据库管理与开发平台：
 一个客户端管好你的每一个数据库，AI 帮你解释、优化、修好每一条 SQL。
@@ -263,7 +263,7 @@ mvn -B -q -DskipTests package -f agents\dbmind-agent-jdbc\pom.xml
 
 ## 打包发布
 
-**发行包由 CI 产出**：推 `v*` 标签触发 `.github/workflows/release.yml`，一次跑出全平台产物（portable zip、MSI、NSIS、dmg、deb、rpm、AppImage）并挂到同一个 Release。
+**发行包由 CI 产出**：推 `v*` 标签触发 `.github/workflows/release.yml`，一次跑出全平台产物（portable zip、MSI、NSIS、dmg、deb、AppImage）并挂到同一个 Release。
 
 本地一键打包脚本（`release.ps1` / `release.bat`）已移除。要在本机拼一个发行目录，按 CI 的步骤来：
 
@@ -299,7 +299,7 @@ macOS 对「从网上下载、且没有经过 Apple 公证」的 App 一定会�
 而它是**下载它的那个程序**打上去的 —— 换个方式拿到文件，系统就不会去检查：
 
 ```bash
-# ① curl（curl 不打这个标记）。把 <版本> 换成发布页上的最新版本号，例如 1.2.7
+# ① curl（curl 不打这个标记）。把 <版本> 换成发布页上的最新版本号，例如 2.3.3
 #    国内走 Gitee（快）；Gitee 单附件上限 100MB，若该文件没同步到，把域名换回 github.com
 curl -LO https://gitee.com/rick-works/dbmind/releases/download/v<版本>/DBmind_<版本>_aarch64.dmg
 open DBmind_<版本>_aarch64.dmg     # 挂载 → 拖进「应用程序」→ 双击，全程不弹

@@ -57,6 +57,11 @@
           <el-tab-pane v-if="cur.tools" :label="$t('ai.reqTools')" name="tools">
             <pre class="req-pre">{{ pretty(cur.tools) }}</pre>
           </el-tab-pane>
+          <el-tab-pane v-if="decisionLines.length" :label="$t('ai.decisionBasis')" name="decisions">
+            <div class="req-decisions">
+              <div v-for="(line, i) in decisionLines" :key="i" class="req-decision">{{ line }}</div>
+            </div>
+          </el-tab-pane>
         </el-tabs>
       </template>
       <div v-else-if="loading" class="req-empty">{{ $t('ai.reqLoading') }}</div>
@@ -145,6 +150,19 @@ const historyMsgs = computed(() =>
   chatMsgs.value.slice(0, -1).map((m, idx) => ({ ...m, idx }))
 )
 const askMsg = computed(() => chatMsgs.value[chatMsgs.value.length - 1] || null)
+
+/** 审批依据直接从真实请求里抽：system 和追加的 user 消息都有同一份回喂，别另造一份可能对不上的数据 */
+const decisionLines = computed(() => {
+  const sources = [String(cur.value?.system || ''), ...chatMsgs.value.map((m) => m.content)]
+  const lines = []
+  for (const source of sources) {
+    for (const raw of source.split('\n')) {
+      const line = raw.trim()
+      if (line.startsWith('- 单号 ') && !lines.includes(line)) lines.push(line)
+    }
+  }
+  return lines
+})
 
 /** 构成：人格 / 表结构 / 历史 / 本次提问 —— 按字符占比画条 */
 const parts = computed(() => {
@@ -278,6 +296,12 @@ watch(() => props.modelValue, (v) => { if (v) loadLatest() })
 .req-ask { margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--dc-border); }
 .req-ask-label { font-size: 12px; color: var(--dc-text-dim); margin-bottom: 4px; }
 
+.req-decisions { max-height: 46vh; overflow: auto; display: flex; flex-direction: column; gap: 6px; }
+.req-decision {
+  padding: 8px 10px; border-radius: 6px; border: 1px solid var(--dc-border);
+  background: var(--dc-bg-soft); font-size: 12px; line-height: 1.6; color: var(--dc-text-mid);
+  word-break: break-word;
+}
 .req-empty { padding: 24px; text-align: center; color: var(--dc-text-dim); font-size: 13px; }
 .req-note { float: left; font-size: 11.5px; color: var(--dc-text-dim); }
 </style>

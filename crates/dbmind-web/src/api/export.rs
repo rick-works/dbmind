@@ -1608,28 +1608,35 @@ async fn export_dump(
             let name = format!("{}.{}", safe_file_name(table), req.format.ext());
             zip.start_file(&name, options)
                 .map_err(|e| XError::internal(format!("写入导出包失败：{e}")))?;
-            if req.format == Format::Xlsx {
+            let rows = if req.format == Format::Xlsx {
                 // xlsx 是随机访问容器（要先回填中央目录），先攒在内存再塞进包
                 let mut cursor = Cursor::new(Vec::new());
-                {
+                let rows = {
                     let mut sink = make_xlsx_sink(&mut cursor, table);
                     let rows =
                         pump_rows(state, id, req, table, dialect, &mut sink, task, &mut notices).await?;
-                    written += rows;
                     // 必须收尾：xlsx 的容器部件（[Content_Types].xml / workbook / 关系 / 样式）
                     // 是在 finish() 里补写的。漏掉它，包内就只剩一个孤零零的 worksheet 流，
                     // Excel 打开会说文件损坏 —— 普通导出那条路有调，整库转储这条一直漏着。
                     sink.finish().map_err(XError::internal)?;
-                }
+                    rows
+                };
                 zip.write_all(&cursor.into_inner())
                     .map_err(|e| XError::internal(format!("写入导出包失败：{e}")))?;
+                rows
             } else {
                 let mut sink = make_text_sink(req.format, &mut zip, table, &req.pk, dialect)?;
-                let rows = pump_rows(state, id, req, table, dialect, &mut sink, task, &mut notices).await?;
-                written += rows;
-            }
+                pump_rows(state, id, req, table, dialect, &mut sink, task, &mut notices).await?
+            };
+            written += rows;
             if let Some(task) = task {
                 task.set_done(index as u64 + 1);
+                // 小表一张不到 LOG_ROWS(5000) 行，阶段一直推进但日志区始终是空的。
+                // 每张表收尾留一行，用户才看得到「导出过哪些表、各写了多少行」。
+                task.log(format!(
+                    "表 {} 已写入 {} 行（{}/{}）",
+                    table, rows, index + 1, tables.len()
+                ));
             }
         }
         zip.finish()
@@ -1722,12 +1729,21 @@ async fn export_dump(
             }
             writeln!(out, "{};\n", ddl.trim().trim_end_matches(';')).map_err(io_error)?;
 
-            if req.include_data && req.format != Format::Ddl {
+            let rows = if req.include_data && req.format != Format::Ddl {
                 let mut sink = make_text_sink(Format::SqlInsert, &mut out, table, &req.pk, dialect)?;
-                written += pump_rows(state, id, req, table, dialect, &mut sink, task, &mut notices).await?;
-            }
+                pump_rows(state, id, req, table, dialect, &mut sink, task, &mut notices).await?
+            } else {
+                0
+            };
+            written += rows;
             if let Some(task) = task {
                 task.set_done(index as u64 + 1);
+                // 小表不到 LOG_ROWS(5000) 行时 pump_rows 一条日志都不写，
+                // 界面就只剩阶段占位看着像没日志。每张表收尾补一行可追溯的记录。
+                task.log(format!(
+                    "表 {} 已写入 {} 行（{}/{}）",
+                    table, rows, index + 1, tables.len()
+                ));
             }
         }
         out.flush().map_err(io_error)?;

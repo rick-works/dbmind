@@ -21,6 +21,13 @@
 //! 端口上蹲着别的程序时，必须**另找端口**而不是把窗口指向它。
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+// 这个 bin 没有单元测试（测试都在各个 lib 里），整份入口不参与「测试目标」的编译。
+// 原因不是省事：`tauri::generate_context!` 会把前端资产压缩写进 OUT_DIR，而 tauri-codegen
+// 是「文件不存在才 create + 写」，`cargo clippy --workspace --all-targets` 会同时编 bin 与
+// bin-test 两个单元，它们共用同一个 OUT_DIR，首次生成时撞在同一个哈希文件上，报
+// `failed to write asset ... 拒绝访问 (os error 5)`。只留一个单元即可根除；
+// `cargo build` / `cargo clippy`（非测试目标）的行为完全不变。
+#![cfg(not(test))]
 
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};

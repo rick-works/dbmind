@@ -18,7 +18,7 @@
 
 | 脚本 | 用途 |
 |---|---|
-| `package.ps1` | 组装发行目录（exe ×4 + `agents/` + `web/` + `start.bat` + README），CI 也用它；可 `-SkipCargo/-SkipAgents/-SkipFrontend/-Out` |
+| `package.ps1` | 组装发行目录（exe ×4 + `agents/` + `web/` + `start.bat` + README），CI 也用它；可 `-SkipCargo/-SkipAgents/-SkipFrontend/-Out`，CI 额外传 `-Strict` 让缺件直接失败 |
 | `dmg-settings.py` | macOS DMG 外观配置，CI 打包时作为 `dmgbuild -s` 的配置传入 |
 
 > 构建本身由 CI 负责（`.github/workflows/release.yml`）：`cargo build --release` + 四个 `mvn ... package`。本地不再有 `build-agents.ps1` / `release.ps1` / `release.bat`。
@@ -27,10 +27,10 @@
 
 | 脚本 | 用途 |
 |---|---|
-| `release.mjs` | 改版本号（Cargo.toml / package.json / tauri.conf.json 等 6 处）并追加版本说明骨架：`node scripts/release/release.mjs 1.2.36 patch 2026-10-20`。**不幂等，只能跑一次** |
-| `sync-release-notes.mjs` | 把发布说明同步到 GitHub Release、官网与词典：`node scripts/release/sync-release-notes.mjs v1.2.36 --no-push` |
-| `publish-site.ps1` | 把 `website/` 内容推进 `gh-pages` 并触发 Pages 重建（依赖 `tools/git-proxy.ps1`） |
-| `update-homebrew-cask.ps1` | 同步另一个仓库的 Homebrew cask：`-Version 1.2.36`，默认取最新 Release |
+| `release.mjs` | 改版本号（Cargo.toml / package.json / tauri.conf.json 等 6 处）并追加版本说明骨架：`node scripts/release/release.mjs 2.3.3 patch 2026-10-20`。**不幂等，只能跑一次** |
+| `sync-release-notes.mjs` | 把发布说明同步到 GitHub Release、官网与词典：`node scripts/release/sync-release-notes.mjs v2.3.3 --no-push` |
+| `sync-gitee.ps1` | 同步代码/tag/Release/附件到 Gitee；超过 100MB 的附件只在 GitHub（`-Tag v2.3.3` 同步指定版本附件） |
+| `update-homebrew-cask.ps1` | 同步另一个仓库的 Homebrew cask：`-Version 2.3.3`，默认取最新 Release |
 
 ## test/ 测试
 

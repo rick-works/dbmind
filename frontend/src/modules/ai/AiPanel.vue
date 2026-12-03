@@ -221,9 +221,10 @@
                            否则审批后续跑，新吐的文字会跑到上一轮卡片上面（看着像顺序错乱）。 -->
                       <AiChangeCard v-else-if="p.kind === 'change'" :card="p.change"
                                     :conn-name="connNameOf(p.change)" :busy="changeBusy === p.change.id"
+                                    :verification="p.change.verification || []"
                                     @allow="runChange(p.change, 'allow')" @reject="runChange(p.change, 'reject')"
                                     @skip="skipChange(p.change)" @undo="runChange(p.change, 'undo')"
-                                    @unskip="p.change.skipped = false" />
+                                    @unskip="unskipChange(p.change)" />
                       <!-- 审批后接着做的分隔线：只留一条细线，不要文字 -->
                       <div v-else-if="p.kind === 'divider'" class="tl-sep"></div>
                     </template>
@@ -279,9 +280,10 @@
                 <div v-if="orphanChanges(m).length" class="msg-changes">
                   <AiChangeCard v-for="c in orphanChanges(m)" :key="c.id" :card="c"
                                 :conn-name="connNameOf(c)" :busy="changeBusy === c.id"
+                                :verification="c.verification || []"
                                 @allow="runChange(c, 'allow')" @reject="runChange(c, 'reject')"
                                 @skip="skipChange(c)" @undo="runChange(c, 'undo')"
-                                @unskip="c.skipped = false" />
+                                @unskip="unskipChange(c)" />
                 </div>
                 <!-- 等审批：出一张单就停下来等人点，点了（批准或拒绝）会自动接着往下做 ——
                      不是把剩下的步骤闷在后台，而是把后续的思考和结论继续吐在这段对话里 -->
@@ -655,17 +657,23 @@
         </div>
         <el-tabs v-model="mateTab">
           <el-tab-pane :label="$t('ai.records')" name="records">
-            <!-- 工具条：条数 + 清空（清空只是删记录，不动库里的数据） -->
-            <div v-if="changes.length" class="rec-bar">
+            <!-- 工具条：条数 + 导出完整流水 + 清空（清空只是删记录，不动库里的数据） -->
+            <div v-if="changes.length || events.length" class="rec-bar">
               <span class="rec-count">{{ $t('ai.recordsCount', { n: changes.length }) }}</span>
-              <el-button size="small" text type="danger" class="rec-clear" @click="clearChanges">
-                {{ $t('ai.recordsClear') }}
-              </el-button>
+              <span class="rec-bar-acts">
+                <el-button size="small" text class="rec-export" :title="$t('ai.auditExportTip')" @click="exportEvents">
+                  {{ $t('ai.auditExport') }}
+                </el-button>
+                <el-button v-if="changes.length" size="small" text type="danger" class="rec-clear" @click="clearChanges">
+                  {{ $t('ai.recordsClear') }}
+                </el-button>
+              </span>
             </div>
             <div v-if="!changes.length && !unfinishedJobs.length && !mateFailed.includes('changes')"
                  class="mate-empty">{{ $t('ai.recordsEmpty') }}</div>
             <!-- 变更记录：AI 对数据库的每一次增删改都在这里留痕，执行过的还能撤销 -->
-            <div v-for="c in changes" :key="c.id" class="rec-card" :class="'is-' + c.risk">
+            <div v-for="c in changes" :key="c.id" :data-change-id="c.id" class="rec-card"
+                 :class="['is-' + c.risk, { 'is-hl': highlightChangeId === String(c.id) }]">
               <div class="rec-head">
                 <span class="rec-risk">{{ riskLabel(c.risk) }}</span>
                 <span class="rec-title" :title="c.title">{{ c.title }}</span>
@@ -696,6 +704,34 @@
                            :loading="changeBusy === c.id" @click="removeChange(c)">
                   {{ $t('ai.recordDelete') }}
                 </el-button>
+              </div>
+            </div>
+            <!-- 操作流水：原来单独叫「审计」，和上面的变更单一一对应，看着像两套重复清单。
+                 默认只留任务触发/失败这类**变更单里看不到**的事件；要看全量（谁 proposals/批了哪张单）点展开。 -->
+            <div class="rec-audit-sec">
+              <div class="rec-audit-head">
+                <span class="rec-audit-title">{{ $t('ai.auditFlow') }}</span>
+                <span class="rec-audit-count">{{ $t('ai.auditCount', { n: auditVisibleEvents.length }) }}</span>
+                <el-button size="small" text type="primary" class="rec-audit-toggle"
+                           @click="showAllEvents = !showAllEvents">
+                  {{ showAllEvents ? $t('ai.auditHideAll') : $t('ai.auditShowAll') }}
+                </el-button>
+              </div>
+              <div v-if="!auditVisibleEvents.length && !mateFailed.includes('events')" class="rec-audit-empty">
+                {{ $t('ai.auditEmpty') }}
+              </div>
+              <div v-for="row in auditVisibleEvents" :key="row.id" class="audit-card audit-card-inline">
+                <div class="audit-head">
+                  <span class="audit-action">{{ auditActionLabel(row.action) }}</span>
+                  <span class="audit-actor">{{ row.actor }}</span>
+                  <span class="audit-time">{{ fmtWhen(row.time) }}</span>
+                </div>
+                <div class="audit-detail">{{ row.detail }}</div>
+                <div v-if="row.changeId && changeById[row.changeId]" class="audit-acts">
+                  <el-button size="small" text type="primary" @click="locateChange(row.changeId)">
+                    {{ $t('ai.auditLocate') }}
+                  </el-button>
+                </div>
               </div>
             </div>
             <!-- 后台任务：中断的智能体任务可以续跑（原「待办」页签里唯一有动作的部分，保留在这里） -->
@@ -781,6 +817,126 @@
               </div>
             </div>
           </el-tab-pane>
+          <el-tab-pane :label="$t('ai.duty')" name="duty">
+            <p class="duty-intro">{{ $t('ai.taskIntro') }}</p>
+            <div class="duty-bar">
+              <el-button size="small" type="primary" @click="newTask">{{ $t('ai.taskNew') }}</el-button>
+            </div>
+            <div v-if="taskEditing" class="duty-form">
+              <el-input v-model="taskForm.title" size="small" :placeholder="$t('ai.taskTitle')" />
+              <el-input v-model="taskForm.prompt" size="small" type="textarea" :rows="3"
+                        :placeholder="$t('ai.taskPrompt')" />
+              <!-- 常用模板：新手不知道该写什么，点一下就有名字和一句话要求 -->
+              <div class="duty-tpl">
+                <span class="duty-tpl-label">{{ $t('ai.taskTpl') }}</span>
+                <button v-for="tpl in taskTemplates" :key="tpl.key" type="button"
+                        class="duty-tpl-chip" @click="applyTaskTemplate(tpl)">{{ tpl.label }}</button>
+              </div>
+              <div class="duty-form-grid">
+                <div class="duty-field">
+                  <span class="duty-field-label">{{ $t('ai.taskConn') }}</span>
+                  <el-select v-model="taskForm.connectionId" size="small" class="duty-conn-sel"
+                             :title="$t('ai.taskConnTip')" filterable :fit-input-width="false"
+                             popper-class="task-conn-popper" :filter-method="onTaskConnFilter"
+                             @change="onTaskConnChange"
+                             @visible-change="(v) => { if (!v) taskConnQuery = '' }">
+                    <template #prefix>
+                      <DbLogo v-if="taskConnType" :type="taskConnType" :size="14" />
+                      <el-icon v-else :size="13"><Connection /></el-icon>
+                    </template>
+                    <!-- 和记忆页同一套分组口径：组名是禁用项，点它只折叠，不改选中值 -->
+                    <template v-for="g in taskConnRender" :key="g.key">
+                      <el-option :value="'hd:' + g.key" :label="g.label" disabled class="mem-grp-hd">
+                        <span class="mem-grp task-grp" data-kind="task" :data-grp="g.key">
+                          <el-icon :size="11" class="mem-grp-caret" :class="{ 'is-open': !g.collapsed }">
+                            <ArrowRight />
+                          </el-icon>
+                          <span class="mem-opt-tx">{{ g.label }}</span>
+                          <span class="mem-grp-n">{{ g.conns.length }}</span>
+                        </span>
+                      </el-option>
+                      <template v-if="!g.collapsed">
+                        <el-option v-for="o in g.conns" :key="o.value" :value="o.value" :label="o.label">
+                          <span class="mem-opt">
+                            <DbLogo :type="o.type" :size="14" />
+                            <span class="mem-opt-tx">{{ o.label }}</span>
+                          </span>
+                        </el-option>
+                      </template>
+                    </template>
+                  </el-select>
+                </div>
+                <div class="duty-field">
+                  <span class="duty-field-label">{{ $t('ai.taskDb') }}</span>
+                  <!-- 不再给「不指定」这一项：数据源里配了默认库就直接带出来（具体库名），
+                       没配就让用户自己选，省得「默认」到底是什么要靠猜。 -->
+                  <el-select v-model="taskForm.database" size="small" class="duty-db-sel"
+                             :title="$t('ai.taskDbTip')" filterable allow-create default-first-option clearable
+                             popper-class="task-db-popper"
+                             :disabled="!taskForm.connectionId" :loading="taskDbLoading"
+                             :placeholder="$t('ai.taskDbPlaceholder')">
+                    <el-option v-for="db in taskDbOptions" :key="db" :label="db" :value="db" />
+                  </el-select>
+                </div>
+                <div class="duty-field duty-field-wide">
+                  <span class="duty-field-label">{{ $t('ai.taskSched') }}</span>
+                  <div class="duty-sched">
+                    <el-select v-model="taskForm.schedMode" size="small" class="duty-sched-mode">
+                      <el-option value="interval" :label="$t('ai.taskSchedInterval')" />
+                      <el-option value="daily" :label="$t('ai.taskSchedDaily')" />
+                      <el-option value="monthly" :label="$t('ai.taskSchedMonthly')" />
+                    </el-select>
+                    <div v-if="taskForm.schedMode === 'interval'" class="duty-every">
+                      <el-input-number v-model="taskForm.everyMinutes" size="small" :min="5" :max="43200"
+                                       controls-position="right" :title="$t('ai.taskEveryTip')" />
+                      <span class="duty-unit">{{ $t('ai.taskMinutes') }}</span>
+                    </div>
+                    <template v-else>
+                      <!-- 每月定时：先挑「几号」，再挑时间点；这个月没这一天（2 月 31 日）就落在当月最后一天 -->
+                      <el-input-number v-if="taskForm.schedMode === 'monthly'" v-model="taskForm.atDay"
+                                       size="small" :min="1" :max="31" controls-position="right"
+                                       class="duty-day" :title="$t('ai.taskDayTip')" />
+                      <span v-if="taskForm.schedMode === 'monthly'" class="duty-unit">{{ $t('ai.taskDayUnit') }}</span>
+                      <el-date-picker v-model="taskForm.atTime" type="time" size="small"
+                                      format="HH:mm" value-format="HH:mm" :clearable="false"
+                                      class="duty-at" :title="$t('ai.taskAtTip')" />
+                    </template>
+                    <!-- 启用和排程同一行靠右：单独占一行只为放一个勾选框，太浪费抽屉高度 -->
+                    <el-checkbox v-model="taskForm.enabled" class="duty-sched-on" :label="$t('ai.taskEnabled')" />
+                  </div>
+                </div>
+              </div>
+              <div class="duty-form-acts">
+                <el-button size="small" text @click="taskEditing = false">{{ $t('ai.taskCancel') }}</el-button>
+                <el-button size="small" type="primary" :loading="!!taskBusy" @click="saveTask">{{ $t('ai.taskSave') }}</el-button>
+              </div>
+            </div>
+            <div v-if="!duties.length && !mateFailed.includes('tasks')" class="mate-empty">{{ $t('ai.taskEmpty') }}</div>
+            <div v-for="row in duties" :key="row.id" class="duty-card" :class="{ 'is-off': !row.enabled }">
+              <div class="duty-head">
+                <span class="duty-title">{{ row.title }}</span>
+                <span class="duty-when">{{ taskWhenText(row) }} · {{ row.enabled ? $t('ai.taskEnabled') : '—' }}</span>
+              </div>
+              <div class="duty-prompt" :class="{ 'is-rule': !String(row.prompt || '').trim() }">
+                {{ String(row.prompt || '').trim() || $t('ai.taskRulePatrol') }}
+              </div>
+              <div class="duty-meta">
+                <span class="duty-scope" :title="taskScopeText(row)">{{ taskScopeText(row) }}</span>
+                <span v-if="row.lastRunAt">{{ $t('ai.taskLast') }} {{ fmtWhen(row.lastRunAt) }}</span>
+                <span v-if="row.nextRunAt">{{ $t('ai.taskNext') }} {{ fmtWhen(row.nextRunAt) }}</span>
+                <span v-if="row.lastStatus">{{ row.lastStatus }}</span>
+              </div>
+              <div class="duty-acts">
+                <el-button size="small" text type="primary" :loading="taskBusy === row.id" @click="runTask(row)">
+                  {{ $t('ai.taskRun') }}
+                </el-button>
+                <el-button size="small" text @click="editTask(row)">{{ $t('ai.taskEdit') }}</el-button>
+                <el-button size="small" text type="danger" @click="removeTask(row)">
+                  <el-icon :size="13"><Delete /></el-icon>
+                </el-button>
+              </div>
+            </div>
+          </el-tab-pane>
         </el-tabs>
       </div>
     </el-drawer>
@@ -812,9 +968,10 @@ import AiSendPreview from './AiSendPreview.vue'
 import { aiChat, aiChatStream, aiDataDict, aiInsight, aiAskStream, aiWarmup, aiExportDoc, getAiConfig, listConnections, listDatabases, listSchemas, listTables, kbList, kbSearch,
   aiAgentStream, aiJobResumeStream, aiThreadList, aiThreadGet, aiThreadDelete, aiThreadTrim, aiThreadRename, aiMemoryList, aiMemoryAdd, aiMemoryDelete,
   aiMemoryDetach,
-  aiChangeList, aiChangeAllow, aiChangeApprove, aiChangeConfirm, aiChangeApply, aiChangeUndo, aiChangeReject,
+  aiChangeList, aiChangeAllow, aiChangeApprove, aiChangeConfirm, aiChangeApply, aiChangeUndo, aiChangeReject, aiChangeSkip, aiChangeUnskip,
   aiChangeDelete, aiChangeClear,
-  aiJobList, aiJobDismiss, aiJobResume, listPlugins, getSettings, putSetting } from '../../api'
+  aiJobList, aiJobDismiss, aiJobResume, aiTaskList, aiTaskSave, aiTaskDelete, aiTaskRun,
+  aiEventList, aiEventExportUrl, listPlugins, getSettings, putSetting } from '../../api'
 import KbIngestPanel from './KbIngestPanel.vue'
 import { renderMarkdown, extractCodeBlocks } from '../../utils/markdown'
 import { t, te, locale } from '../../utils/i18n'
@@ -1293,6 +1450,17 @@ const todos = ref([])
 /** 变更记录：AI 对数据库的每次增删改都会落一行（含待执行的单子） */
 const changes = ref([])
 const memories = ref([])
+/** 值班任务与审计流水：后端早就有接口，只是以前界面没露出来 */
+const duties = ref([])
+const events = ref([])
+/** `schedMode` 只是界面上的选择：`interval` 按分钟间隔，`daily` 每天 atTime 这个点，
+ *  `monthly` 每月 atDay 日的 atTime。落库时后两种都压进 `atTime`（`HH:MM` / `D HH:MM`） */
+const taskForm = ref({
+  id: '', title: '', prompt: '', connectionId: '', database: '',
+  everyMinutes: 60, schedMode: 'daily', atTime: '08:30', atDay: 1, enabled: true
+})
+const taskEditing = ref(false)
+const taskBusy = ref('')
 const mateLoading = ref(false)
 /** 记事抽屉的加载错误：失败不能显示成「暂无记录 / 暂无记忆」 */
 const mateError = ref('')
@@ -2498,11 +2666,13 @@ const refreshMate = async () => {
   mateError.value = ''
   mateFailed.value = []
   try {
-    // allSettled：三边互不拖累，但要能分辨「真的空」和「没拉下来」
-    const [jobsRes, memRes, chgRes] = await Promise.allSettled([
+    // allSettled：各边互不拖累，但要能分辨「真的空」和「没拉下来」
+    const [jobsRes, memRes, chgRes, taskRes, eventRes] = await Promise.allSettled([
       aiJobList(),
       aiMemoryList({ limit: 200 }),
-      aiChangeList({})
+      aiChangeList({}),
+      aiTaskList(),
+      aiEventList(200)
     ])
     if (jobsRes.status === 'fulfilled') {
       todos.value = jobsRes.value?.jobs || []
@@ -2522,8 +2692,23 @@ const refreshMate = async () => {
       mateFailed.value.push('changes')
       console.warn('[ai] 变更记录加载失败：', chgRes.reason?.message || chgRes.reason)
     }
+    if (taskRes.status === 'fulfilled') {
+      duties.value = taskRes.value?.tasks || []
+    } else {
+      mateFailed.value.push('tasks')
+      console.warn('[ai] 值班任务加载失败：', taskRes.reason?.message || taskRes.reason)
+    }
+    if (eventRes.status === 'fulfilled') {
+      events.value = eventRes.value?.events || []
+    } else {
+      mateFailed.value.push('events')
+      console.warn('[ai] 审计流水加载失败：', eventRes.reason?.message || eventRes.reason)
+    }
     if (mateFailed.value.length) {
-      const labelOf = (k) => t(k === 'changes' ? 'ai.records' : k === 'jobs' ? 'ai.recordJobs' : 'ai.memory')
+      const labelOf = (k) => ({
+        changes: t('ai.records'), jobs: t('ai.recordJobs'), memory: t('ai.memory'),
+        tasks: t('ai.duty'), events: t('ai.audit')
+      }[k] || k)
       const parts = mateFailed.value.map(labelOf)
       // 顿号只适合中文；英文用逗号分隔，别混进中文标点
       const sep = String(locale.value || '').startsWith('en') ? ', ' : '、'
@@ -2680,15 +2865,19 @@ const memScopeRender = computed(() => {
  * 组名是「禁用的 el-option」：Element 自己的点击处理会把禁用项拦掉，
  * 所以在 document 捕获阶段先截住，只做折叠切换，绝不改动选中值。
  */
-const onMemScopeDocClick = (ev) => {
-  const el = ev.target?.closest?.('.mem-grp')
+const onGroupHeaderClick = (ev) => {
+  // 记忆范围和值班连接共用这一套分组头：组名是禁用项，Element 不会派发点击，
+  // 只能在捕获阶段拦下来自己折叠，顺手按 data-kind 分流到各自的折叠状态。
+  const el = ev.target?.closest?.('.mem-grp, .task-grp')
   if (!el) return
   ev.preventDefault()
   ev.stopPropagation()
-  toggleMemScopeGroup(String(el.dataset.grp || ''))
+  const key = String(el.dataset.grp || '')
+  if (el.classList.contains('task-grp')) toggleTaskConnGroup(key)
+  else toggleMemScopeGroup(key)
 }
-onMounted(() => document.addEventListener('click', onMemScopeDocClick, true))
-onBeforeUnmount(() => document.removeEventListener('click', onMemScopeDocClick, true))
+onMounted(() => document.addEventListener('click', onGroupHeaderClick, true))
+onBeforeUnmount(() => document.removeEventListener('click', onGroupHeaderClick, true))
 /** 选中项的数据库类型（下拉触发器上的 logo）；「全部连接」时为空 */
 const memScopeType = computed(() => {
   const hit = memScopeOptions.value.find(o => o.value === memScope.value)
@@ -2756,8 +2945,289 @@ const removeMemory = async (row) => {
   }
 }
 
+/** 值班任务：连接下拉与记忆页同款（分组 + 可折叠 + 搜索时忽略折叠） */
+const taskConnGroups = computed(() => {
+  const groups = new Map()
+  for (const c of connList.value || []) {
+    const p = String(c.group || '').trim()
+    if (!groups.has(p)) groups.set(p, [])
+    groups.get(p).push(c)
+  }
+  const custom = [...groups.keys()].filter(p => p && !PREDEF_ENVS.includes(p))
+  const order = [...PREDEF_ENVS.filter(p => groups.has(p)), ...custom]
+  if (groups.has('')) order.push('')
+  return order.map(p => ({
+    key: p || '__none',
+    label: p === '' ? t('aictx.ungrouped') : (PREDEF_ENVS.includes(p) ? envLabel(p) : p),
+    conns: (groups.get(p) || []).map(c => ({
+      value: String(c.id),
+      label: c.name || c.type || String(c.id),
+      type: c.type || ''
+    }))
+  }))
+})
+const taskConnCollapsed = reactive(new Set())
+const toggleTaskConnGroup = (key) => {
+  if (taskConnCollapsed.has(key)) taskConnCollapsed.delete(key)
+  else taskConnCollapsed.add(key)
+}
+const taskConnQuery = ref('')
+const onTaskConnFilter = (q) => { taskConnQuery.value = String(q || '').trim().toLowerCase() }
+const taskConnRender = computed(() => {
+  const q = taskConnQuery.value
+  const selected = String(taskForm.value.connectionId || '')
+  return taskConnGroups.value
+    .map(g => {
+      const conns = q ? g.conns.filter(c => String(c.label).toLowerCase().includes(q)) : g.conns
+      // 当前选中的那条不能被折叠藏掉：Element 找不到对应 option 时会把内部 id 原样显示出来
+      const holdsSelected = !!selected && g.conns.some(c => c.value === selected)
+      return { ...g, conns, collapsed: !q && !holdsSelected && taskConnCollapsed.has(g.key) }
+    })
+    .filter(g => g.conns.length > 0 || !q)
+})
+const taskConnType = computed(() => {
+  const id = String(taskForm.value.connectionId || '')
+  for (const g of taskConnGroups.value) {
+    const hit = g.conns.find(c => c.value === id)
+    if (hit) return hit.type
+  }
+  return ''
+})
+
+/** 数据库下拉：能列就列出该连接可见的库；列不到时仍允许手填（Oracle 这类连接库名就在连接里） */
+const taskDbs = ref([])
+const taskDbLoading = ref(false)
+const taskDbOptions = computed(() => {
+  const out = [...taskDbs.value]
+  const current = String(taskForm.value.database || '').trim()
+  if (current && !out.includes(current)) out.unshift(current)
+  return out
+})
+const loadTaskDatabases = async (connId, keep = '') => {
+  taskDbs.value = []
+  if (!connId) return
+  taskDbLoading.value = true
+  try {
+    const conn = (connList.value || []).find(c => String(c.id) === String(connId))
+    const raw = await listDatabases(connId)
+    let names = (raw || []).map(d => (typeof d === 'string' ? d : (d?.name || d?.database || '')))
+      .map(d => String(d).trim()).filter(Boolean)
+    if (!names.length && hideDbLevelOf(conn?.type) && conn?.database) names = [String(conn.database)]
+    taskDbs.value = [...new Set(names)]
+    if (keep && !taskDbs.value.includes(String(keep))) taskDbs.value.unshift(String(keep))
+  } catch (e) {
+    if (keep) taskDbs.value = [String(keep)]
+  } finally {
+    taskDbLoading.value = false
+  }
+}
+/** 连接记录里配置的默认库（数据源里填的那个）；没配就是空串 */
+const connDefaultDb = (conn) => String(conn?.database || '').trim()
+const connById = (id) => (connList.value || []).find(c => String(c.id) === String(id))
+
+const onTaskConnChange = (connId) => {
+  // 数据源里配了默认库就直接带出来（下拉里显示具体库名，不再有「不指定」这一项）
+  const db = connDefaultDb(connById(connId))
+  taskForm.value.database = db
+  loadTaskDatabases(connId, db)
+}
+
+// 这些动作在变更单的状态里已经出现过，流水默认不重复列；失败和任务事件始终保留
+// 注意后端「点允许」记的是 allow（不是 approve），两个都得认，否则流水里会漏出一串英文 allow
+const AUDIT_DUP_ACTIONS = ['propose', 'approve', 'allow', 'confirm', 'reject', 'skip', 'unskip', 'undo']
+const showAllEvents = ref(false)
+const highlightChangeId = ref('')
+const changeById = computed(() => Object.fromEntries(changes.value.map(c => [String(c.id), c])))
+const auditActionLabel = (action) => (te('ai.auditAction.' + action) ? t('ai.auditAction.' + action) : action)
+const auditVisibleEvents = computed(() => {
+  if (showAllEvents.value) return events.value
+  return events.value.filter(row => !(
+    row.changeId && AUDIT_DUP_ACTIONS.includes(row.action) && changeById.value[String(row.changeId)]
+  ))
+})
+const locateChange = async (changeId) => {
+  const id = String(changeId || '')
+  highlightChangeId.value = id
+  await nextTick()
+  const card = [...document.querySelectorAll('.rec-card')].find(el => el.dataset.changeId === id)
+  card?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  setTimeout(() => { if (highlightChangeId.value === id) highlightChangeId.value = '' }, 2400)
+}
+/** 值班卡片上写清是哪条连接、哪个库，不必点开编辑才知道 */
+const taskScopeText = (row) => {
+  const conn = connById(row.connectionId)
+  const name = connNameOf(row) || String(row.connectionId || '—')
+  // 老任务可能没存库名：按数据源里配置的默认库补上，不再显示「默认库」这种虚指
+  const db = String(row.database || '').trim() || connDefaultDb(conn)
+  return db ? `${name} · ${db}` : `${name} · ${t('ai.taskDbAuto')}`
+}
+
+/** 卡片上写清什么时候跑：每天时间点 / 每月几号 + 时间点 / 间隔 */
+const taskWhenText = (row) => {
+  const spec = String(row.atTime || '').trim()
+  if (!spec) return t('ai.taskEveryShort', { n: row.everyMinutes })
+  const [head, clock] = spec.split(/\s+/)
+  // `D HH:MM` = 每月：天数在排程串的前半段
+  if (clock) return t('ai.taskMonthlyAt', { d: Number(head) || 1, t: clock })
+  return t('ai.taskDailyAt', { t: spec })
+}
+
+/** 常用模板：点一下同时填好名称与要求。要求必须由用户（或模板）给出，没有「留空跑默认」的分支 */
+const taskTemplates = computed(() => [
+  { key: 'patrol', label: t('ai.taskTplPatrol'), title: t('ai.taskDefaultTitle'), prompt: t('ai.taskTplPatrolPrompt') },
+  { key: 'daily', label: t('ai.taskTplDaily'), title: t('ai.taskTplDailyTitle'), prompt: t('ai.taskTplDailyPrompt') },
+  { key: 'slow', label: t('ai.taskTplSlow'), title: t('ai.taskTplSlowTitle'), prompt: t('ai.taskTplSlowPrompt') },
+  { key: 'capacity', label: t('ai.taskTplCapacity'), title: t('ai.taskTplCapacityTitle'), prompt: t('ai.taskTplCapacityPrompt') }
+])
+const applyTaskTemplate = (tpl) => {
+  taskForm.value.title = tpl.title
+  taskForm.value.prompt = tpl.prompt
+}
+
+/** 值班任务：后端到点自己跑（间隔 / 每天 / 每月），这里只管建/改/手动触发 */
+const newTask = () => {
+  taskForm.value = {
+    id: '', title: '', prompt: '', connectionId: '', database: '',
+    everyMinutes: 60, schedMode: 'daily', atTime: '08:30', atDay: 1, enabled: true
+  }
+  taskDbs.value = []
+  // 带上当前上下文里的连接/库：用户多半就是对着左边这棵树建值班
+  const conn = connById(ctxConnId.value)
+  if (conn) {
+    const db = connDefaultDb(conn)
+    taskForm.value.connectionId = String(conn.id)
+    taskForm.value.database = db
+    loadTaskDatabases(String(conn.id), db)
+  }
+  taskEditing.value = true
+}
+const editTask = (row) => {
+  const conn = connById(row.connectionId)
+  const db = String(row.database || '').trim() || connDefaultDb(conn)
+  const spec = String(row.atTime || '').trim()
+  const [head, clock] = spec.split(/\s+/)
+  const monthly = !!clock
+  taskForm.value = {
+    id: row.id, title: row.title || '', prompt: row.prompt || '',
+    connectionId: row.connectionId || '', database: db,
+    everyMinutes: Number(row.everyMinutes) || 60,
+    schedMode: monthly ? 'monthly' : (spec ? 'daily' : 'interval'),
+    atTime: monthly ? clock : (spec || '08:30'),
+    atDay: monthly ? (Number(head) || 1) : 1,
+    enabled: row.enabled !== false
+  }
+  loadTaskDatabases(taskForm.value.connectionId, db)
+  taskEditing.value = true
+}
+const saveTask = async () => {
+  const f = taskForm.value
+  // 名称和要求都让用户自己写：没有「留空自动命名 / 留空跑规则巡检」的默认行为
+  const title = f.title.trim()
+  if (!title) {
+    ElMessage.warning(t('ai.taskNeedTitle'))
+    return
+  }
+  const prompt = f.prompt.trim()
+  if (!prompt) {
+    ElMessage.warning(t('ai.taskNeedPrompt'))
+    return
+  }
+  if (!f.connectionId) {
+    ElMessage.warning(t('ai.taskNeedConn'))
+    return
+  }
+  if (f.schedMode !== 'interval' && !f.atTime) {
+    ElMessage.warning(t('ai.taskNeedAt'))
+    return
+  }
+  // 每月压成 `D HH:MM`，每天压成 `HH:MM`，间隔留空 —— 后端按同一个字段解析
+  const atTime = f.schedMode === 'monthly'
+    ? `${Math.min(31, Math.max(1, Number(f.atDay) || 1))} ${f.atTime}`
+    : (f.schedMode === 'daily' ? f.atTime : '')
+  taskBusy.value = 'save'
+  try {
+    await aiTaskSave({
+      ...(f.id ? { id: f.id } : {}),
+      title,
+      prompt, connectionId: f.connectionId,
+      database: (f.database || '').trim(), everyMinutes: Number(f.everyMinutes) || 60,
+      atTime,
+      enabled: !!f.enabled
+    })
+    ElMessage.success(t('ai.taskSaved'))
+    taskEditing.value = false
+    await refreshMate()
+  } catch (e) {
+    ElMessage.error(e?.message || t('ai.requestFailed'))
+  } finally {
+    taskBusy.value = ''
+  }
+}
+const runTask = async (row) => {
+  taskBusy.value = row.id
+  try {
+    await aiTaskRun(row.id)
+    ElMessage.success(t('ai.taskRunDone'))
+    await refreshMate()
+  } catch (e) {
+    ElMessage.error(e?.message || t('ai.requestFailed'))
+  } finally {
+    taskBusy.value = ''
+  }
+}
+const removeTask = async (row) => {
+  try {
+    await aiTaskDelete(row.id)
+    duties.value = duties.value.filter(item => item.id !== row.id)
+  } catch (e) {
+    ElMessage.error(e?.message || t('ai.requestFailed'))
+  }
+}
+const exportEvents = () => {
+  const a = document.createElement('a')
+  a.href = aiEventExportUrl
+  a.download = 'dbmind-ai-audit.csv'
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+}
+
 /** 这张变更单挂在哪个气泡上（后续续跑要接着写进同一个气泡） */
 const msgOfChange = (change) => messages.value.find((m) => (m.changes || []).some((c) => c.id === change.id))
+
+/**
+ * 用户已经表态的单子（允许/拒绝/跳过/撤销）。
+ * 后端 resume 会重放旧步骤，change 帧里 status 仍是 pending；用它挡住
+ * 「服务端快照覆盖本地状态」和「跳过的卡被复活」，否则用户点了等于白点。
+ */
+const changeDecided = (c) => !!c && (
+  c.skipped === true ||
+  ['applied', 'confirmed', 'approved', 'rejected', 'skipped', 'undone', 'failed', 'apply-failed', 'allow-failed'].includes(c.status)
+)
+
+/**
+ * 审批后续跑带回的只读回读证据，挂到已执行的卡片上。
+ * 只挂一次：刷新恢复时 meta 里也有同一份，不能让后续空 resume 把它冲掉。
+ */
+const attachVerification = (msg, list) => {
+  if (!msg) return
+  // done 帧带回的证据优先；万一字段在链路上丢了，就用时间线里已经渲染的只读工具步骤兜底 ——
+  // 两者是同一次回读，卡片不该因为一个字段缺失就显示成「没验证过」。
+  const fromTimeline = (msg.timeline || [])
+    .filter((s) => s.kind === 'tool' && s.ok && ['run_readonly_sql', 'describe_table'].includes(s.tool))
+    .map((s) => ({ tool: s.tool, args: s.args, durationMs: s.durationMs, result: s.result }))
+  const evidence = (Array.isArray(list) && list.length) ? list : fromTimeline
+  if (!evidence.length) return
+  // 时间线里的那张卡与 msg.changes 里的对象未必是同一个引用（刷新/去重都可能换对象），
+  // 两处都挂上；不按 status 过滤，免得本地状态没同步时证据又丢掉。
+  const targetCards = [
+    ...(msg.changes || []),
+    ...(msg.timeline || []).filter((p) => p.kind === 'change' && p.change).map((p) => p.change)
+  ]
+  for (const c of targetCards) {
+    if (!Array.isArray(c.verification)) c.verification = evidence.slice(0, 4)
+  }
+}
 
 /**
  * 变更单动作。执行完就地改卡片状态（不重开面板），并把操作人记进流水 ——
@@ -2817,14 +3287,55 @@ const runChange = async (change, act) => {
 }
 
 /**
- * 跳过：这次不执行，但**不**拒绝 —— 单子仍是 pending，留在「记录」里，
- * 想清楚了下一次还能点允许。只在当前气泡里收起，免得一直占着视线。
+ * 跳过：这次不执行，但**要落库**（/skip）—— 以前只改前端标记，后端单子仍是
+ * pending，续跑时模型不知道用户已决定，会再次提案同一句 SQL，卡片还会被
+ * change 帧复活。现在和拒绝一样进状态机，后端再据此告诉模型「这张已跳过」。
  */
-const skipChange = (change) => {
-  change.skipped = true
-  // 全部「先不执行」也算定了：智能体可以接着做剩下的（不落实这张单子）
-  const msg = msgOfChange(change)
-  if (msg) continueJob(msg)
+const skipChange = async (change) => {
+  if (changeBusy.value) return
+  changeBusy.value = change.id
+  try {
+    const who = approverName.value || 'user'
+    localStorage.setItem('dbmind.ai.approver', who)
+    const res = await aiChangeSkip(change.id, who)
+    if (!res || !res.success) throw new Error(res?.message || t('ai.requestFailed'))
+    change.status = res.status || 'skipped'
+    change.skipped = true
+    ElMessage.success(t('ai.chgDone'))
+    refreshMate()
+    // 全部「先不执行」也算定了：智能体接着做剩下的，但不落实这张单子
+    const msg = msgOfChange(change)
+    if (msg) continueJob(msg)
+  } catch (e) {
+    ElMessage.error(e?.message || t('ai.requestFailed'))
+  } finally {
+    changeBusy.value = ''
+  }
+}
+
+/**
+ * 重新处理：把跳过的卡放回待处理。后端审计里仍留着「曾跳过」，
+ * 真要执行必须由用户再点一次「允许」，不会自动复活执行。
+ * 状态必须以后端返回为准：只改前端内存的话刷新后会被服务端快照打回 skipped，
+ * 而且跳过时写下的「以后不要提」记忆仍然在，续跑还是按旧决定处理。
+ */
+const unskipChange = async (change) => {
+  if (changeBusy.value) return
+  changeBusy.value = change.id
+  try {
+    const who = approverName.value || 'user'
+    localStorage.setItem('dbmind.ai.approver', who)
+    const res = await aiChangeUnskip(change.id, who)
+    if (!res || !res.success) throw new Error(res?.message || t('ai.requestFailed'))
+    change.status = res.status || 'pending'
+    change.skipped = false
+    ElMessage.success(t('ai.chgDone'))
+    refreshMate()
+  } catch (e) {
+    ElMessage.error(e?.message || t('ai.requestFailed'))
+  } finally {
+    changeBusy.value = ''
+  }
 }
 
 /**
@@ -2949,9 +3460,10 @@ const agentEventSink = (msg, ctxConn, ctxDb) => {
       // 用户看到的就是「提示生成了变更单，但卡片没有」）。
       const old = (msg.changes || []).find((c) => c.id === card.id)
       if (old) {
+        // 已表态的单子不许被重放的 pending 快照覆盖/复活 —— 这正是
+        // 「拒绝或跳过后又冒出一张一样的卡」在界面上的源头
+        if (changeDecided(old)) return
         Object.assign(old, card)
-        // 之前「跳过」过的单子又被提出来了：把动作放回来，否则是一张点不动的卡
-        old.skipped = false
       } else {
         msg.changes.push(card)
         // **卡片也要按时间顺序落在时间线里**（不能固定堆在气泡底部）：
@@ -2982,7 +3494,9 @@ const mergeChanges = (msg, list, ctxConn, ctxDb) => {
   const rawById = new Map((list || []).map((r) => [r.id, r]))
   const next = (msg.changes || []).map((old) => {
     const raw = rawById.get(old.id)
-    return raw ? Object.assign(old, raw) : old
+    // 本地已表态的以本地为准：done 帧里的 changes 是服务端快照，
+    // 直接 assign 会把刚点完的「已拒绝/已跳过」改回 pending
+    return raw && !changeDecided(old) ? Object.assign(old, raw) : old
   })
   const seen = new Set(next.map((c) => c.id))
   for (const raw of list || []) {
@@ -3084,48 +3598,83 @@ const runAgentChat = async (text) => {
  * <p>服务端按已落库的步骤**重放**（不会再执行任何工具），新的思考、工具与结论
  * 继续吐在同一个气泡里 —— 用户看到的是「批完之后它接着干活」，而不是整段结果一次砸下来。
  */
-const continueJob = async (msg) => {
-  if (!msg || !msg.jobId || msg.continuing) return
-  // 还有没定的单子：等人把这一批都处理完再接着跑（否则点一张就续一次，后续步骤白跑）
-  const pendingLeft = (msg.changes || []).some((c) => c.status === 'pending' && !c.skipped)
-  if (pendingLeft) return
-  msg.continuing = true
-  msg.waiting = false
-  msg.streaming = true
-  chatLoading.value = true
-  startWait()
-  stopCtrl = new AbortController()
-  const ctrl = stopCtrl
-  const c0 = (msg.changes || [])[0] || {}
-  const ctxConn = c0.connectionId || ctxConnId.value
-  const ctxDb = c0.database || ctxEffectiveDatabase.value
-  const onEv = agentEventSink(msg, ctxConn, ctxDb)
-  // 分隔线：续跑的字要另起一段往下写（不接在上一段结论的末尾）
-  msg.timeline.push({ kind: 'divider' })
-  try {
-    // 聚焦表按**当前底栏**传：用户中途换了表，续跑就该按新表来（不是 job 里那张旧表）
-    const res = await aiJobResumeStream(msg.jobId, {
-      maxRounds: 10,
-      tables: ctxTables.value.slice()
-    }, onEv, { signal: ctrl.signal })
-    settleTimeline(msg, res, true)
-    // 续跑也花了 token：累加到底部脚注，别让数字只反映第一段
-    if (res && res.usage) msg.usage = addUsage(msg.usage, res.usage)
-    if (res && Array.isArray(res.changes) && res.changes.length) mergeChanges(msg, res.changes, ctxConn, ctxDb)
-    if (res && res.jobId) msg.jobId = res.jobId
-    msg.waiting = (msg.changes || []).some((c) => c.status === 'pending' && !c.skipped)
-    if (msg.changes.length) refreshMate()
-  } catch (e) {
-    msg.timeline.push({ kind: 'think', text: (isCanceled(e) ? '⏱ ' : '❌ ') + (isCanceled(e) ? t('api.generationStopped') : (e?.message || t('ai.requestFailed'))) })
-  } finally {
-    msg.continuing = false
-    msg.streaming = false
-    msg.timeline = msg.timeline.map((s) => (s.kind === 'tool' ? { ...s, running: false } : s))
-    if (stopCtrl === ctrl) stopCtrl = null
-    chatLoading.value = false
-    stopWait()
-    scrollBottom()
-  }
+// 同一个气泡的续跑只能有一条：先把 Promise 占位再等首跑结束，避免两个审批动作
+// 在 200ms 轮询里都越过 msg.continuing 判断，各自发一条 resume（时间线/审计/token 全双写）。
+const resumePromises = new WeakMap()
+const continueJob = (msg) => {
+  if (!msg) return Promise.resolve(false)
+  const inflight = resumePromises.get(msg)
+  if (inflight) return inflight
+
+  const task = (async () => {
+    // 卡片在流里一出现就能点，但 jobId 要等首跑的 done 帧才写进 msg。
+    // 等首跑收尾再续跑：两边同时写同一条气泡会互相覆盖正文与状态。
+    const tick = () => new Promise((r) => setTimeout(r, 200))
+    for (let waited = 0; msg.streaming && waited < 20000; waited += 200) await tick()
+    if (!msg.jobId) {
+      // done 帧丢了也能续：后端变更单里存着它属于哪张任务。
+      try {
+        const first = (msg.changes || [])[0] || {}
+        const list = await aiChangeList({})
+        const rows = Array.isArray(list) ? list : (list?.changes || [])
+        msg.jobId = rows.find((c) => c && c.id === first.id && c.jobId)?.jobId || ''
+      } catch { /* 续跑只是增强，查不到就算了，不打断用户操作 */ }
+    }
+    if (!msg.jobId || msg.streaming) return false
+    // 还有没定的单子：等人把这一批都处理完再接着跑（否则点一张就续一次，后续步骤白跑）
+    const pendingLeft = (msg.changes || []).some((c) => c.status === 'pending' && !c.skipped)
+    if (pendingLeft) return false
+
+    msg.continuing = true
+    msg.waiting = false
+    msg.streaming = true
+    chatLoading.value = true
+    startWait()
+    stopCtrl = new AbortController()
+    const ctrl = stopCtrl
+    const c0 = (msg.changes || [])[0] || {}
+    const ctxConn = c0.connectionId || ctxConnId.value
+    const ctxDb = c0.database || ctxEffectiveDatabase.value
+    const onEv = agentEventSink(msg, ctxConn, ctxDb)
+    // 分隔线：续跑的字要另起一段往下写（不接在上一段结论的末尾）
+    const dividerAt = msg.timeline.length
+    msg.timeline.push({ kind: 'divider' })
+    try {
+      // 聚焦表按**当前底栏**传：用户中途换了表，续跑就该按新表来（不是 job 里那张旧表）
+      // 轮次从 10 收到 5：审批后只剩「验证 + 结论」，给太多轮模型会继续找事做、
+      // 反复提案/输出，用户说的「后续步骤循环输出」就是这么来的。
+      const res = await aiJobResumeStream(msg.jobId, {
+        maxRounds: 5,
+        tables: ctxTables.value.slice()
+      }, onEv, { signal: ctrl.signal })
+      settleTimeline(msg, res, true)
+      // 续跑也花了 token：累加到底部脚注，别让数字只反映第一段
+      if (res && res.usage) msg.usage = addUsage(msg.usage, res.usage)
+      if (res && Array.isArray(res.changes) && res.changes.length) mergeChanges(msg, res.changes, ctxConn, ctxDb)
+      attachVerification(msg, res && res.verification)
+      if (res && res.jobId) msg.jobId = res.jobId
+      msg.waiting = (msg.changes || []).some((c) => c.status === 'pending' && !c.skipped)
+      if (msg.changes.length) refreshMate()
+    } catch (e) {
+      msg.timeline.push({ kind: 'think', text: (isCanceled(e) ? '⏱ ' : '❌ ') + (isCanceled(e) ? t('api.generationStopped') : (e?.message || t('ai.requestFailed'))) })
+    } finally {
+      msg.continuing = false
+      msg.streaming = false
+      msg.timeline = msg.timeline.map((s) => (s.kind === 'tool' ? { ...s, running: false } : s))
+      // 续跑什么都没吐出来（模型直接结束）：把空分隔线收掉，免得看着像又空跑了一轮
+      if (msg.timeline.length === dividerAt + 1 && msg.timeline[dividerAt]?.kind === 'divider') {
+        msg.timeline.splice(dividerAt, 1)
+      }
+      if (stopCtrl === ctrl) stopCtrl = null
+      chatLoading.value = false
+      stopWait()
+      scrollBottom()
+    }
+    return true
+  })()
+  const tracked = task.finally(() => { resumePromises.delete(msg) })
+  resumePromises.set(msg, tracked)
+  return tracked
 }
 
 /**
@@ -3260,6 +3809,19 @@ const applyThread = async (id) => {
   // 变更单的最新状态以「记录」里的那份为准（消息 meta 里存的是生成时的快照）：
   // 用户批准/拒绝后刷新，卡片不该还写着「待确认」
   const chgById = new Map((changes.value || []).map(c => [c.id, c]))
+  // 审批后续跑的证据写在那条追加消息上（它本身没有新变更单），靠 verificationFor
+  // 认出它验证的是哪几张卡；老消息没有这个字段时退回该消息的 changes id。
+  const verificationById = new Map()
+  for (const row of rows) {
+    const m = row.meta && typeof row.meta === 'object' ? row.meta : null
+    const evidence = Array.isArray(m?.verification) ? m.verification : []
+    if (!evidence.length) continue
+    const ids = [
+      ...(Array.isArray(m?.verificationFor) ? m.verificationFor : []),
+      ...(Array.isArray(m?.changes) ? m.changes.map(c => c?.id) : [])
+    ]
+    for (const id of ids) if (id && !verificationById.has(id)) verificationById.set(id, evidence)
+  }
   messages.value = rows.map(row => {
     // 落库时把技能名写进 meta.skills、智能体的工具轨迹与变更单写进 meta.steps/changes；
     // 老消息没有 meta（null）就没有这些
@@ -3270,7 +3832,11 @@ const applyThread = async (id) => {
     const chgCards = Array.isArray(meta?.changes)
       ? meta.changes.map((c) => {
         const live = chgById.get(c?.id)
-        return live ? { ...c, status: live.status, error: live.error || c.error, appliedAt: live.appliedAt } : c
+        const verification = Array.isArray(c.verification) ? c.verification
+          : (Array.isArray(meta?.verification) ? meta.verification : (verificationById.get(c.id) || []))
+        return live
+          ? { ...c, status: live.status, error: live.error || c.error, appliedAt: live.appliedAt, verification }
+          : { ...c, verification }
       })
       : []
     // 老会话里存着「（只基于表 … 回答…）」这段元指令：不剥掉的话，重开记录就看见
@@ -3312,7 +3878,8 @@ const applyThread = async (id) => {
       changes: chgCards,
       // 重开记录后还要能「批准后继续」：jobId 存进 meta，等审批的单子也照旧提示
       jobId: (meta && typeof meta.jobId === 'string') ? meta.jobId : '',
-      waiting: chgCards.some((c) => c.status === 'pending')
+      // 跳过/拒绝过的单子重开记录后不该再显示「等你确认」
+      waiting: chgCards.some((c) => c.status === 'pending' && !c.skipped)
     }
   })
   // 换记录时退出编辑态（编辑框是按下标挂的，换了内容就会挂错）
@@ -4828,15 +5395,21 @@ watch([currentModelLabel, kbScopeLabel, () => ctxTables.value.length, () => loca
    height/line-height 必须一起改：Element 的选项是固定 34px 行高，只改 height 会留下
    一段空白（内层仍按 34px 撑开），看起来就像每个组头下面挖了个坑。 */
 .mem-scope-popper .el-select-dropdown__item.mem-grp-hd,
-.mem-scope-popper .el-select-dropdown__item.mem-grp-hd.is-disabled {
+.mem-scope-popper .el-select-dropdown__item.mem-grp-hd.is-disabled,
+.task-conn-popper .el-select-dropdown__item.mem-grp-hd,
+.task-conn-popper .el-select-dropdown__item.mem-grp-hd.is-disabled {
   height: 28px; min-height: 28px; line-height: 20px; padding: 4px 12px; cursor: pointer;
   color: var(--dc-text-dim); background: transparent; opacity: 1;
 }
-.mem-scope-popper .el-select-dropdown__item.mem-grp-hd:hover { background: var(--dc-bg-soft); }
-.mem-grp { width: 100%; height: 20px; line-height: 20px; }
+.mem-scope-popper .el-select-dropdown__item.mem-grp-hd:hover,
+.task-conn-popper .el-select-dropdown__item.mem-grp-hd:hover { background: var(--dc-bg-soft); }
+/* 分组头：折叠箭头 + 组名 + 数量。数量要贴在这一行的**右端**（组名自己吃掉剩余宽度），
+   光靠 margin-left:auto 在 Element 的选项里不生效，改成让组名 flex 撑开。 */
+.mem-grp, .task-grp { width: 100%; height: 20px; line-height: 20px; display: flex; align-items: center; gap: 8px; }
+.mem-grp .mem-opt-tx, .task-grp .mem-opt-tx { flex: 1 1 auto; }
 .mem-grp-caret { flex: none; color: var(--dc-text-weak); transition: transform .15s ease; }
 .mem-grp-caret.is-open { transform: rotate(90deg); }
-.mem-grp-n { margin-left: auto; font-size: 11px; color: var(--dc-text-weak); }
+.mem-grp-n { flex: none; font-size: 11px; color: var(--dc-text-weak); font-variant-numeric: tabular-nums; }
 /* 一行卡：事实（可省略）+ 连接 + 日期 + 删除，全部垂直居中对齐 */
 .mem-card {
   display: flex; align-items: center; gap: 10px;
@@ -4880,4 +5453,79 @@ watch([currentModelLabel, kbScopeLabel, () => ctxTables.value.length, () => loca
   font-size: 11px; color: var(--dc-primary); cursor: pointer;
 }
 .mem-fix:hover { text-decoration: underline; }
+
+/* 记录工具条：条数左、导出/清空右；卡片里的删除按钮也别再跟「允许」挨着误点 */
+.rec-bar-acts { margin-left: auto; display: flex; align-items: center; gap: 2px; }
+.rec-clear, .rec-del { margin-left: 0; }
+/* 从流水点「定位」跳过来时闪一下，否则一屏单子里根本看不出跳到了哪张 */
+.rec-card.is-hl { border-color: var(--dc-primary); box-shadow: 0 0 0 2px var(--dc-primary-soft); }
+
+/* 操作流水并进记录页：默认只列变更单里看不到的事件，避免两套清单重复 */
+.rec-audit-sec { margin-top: 14px; padding-top: 10px; border-top: 1px dashed var(--dc-border); }
+.rec-audit-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.rec-audit-title { font-size: 12px; font-weight: 600; color: var(--dc-text-mid); }
+.rec-audit-count { font-size: 11px; color: var(--dc-text-dim); }
+.rec-audit-toggle { margin-left: auto; }
+.rec-audit-empty { padding: 8px 0; font-size: 12px; color: var(--dc-text-dim); }
+
+/* 值班：表单两列排（抽屉只有 600px），连接/库都给足宽度，间隔写明单位 */
+.duty-bar { display: flex; justify-content: flex-end; margin-bottom: 6px; }
+.duty-form {
+  padding: 12px; margin-bottom: 8px; border-radius: 10px;
+  border: 1px solid var(--dc-border); background: var(--dc-bg-soft);
+  display: flex; flex-direction: column; gap: 10px;
+}
+.duty-form-grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 8px 10px; align-items: end; }
+.duty-field { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.duty-field-label { font-size: 11px; color: var(--dc-text-weak); }
+.duty-conn-sel, .duty-db-sel { width: 100%; }
+.duty-every { display: flex; align-items: center; gap: 6px; }
+.duty-every :deep(.el-input-number) { width: 120px; }
+.duty-unit { font-size: 12px; color: var(--dc-text-mid); }
+.duty-form-acts { display: flex; justify-content: flex-end; gap: 6px; }
+/* 值班页顶部一句话说明：这个功能到底做什么（新手最容易卡在这里）。
+   做成浅底 + 左侧主色竖线的提示块，比一段灰色小字更容易被读到 */
+.duty-intro {
+  margin: 0 0 10px; padding: 8px 11px;
+  border-radius: 8px; border: 1px solid var(--dc-border);
+  border-left: 2px solid var(--dc-primary);
+  background: var(--dc-bg-soft);
+  font-size: 11.5px; line-height: 1.75; color: var(--dc-text-mid);
+}
+/* 常用模板 chips：省得对着空表单不知道写什么 */
+.duty-tpl { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.duty-tpl-label { flex: none; font-size: 11px; color: var(--dc-text-weak); }
+.duty-tpl-chip {
+  padding: 3px 10px; border-radius: 999px; cursor: pointer; line-height: 1.5;
+  border: 1px solid var(--dc-border); background: var(--dc-bg-card);
+  font-size: 11px; color: var(--dc-text-mid);
+  transition: border-color .15s ease, color .15s ease, background .15s ease;
+}
+.duty-tpl-chip:hover { border-color: var(--dc-primary); color: var(--dc-primary); background: var(--dc-primary-soft); }
+/* 排程：模式（间隔 / 每天定时）+ 对应的值 + 启用，单独占一整行 */
+.duty-field-wide { grid-column: 1 / -1; }
+.duty-sched { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.duty-sched-mode { width: 118px; flex: none; }
+.duty-day { width: 84px; flex: none; }
+.duty-at { width: 130px; flex: none; }
+.duty-sched-on { margin-left: auto; }
+.duty-card, .audit-card {
+  padding: 9px 10px; margin-bottom: 6px; border-radius: 8px;
+  border: 1px solid var(--dc-border); background: var(--dc-bg-card);
+}
+.duty-card.is-off { opacity: .6; }
+.duty-head, .audit-head { display: flex; align-items: baseline; gap: 8px; }
+.duty-title { flex: 1; min-width: 0; font-weight: 600; font-size: 12.5px; color: var(--dc-text); overflow-wrap: anywhere; }
+.duty-when { flex: none; font-size: 11px; color: var(--dc-text-dim); }
+.duty-prompt, .audit-detail { margin-top: 4px; font-size: 12px; color: var(--dc-text-mid); word-break: break-word; }
+/* 没填要求 = 规则巡检：用弱化色标出来，别让用户以为任务「没内容」 */
+.duty-prompt.is-rule { color: var(--dc-text-dim); }
+.duty-meta { margin-top: 4px; display: flex; gap: 10px; flex-wrap: wrap; font-size: 11px; color: var(--dc-text-dim); }
+.duty-scope { color: var(--dc-text-mid); }
+.duty-acts { margin-top: 6px; display: flex; gap: 4px; }
+.audit-action { flex: none; font-size: 11px; padding: 0 6px; border-radius: 4px; background: var(--dc-primary-soft); color: var(--dc-primary); }
+.audit-actor { flex: 1; min-width: 0; font-size: 12px; color: var(--dc-text); }
+.audit-time { flex: none; font-size: 11px; color: var(--dc-text-dim); }
+.audit-card-inline { padding: 7px 10px; background: var(--dc-bg-soft); }
+.audit-acts { display: flex; justify-content: flex-end; margin-top: 4px; }
 </style>

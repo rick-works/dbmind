@@ -26,7 +26,7 @@ use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::Json;
-use chrono::{Duration as ChronoDuration, Local};
+use chrono::{Datelike, Duration as ChronoDuration, Local};
 use serde_json::{json, Value};
 
 use dbmind_core::{AiChangeRow, AiJobRow, AiMemoryRow, AiTaskRow, AiThreadRow, Store};
@@ -76,11 +76,103 @@ fn new_id(prefix: &str) -> String {
     )
 }
 
-/// 下次该跑的时间（`every_minutes` 之后）。时间串统一由这里和 `now_iso` 生成，
-/// 所以 `ai_task_due` 里可以直接按字符串比较。
-fn next_run(every_minutes: u64) -> String {
-    (Local::now() + ChronoDuration::minutes(every_minutes.max(1) as i64))
+/// 排程：界面上三种模式（固定间隔 / 每天 / 每月）都压进 `ai_tasks.at_time` 一个字段 ——
+/// 空 = 按 `every_minutes` 的间隔；`HH:MM` = 每天这个点；`D HH:MM` = 每月第 D 天这个点。
+/// 再加两列就为了存一个「1」，不值当；字符串本身也方便直接比较 / 肉眼排查。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Schedule {
+    Interval,
+    Daily(chrono::NaiveTime),
+    Monthly(u32, chrono::NaiveTime),
+}
+
+/// 解析排程串。写得不成样子一律当「按间隔」，由保存接口负责把非法的挡在门外。
+fn parse_schedule(text: &str) -> Schedule {
+    let parts: Vec<&str> = text.split_whitespace().collect();
+    match parts.as_slice() {
+        [] => Schedule::Interval,
+        [clock] => parse_at_time(clock).map(Schedule::Daily).unwrap_or(Schedule::Interval),
+        [day, clock] => match (day.parse::<u32>(), parse_at_time(clock)) {
+            (Ok(day), Some(at)) if (1..=31).contains(&day) => Schedule::Monthly(day, at),
+            _ => Schedule::Interval,
+        },
+        _ => Schedule::Interval,
+    }
+}
+
+/// 下次该跑的时间。时间点写坏 / 为空 ⇒ `every_minutes` 之后；
+/// 时间串统一由这里和 `now_iso` 生成，所以 `ai_task_due` 里可以直接按字符串比较。
+fn next_run(every_minutes: u64, at_time: &str) -> String {
+    let now = Local::now();
+    match parse_schedule(at_time) {
+        Schedule::Daily(at) => {
+            let today = now.date_naive();
+            if let Some(when) = local_at(today, at) {
+                if when > now {
+                    return when.to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
+                }
+            }
+            // 今天这个点已经过了（或今天这台机器上该时刻不存在：夏令时跳变），顺延到明天
+            if let Some(tomorrow) = today.succ_opt() {
+                if let Some(when) = local_at(tomorrow, at) {
+                    return when.to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
+                }
+            }
+        }
+        Schedule::Monthly(day, at) => {
+            let mut year = now.year();
+            let mut month = now.month();
+            // 最多往后翻一年：就算当月这天刚过，也只需要看下一个月的同一天
+            for _ in 0..14 {
+                if let Some(date) = day_of_month(year, month, day) {
+                    if let Some(when) = local_at(date, at) {
+                        if when > now {
+                            return when.to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
+                        }
+                    }
+                }
+                if month == 12 {
+                    year += 1;
+                    month = 1;
+                } else {
+                    month += 1;
+                }
+            }
+        }
+        Schedule::Interval => {}
+    }
+    (now + ChronoDuration::minutes(every_minutes.max(1) as i64))
         .to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
+}
+
+/// 某年某月的第 `day` 天。本月没有这一天（比如 2 月 31 日）就取**当月最后一天**：
+/// 「每月 31 日」在 2 月跑成 2 月 28/29 日，比整月静默跳过更符合直觉。
+fn day_of_month(year: i32, month: u32, day: u32) -> Option<chrono::NaiveDate> {
+    let first_of_next = if month == 12 {
+        chrono::NaiveDate::from_ymd_opt(year + 1, 1, 1)?
+    } else {
+        chrono::NaiveDate::from_ymd_opt(year, month + 1, 1)?
+    };
+    let last = first_of_next.pred_opt()?;
+    chrono::NaiveDate::from_ymd_opt(year, month, day.min(last.day()))
+}
+
+/// `HH:MM` / `HH:MM:SS` → 本地时间点；格式不对返回 None（调用方退回按间隔跑）。
+fn parse_at_time(text: &str) -> Option<chrono::NaiveTime> {
+    let text = text.trim();
+    if text.is_empty() {
+        return None;
+    }
+    chrono::NaiveTime::parse_from_str(text, "%H:%M")
+        .or_else(|_| chrono::NaiveTime::parse_from_str(text, "%H:%M:%S"))
+        .ok()
+}
+
+fn local_at(date: chrono::NaiveDate, time: chrono::NaiveTime) -> Option<chrono::DateTime<Local>> {
+    use chrono::TimeZone;
+    Local
+        .from_local_datetime(&date.and_time(time))
+        .earliest()
 }
 
 // ------------------------------------------------------------------ 会话
@@ -684,6 +776,18 @@ pub(crate) fn norm_sql(text: &str) -> String {
         .to_lowercase()
 }
 
+/// `create_change` 的返回值：除了单号/风险/撤销语句，还要告诉调用方
+/// 「这次到底是不是新单」以及命中旧单时的真实状态。
+/// 旧接口只看单号，已拒绝/已跳过的单会被当成新单 emit 给前端、挂到新 job 上。
+#[derive(Debug, Clone)]
+pub struct CreatedChange {
+    pub id: String,
+    pub risk: String,
+    pub undo: Option<String>,
+    pub status: String,
+    pub created: bool,
+}
+
 /// 建一张待确认的变更单（**AI 能做的最后一件事**）。
 ///
 /// 撤销语句与风险等级在这里一次算好：用户点开单子要先看到「能撤回吗」「有多危险」，
@@ -700,30 +804,40 @@ pub async fn create_change(
     title: &str,
     reason: &str,
     sql: &str,
-) -> XResult<(String, String, Option<String>)> {
+) -> XResult<CreatedChange> {
     let record = require_record(state, conn).await?;
     let kind = record.kind().key().to_string();
     let conn_name = record.config.name.clone();
-    // 同一句 SQL 已经有一张待处理的单子就不再建第二张：模型偶尔会把同一条改动说两遍
-    // （工具出一次 + 回答里再贴一次），记录页会凭空多出一条一模一样的，用户分不清该点哪个。
+    // 同一句 SQL 已经出过单就不再建第二张：**任何状态**都算（pending/applied/
+    // rejected/skipped/undone）。只查 pending 的旧写法让「拒绝后同 SQL 又生成一张
+    // 新单」成为必然 —— 用户已经说不要的改动，绝不能换个单号重新提一遍。
+    // 模型偶尔还会把同一条改动说两遍（工具出一次 + 回答里再贴一次），一并挡住。
     if let Ok(store) = store() {
         let key = norm_sql(sql);
+        // 只查这条连接+库下的候选单：旧写法在全库最近 500 条里找，
+        // 单子一多就把「拒绝过的同句 SQL」漏掉，然后又冒出一张新卡。
         let same = store
-            .ai_change_list(Some("pending"), 200)
+            .ai_change_list_for_sql(conn, database, 1000)
             .unwrap_or_default()
             .into_iter()
-            .find(|row| {
-                row.connection_id == conn
-                    && row.database_name == database
-                    && norm_sql(&row.sql) == key
-            });
+            .find(|row| norm_sql(&row.sql) == key);
         if let Some(existing) = same {
             let undo = if existing.undo_sql.trim().is_empty() {
                 None
             } else {
                 Some(existing.undo_sql.clone())
             };
-            return Ok((existing.id, existing.risk, undo));
+            return Ok(CreatedChange {
+                id: existing.id,
+                risk: existing.risk,
+                undo,
+                status: if existing.status.is_empty() {
+                    "pending".to_string()
+                } else {
+                    existing.status
+                },
+                created: false,
+            });
         }
     }
     let undo = crate::api::ai::action::undo_for(&kind, sql);
@@ -751,14 +865,20 @@ pub async fn create_change(
     let store = store()?;
     let id = store.ai_change_add(&row)?;
     let _ = store.ai_event_add(thread_id, &id, "ai", "propose", &title);
-    Ok((id, risk.to_string(), undo))
+    Ok(CreatedChange {
+        id,
+        risk: risk.to_string(),
+        undo,
+        status: "pending".to_string(),
+        created: true,
+    })
 }
 
 /// `POST /api/ai/changes` —— 建一张变更单。
 pub async fn change_create(State(state): State<AppState>, Json(body): Json<Value>) -> XResult<Json<Value>> {
     let sql = need(&body, "sql")?;
     let conn = need(&body, "connectionId")?;
-    let (id, risk, undo) = create_change(
+    let created = create_change(
         &state,
         &conn,
         &text(&body, "database"),
@@ -771,9 +891,11 @@ pub async fn change_create(State(state): State<AppState>, Json(body): Json<Value
     .await?;
     Ok(Json(json!({
         "success": true,
-        "id": id,
-        "undoSql": undo,
-        "risk": risk,
+        "id": created.id,
+        "undoSql": created.undo,
+        "risk": created.risk,
+        "status": created.status,
+        "created": created.created,
     })))
 }
 
@@ -842,6 +964,64 @@ pub async fn change_confirm(
     ))
 }
 
+/// 把多行的标题/SQL 压成一行并限长 —— 记忆是提示，不是日志，别把整段 DDL 塞进上下文。
+fn one_line(text: &str, max: usize) -> String {
+    let flat = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    if flat.chars().count() <= max {
+        flat
+    } else {
+        let head = flat.chars().take(max).collect::<String>();
+        format!("{head}…")
+    }
+}
+
+/// 用户拒绝/跳过一张单子后要记住的事实。同一连接下相同事实由存储层累加 hits，
+/// 所以反复拒同一句 SQL 不会把记忆表写爆，但会提高这条口径的权重。
+fn decision_memory_fact(change: &AiChangeRow, status: &str) -> String {
+    let verb = if status == "rejected" { "拒绝" } else { "跳过" };
+    let title = one_line(&change.title, 48);
+    let sql = one_line(&change.sql, 90);
+    if sql.is_empty() {
+        format!("用户{verb}了变更单「{title}」，以后不要重复提出这类改动")
+    } else {
+        format!("用户{verb}了变更单「{title}」（SQL：{sql}），以后不要重复提出同类改动")
+    }
+}
+
+/// 决策写进连接级记忆：本次 resume 已经靠 `decision_context` 收手，
+/// 但换个会话/任务仍可能重提 —— 记忆让"用户说过不要"跨会话生效。
+fn remember_change_decision(change: &AiChangeRow, status: &str) {
+    if change.connection_id.is_empty() {
+        return;
+    }
+    let row = AiMemoryRow {
+        id: String::new(),
+        scope: "connection".to_string(),
+        connection_id: change.connection_id.clone(),
+        connection_name: change.connection_name.clone(),
+        database_name: change.database_name.clone(),
+        fact: decision_memory_fact(change, status),
+        source: format!("change:{}:{}", status, change.id),
+        hits: 0,
+        created_at: String::new(),
+    };
+    if let Ok(store) = store() {
+        let _ = store.ai_memory_add(&row);
+    }
+}
+
+/// 决策状态闸门：只允许在「还没真正落到库里」的单子上改变主意。
+/// applied / undone / failed 是终态，改回去会和执行记录自相矛盾，也会让
+/// resume 把「已执行」误读成「已拒绝」，连验证步骤都不做了。
+fn decision_allowed(from: &str, to: &str) -> bool {
+    match to {
+        "rejected" => matches!(from, "pending" | "approved" | "confirmed" | "skipped"),
+        "skipped" => matches!(from, "pending" | "approved"),
+        "pending" => from == "skipped",
+        _ => false,
+    }
+}
+
 /// `POST /api/ai/changes/{id}/reject` —— 人工拒绝。
 pub async fn change_reject(
     State(_state): State<AppState>,
@@ -852,10 +1032,85 @@ pub async fn change_reject(
     let Some(change) = store.ai_change_get(&id)? else {
         return Err(XError::bad_request("变更单不存在"));
     };
+    if change.status == "rejected" {
+        return Ok(Json(json!({ "success": true, "status": "rejected" })));
+    }
+    if !decision_allowed(&change.status, "rejected") {
+        return Err(XError::bad_request(format!(
+            "这张单子当前是 {}，只有待处理/已批准的单才能拒绝",
+            change.status
+        )));
+    }
     let who = approver_of(&query);
-    store.ai_change_set_status(&id, "rejected", &change.approved_by, "")?;
+    if !store.ai_change_set_status_if(&id, "rejected", &change.approved_by, "", Some(&change.status))? {
+        return Err(XError::bad_request("这张单子刚刚被别人处理过了，请刷新后再试"));
+    }
     let _ = store.ai_event_add(&change.thread_id, &id, &who, "reject", &change.title);
+    remember_change_decision(&change, "rejected");
     Ok(Json(json!({ "success": true, "status": "rejected" })))
+}
+
+/// `POST /api/ai/changes/{id}/skip` —— 这次先不执行。
+///
+/// 以前「跳过」只是前端内存里的 `skipped` 标记，后端单子仍是 pending：
+/// 续跑时模型不知道用户已经跳过，会再次提案同一句 SQL，界面上那张卡还会被
+/// change 帧「复活」（用户看到「跳过后又冒出来」）。现在落成独立状态，
+/// 既进审计流水，也让 resume 能读到用户决定后再继续。
+pub async fn change_skip(
+    State(_state): State<AppState>,
+    Path(id): Path<String>,
+    axum::extract::Query(query): axum::extract::Query<Value>,
+) -> XResult<Json<Value>> {
+    let store = store()?;
+    let Some(change) = store.ai_change_get(&id)? else {
+        return Err(XError::bad_request("变更单不存在"));
+    };
+    if change.status == "skipped" {
+        return Ok(Json(json!({ "success": true, "status": "skipped" })));
+    }
+    if !decision_allowed(&change.status, "skipped") {
+        return Err(XError::bad_request(format!(
+            "这张单子当前是 {}，只有待处理/已批准的单才能跳过",
+            change.status
+        )));
+    }
+    let who = approver_of(&query);
+    if !store.ai_change_set_status_if(&id, "skipped", &change.approved_by, "", Some(&change.status))? {
+        return Err(XError::bad_request("这张单子刚刚被别人处理过了，请刷新后再试"));
+    }
+    let _ = store.ai_event_add(&change.thread_id, &id, &who, "skip", &change.title);
+    remember_change_decision(&change, "skipped");
+    Ok(Json(json!({ "success": true, "status": "skipped" })))
+}
+
+/// `POST /api/ai/changes/{id}/unskip` —— 反悔：把跳过的单放回待处理。
+/// 只改状态不够：跳过时写进连接记忆的「以后不要提」也要一起删掉，
+/// 否则界面上恢复了 pending，换个会话的 system 还在按旧决定压制提案。
+pub async fn change_unskip(
+    State(_state): State<AppState>,
+    Path(id): Path<String>,
+    axum::extract::Query(query): axum::extract::Query<Value>,
+) -> XResult<Json<Value>> {
+    let store = store()?;
+    let Some(change) = store.ai_change_get(&id)? else {
+        return Err(XError::bad_request("变更单不存在"));
+    };
+    if change.status == "pending" {
+        return Ok(Json(json!({ "success": true, "status": "pending" })));
+    }
+    if !decision_allowed(&change.status, "pending") {
+        return Err(XError::bad_request(format!(
+            "这张单子当前是 {}，只有跳过的才能重新处理",
+            change.status
+        )));
+    }
+    if !store.ai_change_set_status_if(&id, "pending", &change.approved_by, "", Some(&change.status))? {
+        return Err(XError::bad_request("这张单子刚刚被别人处理过了，请刷新后再试"));
+    }
+    let _ = store.ai_memory_delete_by_source(&format!("change:skipped:{}", change.id));
+    let who = approver_of(&query);
+    let _ = store.ai_event_add(&change.thread_id, &id, &who, "unskip", &change.title);
+    Ok(Json(json!({ "success": true, "status": "pending" })))
 }
 
 /// `POST /api/ai/changes/{id}/allow?approver=名字` —— 界面上的「允许」：**一步**批准 + 执行。
@@ -872,7 +1127,9 @@ pub async fn change_allow(
     let Some(change) = store.ai_change_get(&id)? else {
         return Err(XError::bad_request("变更单不存在"));
     };
-    if change.status != "pending" {
+    // skipped 也算可允许：界面上「跳过」后还有「重新处理」入口，点它只是回到
+    // 待处理外观，后端要等真正点「允许」才落 applied。中间不再要求先改回 pending。
+    if change.status != "pending" && change.status != "skipped" {
         return Err(XError::bad_request(format!(
             "这张单子当前是 {}，只有「待处理」的才能允许",
             change.status
@@ -1074,6 +1331,7 @@ fn task_json(row: &AiTaskRow) -> Value {
         "connectionId": row.connection_id,
         "database": row.database_name,
         "everyMinutes": row.every_minutes,
+        "atTime": row.at_time,
         "enabled": row.enabled,
         "lastRunAt": row.last_run_at,
         "nextRunAt": row.next_run_at,
@@ -1093,34 +1351,44 @@ pub async fn task_list(State(_state): State<AppState>) -> XResult<Json<Value>> {
 
 /// `POST /api/ai/tasks` —— 新建/更新一条值班任务。
 ///
-/// `prompt` 留空 = 每天跑一次**规则巡检**（0 token）；填了 = 到点让模型按这句话出一份摘要。
+/// `title` / `prompt` 都必填：用户要写清「叫什么、到点让 AI 做什么」，不再有
+/// 「留空自动命名 / 留空只做规则巡检」这类默认行为（历史任务留空 prompt 仍按规则巡检跑）。
+/// `atTime` 为空 = 按 `everyMinutes` 的间隔跑；`HH:MM` = 每天这个点；`D HH:MM` = 每月第 D 天这个点。
 pub async fn task_save(State(_state): State<AppState>, Json(body): Json<Value>) -> XResult<Json<Value>> {
     let every = body
         .get("everyMinutes")
         .and_then(Value::as_u64)
         .unwrap_or(1440)
         .clamp(5, 60 * 24 * 30);
+    let title = text(&body, "title").trim().to_string();
+    if title.is_empty() {
+        return Err(XError::bad_request("请填写任务名称"));
+    }
+    let prompt = text(&body, "prompt").trim().to_string();
+    if prompt.is_empty() {
+        return Err(XError::bad_request("请写清要 AI 做的事"));
+    }
+    let at_time = text(&body, "atTime");
+    if !at_time.is_empty() && parse_schedule(&at_time) == Schedule::Interval {
+        return Err(XError::bad_request(
+            "执行时间格式应形如 08:30（每天）或 1 08:30（每月 1 日）",
+        ));
+    }
+    let run_now = !text(&body, "runNow").is_empty();
     let row = AiTaskRow {
         id: text(&body, "id"),
-        title: {
-            let title = text(&body, "title");
-            if title.is_empty() {
-                "每日结构巡检".to_string()
-            } else {
-                title
-            }
-        },
-        prompt: text(&body, "prompt"),
+        title,
+        prompt,
         connection_id: need(&body, "connectionId")?,
         database_name: text(&body, "database"),
         every_minutes: every,
+        at_time: at_time.clone(),
         enabled: body.get("enabled").and_then(Value::as_bool).unwrap_or(true),
         last_run_at: None,
-        next_run_at: next_run(if text(&body, "runNow").is_empty() {
-            every
-        } else {
-            0
-        }),
+        next_run_at: next_run(
+            if run_now { 0 } else { every },
+            if run_now { "" } else { at_time.as_str() },
+        ),
         last_status: String::new(),
         created_at: String::new(),
     };
@@ -1141,7 +1409,7 @@ pub async fn task_run(State(state): State<AppState>, Path(id): Path<String>) -> 
         return Err(XError::bad_request("任务不存在"));
     };
     let job = run_task(&state, &task).await?;
-    store.ai_task_mark_run(&id, "ok", &next_run(task.every_minutes))?;
+    store.ai_task_mark_run(&id, "ok", &next_run(task.every_minutes, &task.at_time))?;
     Ok(Json(json!({ "success": true, "job": job })))
 }
 
@@ -1172,7 +1440,7 @@ pub async fn scheduler_tick(state: &AppState) -> XResult<()> {
             Ok(_) => "ok".to_string(),
             Err(err) => format!("failed: {}", err.message),
         };
-        let _ = store.ai_task_mark_run(&task.id, &status, &next_run(task.every_minutes));
+        let _ = store.ai_task_mark_run(&task.id, &status, &next_run(task.every_minutes, &task.at_time));
     }
     Ok(())
 }
@@ -1530,4 +1798,124 @@ pub async fn overview(State(_state): State<AppState>) -> XResult<Json<Value>> {
         "budget": budget_state(&store),
         "lastJob": jobs.first().map(job_json),
     })))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn decision_memory_fact_flattens_sql_and_caps_length() {
+        let change = AiChangeRow {
+            title: "索引\n建议".into(),
+            sql: "alter table t\n  add index i (a,\n b)".into(),
+            ..AiChangeRow::default()
+        };
+        let fact = decision_memory_fact(&change, "rejected");
+        assert!(fact.starts_with("用户拒绝了变更单「索引 建议」"));
+        assert!(fact.contains("alter table t add index i (a, b)"));
+        assert!(!fact.contains('\n'));
+
+        let long = AiChangeRow {
+            sql: "x".repeat(500),
+            ..AiChangeRow::default()
+        };
+        let fact = decision_memory_fact(&long, "skipped");
+        assert!(fact.contains('…'));
+        assert!(fact.chars().count() <= 180, "记忆事实不能把上下文撑满");
+    }
+
+    #[test]
+    fn decision_memory_fact_handles_empty_sql() {
+        let change = AiChangeRow {
+            title: "没有 SQL 的单".into(),
+            ..AiChangeRow::default()
+        };
+        let fact = decision_memory_fact(&change, "skipped");
+        assert!(fact.contains("跳过了变更单"));
+        assert!(!fact.contains("SQL："));
+    }
+
+    #[test]
+    fn decision_state_guard_blocks_terminal_changes() {
+        assert!(decision_allowed("pending", "rejected"));
+        assert!(decision_allowed("approved", "skipped"));
+        assert!(decision_allowed("skipped", "rejected"));
+        assert!(decision_allowed("skipped", "pending"));
+
+        for terminal in ["applied", "undone", "failed", "apply-failed", "allow-failed"] {
+            assert!(!decision_allowed(terminal, "rejected"), "{terminal} 不能被回写成拒绝");
+            assert!(!decision_allowed(terminal, "skipped"), "{terminal} 不能被回写成跳过");
+            assert!(!decision_allowed(terminal, "pending"), "{terminal} 不能被回写成待处理");
+        }
+        assert!(!decision_allowed("rejected", "skipped"));
+        assert!(!decision_allowed("applied", "rejected"));
+    }
+
+    /// 定在时间点的任务：下次运行必须正好落在那个钟点上，而且一定还没到。
+    #[test]
+    fn at_time_schedules_the_next_occurrence_of_that_clock() {
+        let now = chrono::Local::now();
+        let when = next_run(60, "08:30");
+        let parsed = chrono::DateTime::parse_from_rfc3339(&when).expect("合法 RFC3339");
+        assert_eq!(parsed.format("%H:%M").to_string(), "08:30");
+        assert!(parsed > now, "定在时间点的任务不能立刻就算到点");
+        assert!(parsed <= now + ChronoDuration::days(1) + ChronoDuration::minutes(1));
+    }
+
+    /// 时间点写坏了就退回按间隔跑，别让一条任务永远不触发。
+    #[test]
+    fn broken_at_time_falls_back_to_interval() {
+        for broken in ["", "25:99", "abc", "08-30"] {
+            let before = chrono::Local::now();
+            let parsed = chrono::DateTime::parse_from_rfc3339(&next_run(60, broken))
+                .expect("合法 RFC3339");
+            assert!(parsed > before + ChronoDuration::minutes(58));
+            assert!(parsed <= chrono::Local::now() + ChronoDuration::minutes(61));
+        }
+        assert!(parse_at_time("08:30").is_some());
+        assert!(parse_at_time("8:05:00").is_some());
+    }
+
+    /// 每月定时：下个月 1 号 08:30（这个月还没到就是这个月），且一定还没到点。
+    #[test]
+    fn monthly_at_time_lands_on_the_requested_day_of_month() {
+        let now = chrono::Local::now();
+        let when = next_run(60, "1 08:30");
+        let parsed = chrono::DateTime::parse_from_rfc3339(&when).expect("合法 RFC3339");
+        assert_eq!(parsed.format("%d %H:%M").to_string(), "01 08:30");
+        assert!(parsed > now, "每月任务不能立刻就算到点");
+        // 最长要等一个月零一分钟；多给一天余量防止跨月边界上抖动
+        assert!(parsed <= now + ChronoDuration::days(32));
+    }
+
+    /// 三种模式的串都在一个字段里，解析不能互相串味。
+    #[test]
+    fn schedule_spec_is_parsed_by_mode() {
+        assert_eq!(parse_schedule(""), Schedule::Interval);
+        assert_eq!(parse_schedule("60"), Schedule::Interval);
+        assert!(matches!(parse_schedule("08:30"), Schedule::Daily(_)));
+        assert!(matches!(parse_schedule("15 08:30"), Schedule::Monthly(15, _)));
+        // 天数越界 / 时间写坏都不算「每月」，落到间隔兜底（保存接口会拦下来）
+        assert_eq!(parse_schedule("32 08:30"), Schedule::Interval);
+        assert_eq!(parse_schedule("0 08:30"), Schedule::Interval);
+        assert_eq!(parse_schedule("15 25:99"), Schedule::Interval);
+    }
+
+    /// 「每月 31 日」在 2 月没有这一天：跑当月最后一天，而不是整月跳过。
+    #[test]
+    fn monthly_day_clamps_to_last_day_of_short_month() {
+        assert_eq!(
+            day_of_month(2026, 2, 31).map(|d| d.to_string()),
+            Some("2026-02-28".to_string())
+        );
+        assert_eq!(
+            day_of_month(2024, 2, 31).map(|d| d.to_string()),
+            Some("2024-02-29".to_string())
+        );
+        assert_eq!(
+            day_of_month(2026, 12, 31).map(|d| d.to_string()),
+            Some("2026-12-31".to_string())
+        );
+    }
 }

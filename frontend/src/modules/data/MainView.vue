@@ -3143,6 +3143,7 @@ const exportLogs = ref([])
 const exportCanceling = ref(false)
 const exportTargetName = ref('')
 let exportPollTimer = null
+let exportPollFails = 0
 
 // 树右键菜单（folder/conn/blank/db/category）
 const treeCtxMenu = ref({ show: false, x: 0, y: 0, kind: '', env: '', cat: '', db: '', data: null })
@@ -8828,19 +8829,24 @@ const exportState = {
 
 const startExportPolling = (name, format, target = null) => {
   if (exportPollTimer) clearInterval(exportPollTimer)
-  const extMap = { csv: 'csv', excel: 'xlsx', json: 'json', 'sql-insert': 'sql', 'sql-update': 'sql', 'sql-delete': 'sql', ddl: 'sql' }
-  exportPollTimer = setInterval(async () => {
-    if (!exportTaskId.value) return
+  exportPollFails = 0
+  const myTaskId = exportTaskId.value
+  const myTimer = setInterval(async () => {
+    // 与 useExportTask 同一套身份校验：旧轮询的迟到响应绝不能停新轮询/写新句柄
+    if (!exportTaskId.value || exportPollTimer !== myTimer || exportTaskId.value !== myTaskId) return
     try {
       const cid = exportConnId.value || String(conn.value?.id || '')
-      const r = await exportTask(cid, exportTaskId.value)
+      const r = await exportTask(cid, myTaskId)
+      // await 期间用户又发起一次导出：旧响应到得再晚也直接丢掉
+      if (exportPollTimer !== myTimer || exportTaskId.value !== myTaskId) return
+      exportPollFails = 0
       // 与 useExportTask 共用同一套「应用快照」：日志按 logsSeq 增量追加（不再每轮重建时间戳）
       applyTaskSnapshot(exportState, r)
       if (exportStatus.value !== 'running') {
-        clearInterval(exportPollTimer)
+        clearInterval(myTimer)
         exportPollTimer = null
         // 终态立刻写回任务记录（别等 5 秒那一轮）：任务中心里这条导出马上变「成功/失败」
-        setBgTaskStatus(exportTaskId.value, exportStatus.value, {
+        setBgTaskStatus(myTaskId, exportStatus.value, {
           status: exportStatus.value,
           message: exportMessage.value,
           phase: exportPhase.value,
@@ -8849,12 +8855,25 @@ const startExportPolling = (name, format, target = null) => {
           elapsedMs: r.elapsedMs
         })
         // 与 useExportTask 共用同一套收尾：按导出前选好的位置直接落盘（不再结束时才弹另存为）
-        await finishExport(exportState, cid, exportTaskId.value, name, format, target)
+        await finishExport(exportState, cid, myTaskId, name, format, target)
       }
     } catch (e) {
-      console.error('导出进度轮询失败', e)
+      if (exportPollTimer !== myTimer || exportTaskId.value !== myTaskId) return
+      exportPollFails += 1
+      console.warn('[export] 右键导出进度轮询失败：', exportPollFails, e?.message || e)
+      // 容忍偶发抖动，连续 3 次才判为真的断了：否则后端重启/断网时每 300ms 无限打请求
+      if (exportPollFails >= 3) {
+        clearInterval(myTimer)
+        exportPollTimer = null
+        exportStatus.value = 'error'
+        exportPhase.value = t('et.pollFailed')
+        exportMessage.value = errMsg(e)
+        ElMessage.error(t('et.pollFailedMsg', { detail: errMsg(e) }))
+      }
     }
   }, 300)
+  // 必须回写句柄：上面的身份校验靠它认领当前轮询
+  exportPollTimer = myTimer
 }
 
 const cancelExportTask = async () => {

@@ -1012,6 +1012,10 @@ pub fn routes() -> Router<AppState> {
         .route("/api/ai/changes/{id}/approve", post(teammate::change_approve))
         .route("/api/ai/changes/{id}/confirm", post(teammate::change_confirm))
         .route("/api/ai/changes/{id}/reject", post(teammate::change_reject))
+        // 「跳过」：这次不执行，但和拒绝一样要落库 —— 否则续跑时模型不知道用户已决定
+        .route("/api/ai/changes/{id}/skip", post(teammate::change_skip))
+        // 「重新处理」：只把跳过的单放回 pending，并清掉跳过时写入的连接记忆
+        .route("/api/ai/changes/{id}/unskip", post(teammate::change_unskip))
         .route("/api/ai/changes/{id}/apply", post(teammate::change_apply))
         .route("/api/ai/changes/{id}/undo", post(teammate::change_undo))
         .route(

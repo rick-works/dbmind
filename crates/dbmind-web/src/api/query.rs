@@ -12,7 +12,9 @@
 //!    需要实时日志、可取消。任务存在本进程内（重启即失效，界面会提示任务不存在）。
 
 use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
 
 use axum::extract::{Path, State};
 use axum::Json;
@@ -109,11 +111,53 @@ struct Task {
     logs: Vec<String>,
     /// 当前正在执行的 executionId —— 取消时用它把在途语句硬中断掉。
     current_execution: Option<String>,
+    /// 进入终态的时刻：用来给内存任务表做 TTL/上限清理（磁盘任务文件另有 housekeeping）。
+    finished_at: Option<Instant>,
 }
 
 fn tasks() -> &'static Mutex<HashMap<String, Task>> {
     static TASKS: OnceLock<Mutex<HashMap<String, Task>>> = OnceLock::new();
     TASKS.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+/// SQL 文件任务保留 10 分钟、最多 100 条：桌面版是长驻进程，
+/// 每跑一个几百行的文件就把全部日志永久留在 HashMap 里会单调吃内存。
+const SQLFILE_TASK_TTL: Duration = Duration::from_secs(10 * 60);
+const SQLFILE_TASK_KEEP: usize = 100;
+static SQLFILE_SEQ: AtomicU64 = AtomicU64::new(0);
+
+/// 毫秒时间戳 + 原子序号 + 语句数：同一毫秒提交两个同长度文件也不会撞 id。
+fn sqlfile_task_id(statement_count: usize) -> String {
+    let seq = SQLFILE_SEQ.fetch_add(1, Ordering::Relaxed);
+    format!("sqlfile_{}_{seq}_{statement_count}", chrono_like_timestamp())
+}
+
+/// 在持锁状态下清理终态任务；未结束的任务永不淘汰。
+fn prune_tasks_locked(map: &mut HashMap<String, Task>) {
+    let now = Instant::now();
+    let expired: Vec<String> = map
+        .iter()
+        .filter(|(_, task)| {
+            task.finished_at
+                .is_some_and(|at| now.duration_since(at) >= SQLFILE_TASK_TTL)
+        })
+        .map(|(id, _)| id.clone())
+        .collect();
+    for id in expired {
+        map.remove(&id);
+    }
+    if map.len() <= SQLFILE_TASK_KEEP {
+        return;
+    }
+    let mut finished: Vec<(Instant, String)> = map
+        .iter()
+        .filter_map(|(id, task)| task.finished_at.map(|at| (at, id.clone())))
+        .collect();
+    finished.sort_by_key(|(at, _)| *at);
+    let excess = map.len() - SQLFILE_TASK_KEEP;
+    for (_, id) in finished.into_iter().take(excess) {
+        map.remove(&id);
+    }
 }
 
 /// 正在执行的多段批次（用批次 executionId 作键）。
@@ -182,7 +226,8 @@ fn ui_session_key(body: &Value) -> String {
 }
 
 fn task_snapshot(task_id: &str) -> XResult<Value> {
-    let guard = tasks().lock().unwrap_or_else(|e| e.into_inner());
+    let mut guard = tasks().lock().unwrap_or_else(|e| e.into_inner());
+    prune_tasks_locked(&mut guard);
     let task = guard
         .get(task_id)
         .ok_or_else(|| XError::new(axum::http::StatusCode::NOT_FOUND, "任务不存在或已过期"))?;
@@ -669,10 +714,11 @@ pub async fn run_file_start(
     let dialect = crate::api::dialect::Dialect::new(record.kind());
     let (_, schema) = crate::api::meta::split_db_schema(&database, &dialect);
     let statements = dbmind_core::split_statements(record.kind().protocol(), &sql);
-    let task_id = format!("sqlfile_{}_{}", chrono_like_timestamp(), statements.len());
+    let task_id = sqlfile_task_id(statements.len());
 
     {
         let mut guard = tasks().lock().unwrap_or_else(|e| e.into_inner());
+        prune_tasks_locked(&mut guard);
         guard.insert(
             task_id.clone(),
             Task {
@@ -684,6 +730,7 @@ pub async fn run_file_start(
                 canceled: false,
                 logs: Vec::new(),
                 current_execution: None,
+                finished_at: None,
             },
         );
     }
@@ -823,7 +870,10 @@ fn finish_task(task_id: &str, status: &str, message: &str) {
         task.message = message.to_string();
         task.current_execution = None;
         task.logs.push(message.to_string());
+        task.finished_at = Some(Instant::now());
     }
+    // 终态任务不再被前端轮询为 running，顺手清掉超出 TTL/上限的旧记录
+    prune_tasks_locked(&mut guard);
 }
 
 pub async fn run_file_status(Path(task_id): Path<String>) -> XResult<Json<Value>> {
@@ -927,5 +977,51 @@ mod paging_tests {
             // 第 2 页起是既有行为，保持不变
             assert!(can_append_paging("select * from t", 2, d(kind)), "{kind:?}");
         }
+    }
+
+    #[test]
+    fn sql文件任务id不会在同一毫秒碰撞() {
+        let a = sqlfile_task_id(12);
+        let b = sqlfile_task_id(12);
+        assert_ne!(a, b, "同一毫秒、同样语句数的两个文件必须拿到不同任务 id");
+        assert!(a.starts_with("sqlfile_"));
+        assert!(a.ends_with("_12"));
+    }
+
+    #[test]
+    fn 终态sql文件任务按上限和ttl清理() {
+        let mut map = HashMap::new();
+        map.insert(
+            "running".to_string(),
+            Task {
+                status: "running".into(),
+                ..Task::default()
+            },
+        );
+        for i in 0..=SQLFILE_TASK_KEEP {
+            map.insert(
+                format!("done_{i}"),
+                Task {
+                    status: "success".into(),
+                    finished_at: Some(Instant::now()),
+                    ..Task::default()
+                },
+            );
+        }
+        prune_tasks_locked(&mut map);
+        assert!(map.contains_key("running"), "跑着的任务不能被清理");
+        assert!(map.len() <= SQLFILE_TASK_KEEP + 1);
+
+        map.insert(
+            "old".to_string(),
+            Task {
+                status: "success".into(),
+                finished_at: Some(Instant::now() - SQLFILE_TASK_TTL - Duration::from_secs(1)),
+                ..Task::default()
+            },
+        );
+        prune_tasks_locked(&mut map);
+        assert!(!map.contains_key("old"), "过期终态任务要被回收");
+        assert!(map.contains_key("running"));
     }
 }

@@ -36,7 +36,7 @@ cd frontend; npm run dev
 
 ## 打包发布
 
-**发行包统一由 CI 产出**：打标签触发 `.github/workflows/release.yml`，一次跑出 Windows portable zip / MSI / NSIS、macOS dmg、Linux deb / rpm / AppImage。
+**发行包统一由 CI 产出**：打标签触发 `.github/workflows/release.yml`，一次跑出 Windows portable zip / MSI / NSIS、macOS dmg、Linux deb / AppImage。
 
 本地不再保留一键打包脚本（原 `scripts\release\release.ps1` 与 `scripts\release.bat` 已移除）。只在本机拼一个发行目录时，按 CI 的顺序走：
 
@@ -104,7 +104,7 @@ powershell -File scripts\build\package.ps1 -SkipCargo -SkipAgents -SkipFrontend
 ### 1. 改版本号（一条命令，别手改）
 
 ```powershell
-node scripts/release/release.mjs 1.2.31 patch 2026-10-16
+node scripts/release/release.mjs 2.3.3 patch 2026-12-03
 ```
 
 它一次改 6 处，手改必漏：
@@ -130,12 +130,12 @@ cd frontend; npm run guard
 **唯一手写**的输入只有两样：
 
 1. `release-notes/v<版本>.md` —— 只写 `## 更新说明` 下的 `- ` 列表，2~5 条；写作口径见 `release-notes/TEMPLATE.md`（标题与「安装包」表格由脚本生成，别手写）；
-2. `release-notes/en-notes.json` —— 补同名 key（如 `"v1.2.31"`）的英文要点，**条数与中文一致**（不一致脚本会点名）。
+2. `release-notes/en-notes.json` —— 补同名 key（如 `"v2.3.3"`）的英文要点，**条数与中文一致**（不一致脚本会点名）。
 
 然后由脚本落进仓库里另外三处（Release 正文 / 官网源 / 关于页中英）：
 
 ```powershell
-node scripts/release/sync-release-notes.mjs v1.2.31 --no-push
+node scripts/release/sync-release-notes.mjs v2.3.3 --no-push
 cd frontend; npm run guard
 ```
 
@@ -145,28 +145,28 @@ cd frontend; npm run guard
 ### 3. 提交并触发 CI
 
 ```powershell
-git add -A; git commit -m "v1.2.31 发布：版本号、发布说明与关于页要点"
+git add -A; git commit -m "v2.3.3 发布：版本号、发布说明与关于页要点"
 
 . .\scripts\tools\git-proxy.ps1
 $p = Get-GitProxyArgs
 $tok = (Get-Content "$env:USERPROFILE\.dbmind\github-token" -Raw -Encoding UTF8).Trim()
 $url = "https://rick-works:$tok@github.com/rick-works/dbmind.git"
 git @p push $url master
-git tag v1.2.31            # 轻量标签即可（v1.2.30 起都是轻量标签）
-git @p push $url v1.2.31   # 推标签 = 触发 .github/workflows/release.yml
+git tag v2.3.3            # 轻量标签即可（v1.2.30 起都是轻量标签）
+git @p push $url v2.3.3   # 推标签 = 触发 .github/workflows/release.yml
 ```
 
 CI（`windows-latest` / `macos-latest` / `macos-15-intel` / `ubuntu-22.04`，约 17 分钟）出各平台包，
 并由 `softprops/action-gh-release` **自动挂到该标签的 Release**（Release 不存在时自己创建，不需要 `gh release create`）。
 
 - 看进度：`gh run list --repo rick-works/dbmind --limit 3`（先设 `$env:GH_TOKEN`）
-- 手动补包：`gh workflow run release.yml -f tag=v1.2.31`（不改标签、不动已发布的 Release）
+- 手动补包：`gh workflow run release.yml -f tag=v2.3.3`（不改标签、不动已发布的 Release）
 - 配了证书就签名并显式校验（mac `codesign --verify` + `stapler validate`，Win `Get-AuthenticodeSignature`）；没配则 mac 走 ad-hoc 签名、Windows 未签名照发
 
 ### 4. 回填说明并发布官网（CI 完成后，同一条命令去掉 `--no-push`）
 
 ```powershell
-node scripts/release/sync-release-notes.mjs v1.2.31
+node scripts/release/sync-release-notes.mjs v2.3.3
 ```
 
 一条命令做完四件事（**幂等，重复跑不会叠加**）：
@@ -176,16 +176,16 @@ node scripts/release/sync-release-notes.mjs v1.2.31
 | ① Release 正文 | 用 Release 里实际的资产重排「安装包」表格（体积取自 API，不下载）+ 要点 |
 | ② 官网 `website/index.html` | 版本区条目（要点 + 类型标签 + 日期），「最新」标挪到新版本 |
 | ③④ 应用「关于」页 | `settings.about.relN.noteX` 中文（md）+ 英文（`en-notes.json`） |
-| ⑥ 发布官网 | 自动调用 `scripts/release/publish-site.ps1`：worktree 里换掉 `gh-pages` 的 `index.html` → commit → push |
+| ⑥ 发布官网 | 只改主仓 `website/index.html`；commit + push 后由 Cloudflare Pages 自动部署，不再需要 `gh-pages` |
 
-- 只处理指定版本：带 `v1.2.31`；不带参数会遍历所有版本。
-- 推送 `gh-pages` 会自动触发 `pages-build-deployment`（约 35 秒生效），**不需要手动重建 Pages**。
+- 只处理指定版本：带 `v2.3.3`；不带参数会遍历所有版本。
+- push 到 `master` 会自动触发 Cloudflare Pages 部署（约 20 秒生效），**不需要手动发布**。
 - 想先改源不发布：加 `--no-push`。
 
 ### 5. 同步 Homebrew cask（最后一步）
 
 ```powershell
-powershell -File scripts\release\update-homebrew-cask.ps1        # 默认取最新 Release；也可 -Version 1.2.31
+powershell -File scripts\release\update-homebrew-cask.ps1        # 默认取最新 Release；也可 -Version 2.3.3
 ```
 
 cask 在**另一个仓库** `rick-works/homebrew-tap`；脚本从 GitHub API 读两个 `.dmg` 的 `sha256`
@@ -196,15 +196,15 @@ cask 在**另一个仓库** `rick-works/homebrew-tap`；脚本从 GitHub API 读
 ### 6. 验证
 
 ```powershell
-gh release view v1.2.31 --repo rick-works/dbmind --json assets --jq '.assets[].name'
+gh release view v2.3.3 --repo rick-works/dbmind --json assets --jq '.assets[].name'
 ```
 
 | 检查 | 期望 |
 |---|---|
-| Release 资产 | Windows：`DBmind_1.2.31_x64_en-US.msi`、`DBmind_1.2.31_x64-setup.exe`、`dbmind-1.2.31-portable.zip`；macOS：`DBmind_1.2.31_aarch64.dmg`、`DBmind_1.2.31_x64.dmg`；Linux：`dbmind_1.2.31_amd64.deb`、`dbmind_1.2.31_amd64.AppImage` |
+| Release 资产 | Windows：`DBmind_2.3.3_x64_en-US.msi`、`DBmind_2.3.3_x64-setup.exe`、`dbmind-2.3.3-portable.zip`；macOS：`DBmind_2.3.3_aarch64.dmg`、`DBmind_2.3.3_x64.dmg`；Linux：`dbmind_2.3.3_amd64.deb`、`dbmind_2.3.3_amd64.AppImage` |
 | Release 正文 | 「更新说明」是要点、「安装包」表格 7 行且体积不为 0 |
 | 官网 | <https://www.dbmind.top/> 版本页出现对应新版本，「最新」标只有它一个 |
-| 应用内 | 设置 → 关于：当前版本 v1.2.31，要点不是占位文本 |
+| 应用内 | 设置 → 关于：当前版本 v2.3.3，要点不是占位文本 |
 
 ## 本机出包（CI 不可用时手动来一遍）
 
@@ -212,7 +212,7 @@ gh release view v1.2.31 --repo rick-works/dbmind --json assets --jq '.assets[].n
 
 ```powershell
 # 1) 版本号 + 词典（与 CI 同一脚本；不幂等，只跑一次）
-node scripts\release\release.mjs 1.2.31 patch 2026-10-16
+node scripts\release\release.mjs 2.3.3 patch 2026-12-03
 
 # 2) 三部分分别构建（注意第一行要**先**单编三个壳：desktop 的 build.rs 会校验
 #    安装包 resources 里的 dbmind.exe / dbmind-web.exe / dbmind-mcp.exe 是否存在，

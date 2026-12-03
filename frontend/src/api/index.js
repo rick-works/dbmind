@@ -961,6 +961,10 @@ export const aiChangeConfirm = (id, approver) => changeAct(id, 'confirm', approv
 export const aiChangeApply = (id, approver) => changeAct(id, 'apply', approver)
 export const aiChangeUndo = (id, approver) => changeAct(id, 'undo', approver)
 export const aiChangeReject = (id, approver) => changeAct(id, 'reject', approver)
+// 「跳过」：这次不执行但落库成 skipped（后端据此在续跑时告诉模型「这张已决定」）
+export const aiChangeSkip = (id, approver) => changeAct(id, 'skip', approver)
+// 「重新处理」：只把跳过的单放回 pending，并清掉后端跳过时写下的连接记忆
+export const aiChangeUnskip = (id, approver) => changeAct(id, 'unskip', approver)
 // 记录清理：只删列表里的记录，不撤销已执行的修改
 export const aiChangeDelete = (id) => http.delete(`/api/ai/changes/${encodeURIComponent(id)}`).then(r => r.data)
 export const aiChangeClear = () => http.delete('/api/ai/changes').then(r => r.data)

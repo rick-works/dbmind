@@ -39,10 +39,14 @@ if ($Tag) {
     $env:HTTPS_PROXY = "http://$($set.ProxyServer)"
     $env:NO_PROXY    = 'gitee.com'
   }
-  $bash = 'D:\app\git\bin\bash.exe'
-  if (-not (Test-Path $bash)) { $bash = 'bash' }
+  $bashCmd = Get-Command bash -ErrorAction SilentlyContinue
+  $bash = if ($bashCmd) { $bashCmd.Source } elseif (Test-Path 'D:\app\git\bin\bash.exe') { 'D:\app\git\bin\bash.exe' } else { '' }
+  if (-not $bash) { throw '找不到 bash：请安装 Git for Windows 或把 bash 放进 PATH' }
   & $bash "$root\scripts\release\gitee-release.sh" $Tag
-  if ($LASTEXITCODE -eq 2) { Write-Warning '附件有部分失败/跳过（多为超 100MB），详见上面日志'; exit 0 }
+  if ($LASTEXITCODE -eq 2) { Write-Warning '附件有上传失败，详见上面日志'; exit 0 }
+  elseif ($LASTEXITCODE -eq 3) {
+    Write-Warning '代码与 Release 已同步，但有超过 100MB 的附件只在 GitHub（Gitee 单附件上限），详见上面 ::warning::'
+  }
   elseif ($LASTEXITCODE -ne 0) { throw "附件同步失败（exit=$LASTEXITCODE）" }
 }
 Write-Host '==> 全部完成'

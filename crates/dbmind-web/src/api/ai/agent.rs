@@ -363,10 +363,13 @@ async fn execute_tool(
     database: &str,
     protocol: dbmind_core::RuntimeProtocol,
     thread_id: &str,
+    job_id: &str,
     name: &str,
     args: &Value,
     changes: &mut Vec<Value>,
     emit: Option<&Emit>,
+    // 首跑允许出变更单；审批后的续跑必须关掉，否则用户刚拒绝/跳过，模型又提一张
+    allow_propose: bool,
 ) -> (bool, String) {
     match name {
         "list_tables" => {
@@ -496,6 +499,16 @@ async fn execute_tool(
             }
         }
         "propose_change" => {
+            // 续跑阶段（用户已在卡片上点了允许/拒绝/跳过）绝不能再建单：
+            // 拒绝/跳过后再提同类改动 = 用户说了不算；允许后再提 = 永远出不完的单。
+            // 返回成功文本是为了让模型正常往下走，而不是卡在工具报错里重试。
+            if !allow_propose {
+                return (
+                    true,
+                    "本轮是审批后的续跑：用户已经对变更单作出决定，不能再创建新变更单。\
+                     请用只读工具验证已执行的改动或给出结论，不要再提案。".to_string(),
+                );
+            }
             let sql = args.get("sql").and_then(Value::as_str).unwrap_or("").trim();
             if sql.is_empty() {
                 return (false, "缺少 sql 参数".to_string());
@@ -503,23 +516,32 @@ async fn execute_tool(
             let title = args.get("title").and_then(Value::as_str).unwrap_or("");
             let reason = args.get("reason").and_then(Value::as_str).unwrap_or("");
             match crate::api::ai::teammate::create_change(
-                state, conn, database, thread_id, "", title, reason, sql,
+                state, conn, database, thread_id, job_id, title, reason, sql,
             )
             .await
             {
-                Ok((id, risk, undo)) => {
-                    let change = json!({
-                        "id": id,
-                        "title": if title.trim().is_empty() { "AI 建议的变更" } else { title.trim() },
-                        "sql": sql,
-                        "risk": risk,
-                        "undoSql": undo,
-                        "status": "pending",
-                    });
-                    // 变更单一生成就推给前端：用户能在它「说话」的同时就看到审批卡片，
-                    // 而不是等整轮跑完
+                Ok(created) => {
+                    let shown_title = if title.trim().is_empty() {
+                        "AI 建议的变更"
+                    } else {
+                        title.trim()
+                    };
+                    let Some(change) = new_pending_change(&created, shown_title, sql) else {
+                        return (
+                            true,
+                            format!(
+                                "这句 SQL 已经有变更单 {}（状态 {}），不要再提案；\
+                                 也不要提示用户批准一张已经处理过的单。",
+                                created.id, created.status
+                            ),
+                        );
+                    };
+                    // 只有新建的 pending 单才推给前端：用户能在它「说话」的同时看到审批卡片。
                     emit_event(emit, json!({ "t": "change", "change": change.clone() }));
                     changes.push(change);
+                    let id = created.id;
+                    let risk = created.risk;
+                    let undo = created.undo;
                     let reversible = if undo.is_some() {
                         "有撤销语句，执行后可以撤销。"
                     } else {
@@ -609,6 +631,7 @@ async fn run_loop(
     max_rounds: u32,
     job_id: &str,
     emit: Option<&Emit>,
+    allow_propose: bool,
 ) -> XResult<LoopOutcome> {
     let mut answer = String::new();
     let mut rounds_used = 0u32;
@@ -725,7 +748,8 @@ async fn run_loop(
                 json!({ "t": "step_start", "round": round, "tool": name, "args": args }),
             );
             let (ok, result) = execute_tool(
-                state, conn, database, protocol, thread_id, &name, &args, changes, emit,
+                state, conn, database, protocol, thread_id, job_id, &name, &args, changes, emit,
+                allow_propose,
             )
             .await;
             let duration_ms = started.elapsed().as_millis() as u64;
@@ -840,10 +864,17 @@ async fn harvest_changes(
     database: &str,
     thread_id: &str,
     protocol: dbmind_core::RuntimeProtocol,
+    job_id: &str,
     answer: &str,
     changes: &mut Vec<Value>,
     emit: Option<&Emit>,
+    allow_propose: bool,
 ) {
+    // 续跑阶段同样不能靠「回答里贴 SQL」兜底建单 —— 否则禁止 propose_change
+    // 的模型改成在正文写代码，又被这里补成新变更单，用户看到的就是循环出单。
+    if !allow_propose {
+        return;
+    }
     for block in sql_blocks(answer) {
         for stmt in dbmind_core::split_statements(protocol, &block) {
             let sql = stmt.trim();
@@ -867,24 +898,19 @@ async fn harvest_changes(
                 conn,
                 database,
                 thread_id,
-                "",
+                job_id,
                 &title,
                 "回答里给出的修改语句（自动转为待确认的变更单）",
                 sql,
             )
             .await
             {
-                Ok((id, risk, undo)) => {
-                    let change = json!({
-                        "id": id,
-                        "title": title,
-                        "sql": sql,
-                        "risk": risk,
-                        "undoSql": undo,
-                        "status": "pending",
-                    });
-                    emit_event(emit, json!({ "t": "change", "change": change.clone() }));
-                    changes.push(change)
+                Ok(created) => {
+                    // 命中旧单时静默跳过：它早就在用户那里处理过了，不能再冒一张新卡。
+                    if let Some(change) = new_pending_change(&created, &title, sql) {
+                        emit_event(emit, json!({ "t": "change", "change": change.clone() }));
+                        changes.push(change)
+                    }
                 }
                 Err(err) => {
                     // 建单失败不能把这一轮回答也弄失败：它只是补充
@@ -893,6 +919,27 @@ async fn harvest_changes(
             }
         }
     }
+}
+
+/// 只有真正新建且仍待确认的单才 emit/写入本轮 changes。
+/// 命中旧单（尤其 applied/rejected/skipped/undone）时**绝不能**伪装成新单：
+/// 否则前端会多出一张卡，job 被误置 waiting，模型的回答还会让用户去批准一张已决单。
+fn new_pending_change(
+    created: &crate::api::ai::teammate::CreatedChange,
+    title: &str,
+    sql: &str,
+) -> Option<Value> {
+    if !created.created || created.status != "pending" {
+        return None;
+    }
+    Some(json!({
+        "id": created.id,
+        "title": title,
+        "sql": sql,
+        "risk": created.risk,
+        "undoSql": created.undo,
+        "status": created.status,
+    }))
 }
 
 /// 取出回答里的 ```sql 代码块（无语言标记的裸代码块也算 —— 模型常这么写）。
@@ -1114,6 +1161,7 @@ async fn run_core(
         max_rounds,
         &job_id,
         emit,
+        true,
     )
     .await?;
     let mut answer = outcome.answer;
@@ -1129,9 +1177,11 @@ async fn run_core(
         &database,
         &thread_id,
         protocol,
+        &job_id,
         &answer,
         &mut changes,
         emit,
+        true,
     )
     .await;
 
@@ -1188,6 +1238,79 @@ async fn run_core(
         // 执行必须由人在界面上点。留着这个字段是为了让前端文案不用改。
         "readOnly": true,
     }))
+}
+
+/// 审批后续跑里真正跑过的只读检查，才能当"验证证据"。
+/// 首跑重放的旧步骤不算 —— 那是提案前的体检，不是执行后的回读。
+fn verification_evidence(steps: &[Value]) -> Vec<Value> {
+    steps
+        .iter()
+        .filter(|step| {
+            let tool = step.get("tool").and_then(Value::as_str).unwrap_or("");
+            let ok = step.get("ok").and_then(Value::as_bool).unwrap_or(false);
+            ok && (tool == "run_readonly_sql" || tool == "describe_table")
+        })
+        .take(4)
+        .map(|step| {
+            json!({
+                "tool": step.get("tool").cloned().unwrap_or_else(|| json!("")),
+                "args": step.get("args").cloned().unwrap_or_else(|| json!({})),
+                "durationMs": step.get("durationMs").cloned().unwrap_or_else(|| json!(0)),
+                "result": step.get("result").cloned().unwrap_or_else(|| json!("")),
+            })
+        })
+        .collect()
+}
+
+/// 这张任务下**已经处理过的变更单**，既喂给模型，也随结果回给界面展示依据。
+///
+/// 审批结论以前只躺在 ai_changes / ai_events 里，resume 只重放工具步骤，
+/// 模型不知道用户已经拒绝/跳过，于是又提一张同类单 —— 用户看到的就是
+/// 「点了拒绝还不停出单」。这里让后端自己读状态回喂，前端不用传决策，
+/// 即使绕过界面直接调 resume 也一样生效。
+fn decision_rows(store: &dbmind_core::Store, job_id: &str, thread_id: &str) -> Vec<Value> {
+    // 必须按 job 查：全库取最近 500 条再过滤，会把当前任务的已决单整批漏掉。
+    // 首跑失败在收尾前时 job_id 可能还没回填，这类同会话孤儿单要兜底捞回来。
+    let Ok(rows) = store.ai_change_list_for_decision(job_id, thread_id, 500) else {
+        return Vec::new();
+    };
+    rows.into_iter()
+        .filter(|row| row.status != "pending")
+        .map(|row| {
+            let verdict = match row.status.as_str() {
+                // confirmed = 高危变更已二次确认但**还没执行**，不能让模型以为已经生效
+                "applied" => "已允许并执行",
+                "confirmed" => "已确认待执行",
+                "approved" => "已批准待确认",
+                "rejected" => "已拒绝",
+                "skipped" => "已跳过",
+                "undone" => "执行后已撤销",
+                "failed" | "apply-failed" | "allow-failed" => "执行失败",
+                other => other,
+            };
+            // 只给一句摘要：完整 SQL / 依据界面上已有，模型照着复述就是「循环输出」
+            let sql: String = row.sql.chars().take(120).collect::<String>().replace('\n', " ");
+            json!({
+                "id": row.id,
+                "title": row.title,
+                "status": row.status,
+                "verdict": verdict,
+                "sql": sql,
+            })
+        })
+        .collect()
+}
+
+fn decision_context_of(rows: &[Value]) -> String {
+    rows.iter()
+        .map(|row| {
+            format!(
+                "- 单号 {}（{}）：{}；SQL：{}",
+                row["id"], row["verdict"], row["title"], row["sql"]
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 #[derive(Deserialize, Default)]
@@ -1323,9 +1446,34 @@ async fn resume_core(
             _ => String::new(),
         }
     };
-    let system = system_prompt(dialect.kind.key(), &job.database_name, &table_hint, &focus);
+    let base_system = system_prompt(dialect.kind.key(), &job.database_name, &table_hint, &focus);
+    // 审批结论回喂：从库里读这张任务下**已决**的单子（不是信前端传参）。
+    // 没有已决单说明是普通中断续跑，不收紧规则。
+    let decision_list = decision_rows(&store, &id, &job.thread_id);
+    let decisions = decision_context_of(&decision_list);
+    let system = if decisions.is_empty() {
+        base_system
+    } else {
+        format!(
+            "{base_system}\n\n【本轮是审批后的续跑】用户对这张任务的变更单已作出决定：\n{decisions}\n\
+             硬约束：本轮不要再创建变更单，也不要在回答里贴可执行的写 SQL（不会再补单）。\n\
+             - 已允许：只用 run_readonly_sql 验证执行结果，输出「**验证**：…」+ 关键数字，然后给结论。\n\
+             - 已拒绝/已跳过：不要再生成同样或类似的变更单，不要换说法重提；一句带过按用户决定不执行，\n\
+               继续做剩下的只读分析并给结论。\n\
+             - 直接给最终结论，不重复已经展示过的步骤、SQL 和依据；能下结论就停。"
+        )
+    };
+    if !decisions.is_empty() {
+        // 追加成最后一条 user 消息：重放序列以 tool 消息结尾，模型需要一条新指令才接着走
+        messages.push(json!({
+            "role": "user",
+            "content": format!("用户已审批本任务的变更单：\n{decisions}\n请按上面的硬约束继续，不要再出单。")
+        }));
+    }
 
     checkpoint_job(&id, "running", &steps, &job.result);
+    // 重放的步骤也在 steps 里；只有从这里之后新增的只读检查才是"执行后验证"
+    let replay_len = steps.len();
     let mut changes: Vec<Value> = Vec::new();
     // 首跑已回填 job.thread_id：续跑结论与变更单回到同一条会话
     let outcome = run_loop(
@@ -1342,6 +1490,8 @@ async fn resume_core(
         max_rounds,
         &id,
         emit,
+        // 有审批结论才禁提案；纯中断续跑（没有决策）仍按原能力继续出单
+        decisions.is_empty(),
     )
     .await?;
 
@@ -1356,9 +1506,11 @@ async fn resume_core(
         &job.database_name,
         &job.thread_id,
         protocol,
+        &id,
         &answer,
         &mut changes,
         emit,
+        decisions.is_empty(),
     )
     .await;
     let ids: Vec<String> = changes
@@ -1366,15 +1518,11 @@ async fn resume_core(
         .filter_map(|change| change.get("id").and_then(Value::as_str).map(str::to_string))
         .collect();
     let _ = store.ai_change_attach_job(&ids, &id);
+    let verification = verification_evidence(&steps[replay_len.min(steps.len())..]);
     // 状态要看**这张 job 下还挂着几张待确认单**，不能只看本次新产出的：
     // 续跑时变更单是上一轮就出好的，若按「本次新增」判断就会把 waiting 误写回 done，
     // 待办里那张单子也就从「等你确认」变成「已完成」了。
-    let pending = store
-        .ai_change_list(Some("pending"), 500)
-        .unwrap_or_default()
-        .iter()
-        .filter(|change| change.job_id == id)
-        .count();
+    let pending = store.ai_change_count_by_job_status(&id, "pending").unwrap_or(0);
     let status = if changes.is_empty() && pending == 0 {
         "done"
     } else {
@@ -1384,11 +1532,20 @@ async fn resume_core(
 
     // 续跑结论回写原会话：否则刷新后会话里只有首跑那一半
     if !job.thread_id.is_empty() {
+        // 续跑追加的这条消息没有新变更单，证据要显式指回它验证的那几张卡；
+        // 否则重开会话时界面找不到证据该挂在哪张卡上。
+        let verification_for: Vec<&str> = decision_list
+            .iter()
+            .filter_map(|d| d.get("id").and_then(Value::as_str))
+            .collect();
         let meta = json!({
             "steps": &steps,
             "changes": &changes,
             "jobId": &id,
             "resumed": true,
+            "verification": &verification,
+            "verificationFor": verification_for,
+            "decisions": &decision_list,
         });
         crate::api::ai::teammate::append_message(
             &job.thread_id,
@@ -1409,6 +1566,10 @@ async fn resume_core(
         "stopped": outcome.stopped,
         "steps": steps,
         "changes": changes,
+        // 执行后的只读回读证据：前端挂在变更卡上，不靠模型自述
+        "verification": verification,
+        // 本次 resume 考虑了哪些已决单：前端请求日志里可解释"为什么不再出单"
+        "decisions": decision_list,
         "model": model.model,
         // 续跑这段的 token 用量：前端累加到底部脚注上（只加不换）
         "usage": outcome.usage,
@@ -1421,6 +1582,155 @@ async fn resume_core(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::api::ai::teammate::CreatedChange;
+    use dbmind_core::AiChangeRow;
+
+    fn add_change(store: &dbmind_core::Store, job_id: &str, title: &str, status: &str, sql: &str) {
+        store.ai_change_add(&AiChangeRow {
+            job_id: job_id.into(),
+            title: title.into(),
+            status: status.into(),
+            sql: sql.into(),
+            ..AiChangeRow::default()
+        }).unwrap();
+    }
+
+    #[test]
+    fn decision_context_excludes_pending_and_other_jobs() {
+        let store = dbmind_core::Store::open_in_memory().unwrap();
+        add_change(&store, "job_1", "待处理", "pending", "select 1");
+        add_change(&store, "job_1", "已拒绝", "rejected", "delete from t where id = 1");
+        add_change(&store, "job_1", "已跳过", "skipped", "alter table t\nadd c int");
+        add_change(&store, "job_2", "别的任务", "applied", "drop table x");
+
+        let ctx = decision_context_of(&decision_rows(&store, "job_1", ""));
+        assert!(!ctx.contains("待处理"), "pending 不能混进审批结论");
+        assert!(!ctx.contains("别的任务"), "不能串进别的任务的审批结论");
+        assert!(ctx.contains("单号"));
+        assert!(ctx.contains("已拒绝"));
+        assert!(ctx.contains("delete from t where id = 1"));
+        assert!(ctx.contains("已跳过"));
+        assert!(ctx.contains("alter table t add c int"), "SQL 换行要压平，避免模型照着多行复述");
+    }
+
+    #[test]
+    fn decided_or_existing_change_is_not_emitted_as_pending() {
+        let old = CreatedChange {
+            id: "chg_old".into(),
+            risk: "high".into(),
+            undo: Some("rollback".into()),
+            status: "rejected".into(),
+            created: false,
+        };
+        assert!(
+            new_pending_change(&old, "旧单", "alter table t add c int").is_none(),
+            "已决单不能再发 change 帧"
+        );
+
+        let duplicate_pending = CreatedChange {
+            status: "pending".into(),
+            created: false,
+            ..old
+        };
+        assert!(
+            new_pending_change(&duplicate_pending, "重复提案", "alter table t add c int").is_none(),
+            "同一句 SQL 本轮重复提案也不能再出一张卡"
+        );
+
+        let fresh = CreatedChange {
+            id: "chg_new".into(),
+            status: "pending".into(),
+            created: true,
+            ..duplicate_pending
+        };
+        let change = new_pending_change(&fresh, "新单", "alter table t add c int").unwrap();
+        assert_eq!(change["id"], "chg_new");
+        assert_eq!(change["status"], "pending");
+    }
+
+    #[test]
+    fn decision_rows_survives_more_than_global_limit() {
+        let store = dbmind_core::Store::open_in_memory().unwrap();
+        add_change(
+            &store,
+            "job_target",
+            "本单",
+            "rejected",
+            "alter table target add c int",
+        );
+        for i in 0..600 {
+            add_change(
+                &store,
+                &format!("noise_{i}"),
+                "别家单",
+                "rejected",
+                &format!("alter table t_{i} add c int"),
+            );
+        }
+
+        let global = store.ai_change_list(None, 500).unwrap();
+        assert!(global.iter().all(|row| row.job_id != "job_target"));
+        let ctx = decision_context_of(&decision_rows(&store, "job_target", ""));
+        assert!(ctx.contains("本单"), "本任务的已决单不能被全局 LIMIT 500 挤掉");
+        assert!(!ctx.contains("别家单"));
+    }
+
+    #[test]
+    fn decision_rows_falls_back_to_same_thread_when_job_id_missing() {
+        let store = dbmind_core::Store::open_in_memory().unwrap();
+        store.ai_change_add(&AiChangeRow {
+            job_id: String::new(),
+            thread_id: "thr_1".into(),
+            title: "早失败留下的单".into(),
+            status: "skipped".into(),
+            sql: "alter table t add c int".into(),
+            ..AiChangeRow::default()
+        }).unwrap();
+        store.ai_change_add(&AiChangeRow {
+            job_id: String::new(),
+            thread_id: "thr_other".into(),
+            title: "别的会话".into(),
+            status: "rejected".into(),
+            ..AiChangeRow::default()
+        }).unwrap();
+
+        let ctx = decision_context_of(&decision_rows(&store, "job_resume", "thr_1"));
+        assert!(ctx.contains("早失败留下的单"), "首跑早失败也要回喂用户决定");
+        assert!(ctx.contains("已跳过"));
+        assert!(!ctx.contains("别的会话"));
+    }
+
+    #[test]
+    fn verification_evidence_keeps_only_successful_readback() {
+        let steps = vec![
+            json!({ "tool": "run_readonly_sql", "ok": true, "args": {"sql":"show index"}, "result": "8 rows", "durationMs": 12 }),
+            json!({ "tool": "run_readonly_sql", "ok": false, "args": {"sql":"select bad"}, "result": "error" }),
+            json!({ "tool": "propose_change", "ok": true, "args": {"sql":"alter table t add c int"}, "result": "created" }),
+            json!({ "tool": "describe_table", "ok": true, "args": {"table":"t"}, "result": "cols" }),
+        ];
+        let evidence = verification_evidence(&steps);
+        assert_eq!(evidence.len(), 2);
+        assert_eq!(evidence[0]["args"]["sql"], "show index");
+        assert_eq!(evidence[1]["tool"], "describe_table");
+        assert!(evidence.iter().all(|e| e.get("result").is_some()));
+    }
+
+    #[test]
+    fn decision_context_maps_all_decided_statuses() {
+        let store = dbmind_core::Store::open_in_memory().unwrap();
+        add_change(&store, "job", "允许", "applied", "create index i on t (a)");
+        add_change(&store, "job", "确认", "confirmed", "create index j on t (b)");
+        add_change(&store, "job", "撤销", "undone", "drop index i");
+        add_change(&store, "job", "待确认", "approved", "create index k on t (c)");
+        add_change(&store, "job", "执行失败", "failed", "create index l on t (d)");
+        let ctx = decision_context_of(&decision_rows(&store, "job", ""));
+        assert!(ctx.contains("已允许并执行"));
+        assert!(ctx.contains("已确认待执行"));
+        assert!(ctx.contains("执行后已撤销"));
+        assert!(ctx.contains("已批准待确认"));
+        assert!(ctx.contains("执行失败"));
+        assert_eq!(ctx.matches("已允许并执行").count(), 1);
+    }
 
     /// 提示词预算账本：system 与工具定义**每一轮**都要重发（默认最多 8 轮），
     /// 多 100 token 就是一次对话多付 800。改文案后跑

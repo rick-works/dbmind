@@ -815,11 +815,10 @@ async fn run_slice(ctx: Arc<SliceCtx>, worker: usize, range: RowRange) -> Result
     }
 }
 
-/// 搬运**一段**：段内串行读写、一个事务；链路级失败回滚并重跑该段。
+/// 搬运**一段**：段内串行读写、一个事务；失败回滚后如实上抛（段级自动重跑已关闭）。
 ///
 /// `start_page` 是上一段（已提交）交接过来的**首屏预取**：有就直接用，不再重读一遍。
-/// 只在**第一次尝试**用得上 —— 失败重试必须从 `start_cursor` 老老实实重读（那一页的行
-/// 可能已经跟着回滚一起丢了）。
+/// 现在一个段只尝试一次，所以这段预取一定属于本段，不会混进重试数据。
 async fn run_segment(
     ctx: Arc<SliceCtx>,
     worker: usize,
@@ -829,304 +828,302 @@ async fn run_segment(
     txn_cap: u64,
 ) -> Result<SegmentOutcome, String> {
     let plan = ctx.plan.clone();
-    loop {
-        // 本次尝试的计数：失败回滚时要从全局里扣回，否则 failed = 读 - 写 会虚高
-        let mut try_inserted = 0u64;
-        let mut try_updated = 0u64;
-        let mut try_consumed = 0u64;
-        // 重试要从这一段的**起点**重读（本段已回滚，不会重复）
-        let mut cursor = start_cursor.clone();
-        let mut failure: Option<String> = None;
-        let mut last_report = std::time::Instant::now();
-        let mut paused: Option<SegmentOutcome> = None;
+    // 本次尝试的计数：失败回滚时要从全局里扣回，否则 failed = 读 - 写 会虚高
+    let mut try_inserted = 0u64;
+    let mut try_updated = 0u64;
+    let mut try_consumed = 0u64;
+    // 重试要从这一段的**起点**重读（本段已回滚，不会重复）
+    let mut cursor = start_cursor.clone();
+    let mut failure: Option<String> = None;
+    let mut last_report = std::time::Instant::now();
+    let mut paused: Option<SegmentOutcome> = None;
 
-        ctx.writer.begin(worker).await;
-        // 读**预取**：写第 N 页的时候，第 N+1 页已经在取了。
-        //
-        // 依据（5M 单表 4 路实测画像）：读 344s / 写 653s / 合计 258s，两者相加 ≈ 4 路 × 墙钟
-        // ⇒ 每路有三分之一墙钟在等源库返回。「读一页 → 写一页」严格串行时这三分之一纯属浪费：
-        // 读走源端连接、写走目标端连接，本来就是两条独立的流。
-        // A/B（2M 单表，同一份二进制）：预取关 106.9s / 18.7k 行每秒 ⇒ 预取开 83.5s / 24.0k 行每秒，
-        // 读耗时 166.7s → 63.6s。
-        //
-        // **只在独占链路时开**（此刻在跑的表数 ≤ 1）：多表并发时每张表本来就有 2~4 路，
-        // 再翻倍等于把在途流数乘二 —— 实测两表（5M + 2M）同时开预取，吞吐从 30.6k 掉到 7k：
-        // 丢包链路上流一多就集体退避，反而谁都跑不动。
-        //
-        // 判据用「在跑的表数」（调度侧每 500ms 刷进 `GrowCaps::active`）而不是「本次任务只
-        // 有一张表」：整库同步跑到尾部只剩一张大表时，那正好是它独占链路的时候，预取该开。
-        let use_prefetch =
-            prefetch_enabled() && plan.grow.as_ref().map(|caps| caps.active() <= 1).unwrap_or(true);
-        // 首屏：上一段交接过来的预取页（`start_page` 只在第一次尝试有值）。
-        // 它和本段的「下一页预取」是同一种东西 —— 首轮直接 await，不必再发一次读。
-        let mut prefetch: CarriedPage = start_page.take();
-        loop {
-            if plan.task.as_ref().map(|t| t.is_canceled()).unwrap_or(false) {
+    ctx.writer.begin(worker).await;
+    // 读**预取**：写第 N 页的时候，第 N+1 页已经在取了。
+    //
+    // 依据（5M 单表 4 路实测画像）：读 344s / 写 653s / 合计 258s，两者相加 ≈ 4 路 × 墙钟
+    // ⇒ 每路有三分之一墙钟在等源库返回。「读一页 → 写一页」严格串行时这三分之一纯属浪费：
+    // 读走源端连接、写走目标端连接，本来就是两条独立的流。
+    // A/B（2M 单表，同一份二进制）：预取关 106.9s / 18.7k 行每秒 ⇒ 预取开 83.5s / 24.0k 行每秒，
+    // 读耗时 166.7s → 63.6s。
+    //
+    // **只在独占链路时开**（此刻在跑的表数 ≤ 1）：多表并发时每张表本来就有 2~4 路，
+    // 再翻倍等于把在途流数乘二 —— 实测两表（5M + 2M）同时开预取，吞吐从 30.6k 掉到 7k：
+    // 丢包链路上流一多就集体退避，反而谁都跑不动。
+    //
+    // 判据用「在跑的表数」（调度侧每 500ms 刷进 `GrowCaps::active`）而不是「本次任务只
+    // 有一张表」：整库同步跑到尾部只剩一张大表时，那正好是它独占链路的时候，预取该开。
+    let use_prefetch =
+        prefetch_enabled() && plan.grow.as_ref().map(|caps| caps.active() <= 1).unwrap_or(true);
+    // 首屏：上一段交接过来的预取页（`start_page` 只在第一次尝试有值）。
+    // 它和本段的「下一页预取」是同一种东西 —— 首轮直接 await，不必再发一次读。
+    let mut prefetch: CarriedPage = start_page.take();
+    loop {
+        if plan.task.as_ref().map(|t| t.is_canceled()).unwrap_or(false) {
+            break;
+        }
+        let read_started = std::time::Instant::now();
+        let page = match prefetch.take() {
+            Some(handle) => match handle.await {
+                Ok(result) => result,
+                // 预读协程自己炸了（panic）：当作一次读失败，交给上面的重试逻辑。
+                // 只报异常本身的文字，不拼「预读失败：」前缀
+                Err(err) => {
+                    tracing::warn!(target: "dbmind::sync", error = %err, "预读协程异常终止");
+                    Err(err.to_string())
+                }
+            },
+            None => {
+                read_page(
+                    &ctx.reader,
+                    &range,
+                    &cursor,
+                    read_timeout(ctx.plan.op_timeout_secs),
+                )
+                .await
+            }
+        };
+        ctx.read_ms
+            .fetch_add(read_started.elapsed().as_millis() as u64, Ordering::Relaxed);
+        let page = match page {
+            Ok(page) => page,
+            Err(msg) => {
+                failure = Some(msg);
                 break;
             }
-            let read_started = std::time::Instant::now();
-            let page = match prefetch.take() {
-                Some(handle) => match handle.await {
-                    Ok(result) => result,
-                    // 预读协程自己炸了（panic）：当作一次读失败，交给上面的重试逻辑。
-                    // 只报异常本身的文字，不拼「预读失败：」前缀
-                    Err(err) => {
-                        tracing::warn!(target: "dbmind::sync", error = %err, "预读协程异常终止");
-                        Err(err.to_string())
-                    }
-                },
-                None => {
-                    read_page(
-                        &ctx.reader,
-                        &range,
-                        &cursor,
-                        read_timeout(ctx.plan.op_timeout_secs),
-                    )
-                    .await
+        };
+        let next = page.next.clone();
+        let mut rows = page.rows;
+        // 立刻把**下一屏**的读发出去：下面写这一屏时它就在飞（真正的重叠点）。
+        if next.is_some() && use_prefetch {
+            let reader = ctx.reader.clone();
+            let range_next = range.clone();
+            let cursor_next = next.clone();
+            let read_limit = read_timeout(ctx.plan.op_timeout_secs);
+            prefetch = Some(tokio::spawn(async move {
+                read_page(&reader, &range_next, &cursor_next, read_limit).await
+            }));
+        }
+
+        if !rows.is_empty() {
+            // 行数上限：跨片共享的全局配额，用 CAS 精准领取（不会超发）
+            let got = rows.len() as u64;
+            let allowed = if plan.row_limit > 0 {
+                let take = take_quota(&ctx.consumed, plan.row_limit, got);
+                if take < got {
+                    ctx.limited.store(true, Ordering::SeqCst);
                 }
+                take
+            } else {
+                ctx.consumed.fetch_add(got, Ordering::SeqCst);
+                got
             };
-            ctx.read_ms
-                .fetch_add(read_started.elapsed().as_millis() as u64, Ordering::Relaxed);
-            let page = match page {
-                Ok(page) => page,
-                Err(msg) => {
-                    failure = Some(msg);
-                    break;
+            if allowed == 0 {
+                break;
+            }
+            if allowed < got {
+                rows.truncate(allowed as usize);
+            }
+            try_consumed += allowed;
+
+            if let Some(task) = &plan.task {
+                // 字节数与行数同步累加：进度卡的「速度」是「行/秒 · MB/s」，
+                // 只记行数那半截永远是 0.0 MB/s（真机截图）。口径与读侧分页的
+                // `estimate_row_bytes` 完全一致，两个数字互相印证。
+                let page_bytes: usize = rows.iter().map(|row| estimate_row_bytes(row)).sum();
+                task.add_bytes_read(page_bytes as u64);
+                task.add_rows_read(allowed);
+                // 只报「执行到哪一步」，行数在进度卡上平滑递增 —— 每页都写会刷屏
+                if last_report.elapsed() >= PROGRESS_INTERVAL {
+                    task.set_phase(format!("表 {}：传输数据", plan.table));
+                    last_report = std::time::Instant::now();
                 }
-            };
-            let next = page.next.clone();
-            let mut rows = page.rows;
-            // 立刻把**下一屏**的读发出去：下面写这一屏时它就在飞（真正的重叠点）。
-            if next.is_some() && use_prefetch {
-                let reader = ctx.reader.clone();
-                let range_next = range.clone();
-                let cursor_next = next.clone();
-                let read_limit = read_timeout(ctx.plan.op_timeout_secs);
-                prefetch = Some(tokio::spawn(async move {
-                    read_page(&reader, &range_next, &cursor_next, read_limit).await
-                }));
             }
 
-            if !rows.is_empty() {
-                // 行数上限：跨片共享的全局配额，用 CAS 精准领取（不会超发）
-                let got = rows.len() as u64;
-                let allowed = if plan.row_limit > 0 {
-                    let take = take_quota(&ctx.consumed, plan.row_limit, got);
-                    if take < got {
-                        ctx.limited.store(true, Ordering::SeqCst);
+            // 两阶段 upsert：已有键 → 更新（攒批、串行），其余 → 插入。
+            // 原生 upsert 不走这里 —— 目标端一条语句自己判插入还是更新，行直接进写。
+            let mut to_insert = rows;
+            if plan.upsert == UpsertMode::TwoPhase && !plan.key_indexes.is_empty() {
+                let existing = match lookup_existing_keys(plan.as_ref(), &to_insert).await {
+                    Ok(keys) => keys,
+                    Err(msg) => {
+                        failure = Some(msg);
+                        break;
                     }
-                    take
-                } else {
-                    ctx.consumed.fetch_add(got, Ordering::SeqCst);
-                    got
                 };
-                if allowed == 0 {
+                let (existing, fresh): (Vec<_>, Vec<_>) = to_insert
+                    .into_iter()
+                    .partition(|row| existing.contains(&key_of(row, &plan.key_indexes)));
+                if !existing.is_empty() {
+                    match ctx.writer.update(&existing).await {
+                        Ok(rows) => {
+                            try_updated += rows;
+                            ctx.updated.fetch_add(rows, Ordering::SeqCst);
+                        }
+                        Err(msg) => {
+                            // 原样用驱动/数据库的原话：不拼「更新失败：」这类前缀
+                            //（用户口径：不拼任何东西；空原因 = 只有本地超时、
+                            // 没有报错可引用，界面按空原因跳过）
+                            failure = Some(msg);
+                            break;
+                        }
+                    }
+                }
+                to_insert = fresh;
+            }
+
+            if !to_insert.is_empty() {
+                let sent = to_insert.len() as u64;
+                let write_started = std::time::Instant::now();
+                let outcome = write_rows(&ctx, worker, &to_insert).await;
+                ctx.write_ms
+                    .fetch_add(write_started.elapsed().as_millis() as u64, Ordering::Relaxed);
+                match outcome {
+                    Ok(rows) => {
+                        // 写入层在「保存点回滚 + 二分重试」路径上可能把同一批的行数
+                        // 累计两遍（第一次部分成功、回滚后重试又成功）。返回值超过
+                        // 发送行数是没有意义的 —— clamp 掉，否则结果表会显示
+                        // 「写入 101 万」而目标表只有 100 万（真机 kill 场景复现）。
+                        let written = rows.min(sent);
+                        try_inserted += written;
+                        ctx.inserted.fetch_add(written, Ordering::SeqCst);
+                        // 只数**真落库**的批：结果行的「平均每批」靠它，
+                        // 失败重跑的批不该把平均数拉小
+                        if written > 0 {
+                            ctx.batches.fetch_add(1, Ordering::Relaxed);
+                        }
+                        // 链路日志第 4 步：第一页真正落库时打一次。
+                        // 读和写要各有起点 —— 大表上「读了几分钟」和「在读但没写进去」
+                        // 在界面上必须分得开。
+                        if written > 0 && !ctx.transfer_told.swap(true, Ordering::SeqCst) {
+                            if let Some(task) = &ctx.plan.task {
+                                task.log(format!("表 {}：传输数据到目标表", ctx.plan.table));
+                            }
+                        }
+                    }
+                    Err(msg) => {
+                        failure = Some(msg);
+                        break;
+                    }
+                }
+            }
+        }
+
+        if next.is_none() {
+            break; // 这一段读完了
+        }
+        // 事务到量 ⇒ 提交这一段，剩下的交给下一段（别把一个事务堆到几百万行）
+        if txn_cap > 0 && try_inserted + try_updated >= txn_cap {
+            // 两条续跑路径：有键的表走 keyset（从这一行**之后**），无键的表走 OFFSET
+            // （从下一行的行号）。都能「提交后接着读」，所以无键表也照常拆段 ——
+            // 过去它只能一个事务跑到底，断一次就整段重扫。
+            if let Some(next_cursor) = next.as_ref() {
+                // 下一页的读（`prefetch`）已经飞出去了、游标就是 `next`：连同句柄一起
+                // 交给下一段，别丢（丢了下一段就从同一游标再读一遍，见 [`CarriedPage`]）。
+                let carried = if carry_enabled() { prefetch.take() } else { None };
+                if let Some(key) = next_cursor.key.clone() {
+                    paused = Some(SegmentOutcome::Paused {
+                        last_key: key,
+                        next_page: carried,
+                    });
                     break;
                 }
-                if allowed < got {
-                    rows.truncate(allowed as usize);
+                if next_cursor.offset > 0 {
+                    paused = Some(SegmentOutcome::PausedAt {
+                        next_offset: next_cursor.offset,
+                        next_page: carried,
+                    });
+                    break;
                 }
-                try_consumed += allowed;
-
-                if let Some(task) = &plan.task {
-                    // 字节数与行数同步累加：进度卡的「速度」是「行/秒 · MB/s」，
-                    // 只记行数那半截永远是 0.0 MB/s（真机截图）。口径与读侧分页的
-                    // `estimate_row_bytes` 完全一致，两个数字互相印证。
-                    let page_bytes: usize = rows.iter().map(|row| estimate_row_bytes(row)).sum();
-                    task.add_bytes_read(page_bytes as u64);
-                    task.add_rows_read(allowed);
-                    // 只报「执行到哪一步」，行数在进度卡上平滑递增 —— 每页都写会刷屏
-                    if last_report.elapsed() >= PROGRESS_INTERVAL {
-                        task.set_phase(format!("表 {}：传输数据", plan.table));
-                        last_report = std::time::Instant::now();
-                    }
-                }
-
-                // 两阶段 upsert：已有键 → 更新（攒批、串行），其余 → 插入。
-                // 原生 upsert 不走这里 —— 目标端一条语句自己判插入还是更新，行直接进写。
-                let mut to_insert = rows;
-                if plan.upsert == UpsertMode::TwoPhase && !plan.key_indexes.is_empty() {
-                    let existing = match lookup_existing_keys(plan.as_ref(), &to_insert).await {
-                        Ok(keys) => keys,
-                        Err(msg) => {
-                            failure = Some(msg);
-                            break;
-                        }
-                    };
-                    let (existing, fresh): (Vec<_>, Vec<_>) = to_insert
-                        .into_iter()
-                        .partition(|row| existing.contains(&key_of(row, &plan.key_indexes)));
-                    if !existing.is_empty() {
-                        match ctx.writer.update(&existing).await {
-                            Ok(rows) => {
-                                try_updated += rows;
-                                ctx.updated.fetch_add(rows, Ordering::SeqCst);
-                            }
-                            Err(msg) => {
-                                // 原样用驱动/数据库的原话：不拼「更新失败：」这类前缀
-                                //（用户口径：不拼任何东西；空原因 = 只有本地超时、
-                                // 没有报错可引用，界面按空原因跳过）
-                                failure = Some(msg);
-                                break;
-                            }
-                        }
-                    }
-                    to_insert = fresh;
-                }
-
-                if !to_insert.is_empty() {
-                    let sent = to_insert.len() as u64;
-                    let write_started = std::time::Instant::now();
-                    let outcome = write_rows(&ctx, worker, &to_insert).await;
-                    ctx.write_ms
-                        .fetch_add(write_started.elapsed().as_millis() as u64, Ordering::Relaxed);
-                    match outcome {
-                        Ok(rows) => {
-                            // 写入层在「保存点回滚 + 二分重试」路径上可能把同一批的行数
-                            // 累计两遍（第一次部分成功、回滚后重试又成功）。返回值超过
-                            // 发送行数是没有意义的 —— clamp 掉，否则结果表会显示
-                            // 「写入 101 万」而目标表只有 100 万（真机 kill 场景复现）。
-                            let written = rows.min(sent);
-                            try_inserted += written;
-                            ctx.inserted.fetch_add(written, Ordering::SeqCst);
-                            // 只数**真落库**的批：结果行的「平均每批」靠它，
-                            // 失败重跑的批不该把平均数拉小
-                            if written > 0 {
-                                ctx.batches.fetch_add(1, Ordering::Relaxed);
-                            }
-                            // 链路日志第 4 步：第一页真正落库时打一次。
-                            // 读和写要各有起点 —— 大表上「读了几分钟」和「在读但没写进去」
-                            // 在界面上必须分得开。
-                            if written > 0 && !ctx.transfer_told.swap(true, Ordering::SeqCst) {
-                                if let Some(task) = &ctx.plan.task {
-                                    task.log(format!("表 {}：传输数据到目标表", ctx.plan.table));
-                                }
-                            }
-                        }
-                        Err(msg) => {
-                            failure = Some(msg);
-                            break;
-                        }
-                    }
-                }
-            }
-
-            if next.is_none() {
-                break; // 这一段读完了
-            }
-            // 事务到量 ⇒ 提交这一段，剩下的交给下一段（别把一个事务堆到几百万行）
-            if txn_cap > 0 && try_inserted + try_updated >= txn_cap {
-                // 两条续跑路径：有键的表走 keyset（从这一行**之后**），无键的表走 OFFSET
-                // （从下一行的行号）。都能「提交后接着读」，所以无键表也照常拆段 ——
-                // 过去它只能一个事务跑到底，断一次就整段重扫。
-                if let Some(next_cursor) = next.as_ref() {
-                    // 下一页的读（`prefetch`）已经飞出去了、游标就是 `next`：连同句柄一起
-                    // 交给下一段，别丢（丢了下一段就从同一游标再读一遍，见 [`CarriedPage`]）。
-                    let carried = if carry_enabled() { prefetch.take() } else { None };
-                    if let Some(key) = next_cursor.key.clone() {
-                        paused = Some(SegmentOutcome::Paused {
-                            last_key: key,
-                            next_page: carried,
-                        });
-                        break;
-                    }
-                    if next_cursor.offset > 0 {
-                        paused = Some(SegmentOutcome::PausedAt {
-                            next_offset: next_cursor.offset,
-                            next_page: carried,
-                        });
-                        break;
-                    }
-                }
-            }
-            cursor = next;
-        }
-
-        // 提前退出（取消 / 段满 / 出错 / 读完）时预读协程可能仍在飞：先给它 2 秒收尾
-        // （一页正常远小于此，读到了就直接丢掉），收不了再掐 —— 直接 abort 会把一条读
-        // 请求砍在半路，源端会话可能留着没读完的结果集。
-        if let Some(mut handle) = prefetch.take() {
-            if tokio::time::timeout(PREFETCH_GRACE, &mut handle).await.is_err() {
-                handle.abort();
             }
         }
+        cursor = next;
+    }
 
-        if let Some(msg) = failure {
-            // 这一片最终失败：交接出去的预取也不再有人接（下一段不会走），直接掐掉。
-            abort_carried(paused.take());
-            // 失败 ⇒ 回滚这一片（**绝不提交**），并把本次尝试的计数扣回，
-            // 这样「重跑一片」对总数与行数上限都是透明的一次。
-            //
-            // 回滚也要有墙钟：半开连接上连 `rollback` 都能挂住，以前这里无限等，
-            // 整条同步就此卡死（写批超时反倒白设了）。
-            // 回滚超时不再单独进界面日志：连接已经不可信（下面 renew 换掉），
-            // 失败原因由对象级统一报一条，过程信息一律不写。
-            abort_and_renew(&ctx, worker).await;
-            ctx.inserted.fetch_sub(try_inserted, Ordering::SeqCst);
-            ctx.updated.fetch_sub(try_updated, Ordering::SeqCst);
-            ctx.consumed.fetch_sub(try_consumed, Ordering::SeqCst);
-            // 进度上的「已读」**不扣回**：重跑同样要真读一遍，扣回会让数字往回跳
-            //（真机反馈「越跳越小」）；写侧当初也没扣，于是两边对不上，
-            // 界面出现「传输数 > 读取数」。现在两个计数都按累计工作量单调递增。
-            // 段级重跑已关掉（`SLICE_RETRY = 1`）：失败直接上抛，由对象级记一条
-            // 「表 X 失败：<原因>」。完整原因进文件日志，界面不再刷「中断 → 回滚 → 重跑」。
+    // 提前退出（取消 / 段满 / 出错 / 读完）时预读协程可能仍在飞：先给它 2 秒收尾
+    // （一页正常远小于此，读到了就直接丢掉），收不了再掐 —— 直接 abort 会把一条读
+    // 请求砍在半路，源端会话可能留着没读完的结果集。
+    if let Some(mut handle) = prefetch.take() {
+        if tokio::time::timeout(PREFETCH_GRACE, &mut handle).await.is_err() {
+            handle.abort();
+        }
+    }
+
+    if let Some(msg) = failure {
+        // 这一片最终失败：交接出去的预取也不再有人接（下一段不会走），直接掐掉。
+        abort_carried(paused.take());
+        // 失败 ⇒ 回滚这一片（**绝不提交**），并把本次尝试的计数扣回，
+        // 这样「重跑一片」对总数与行数上限都是透明的一次。
+        //
+        // 回滚也要有墙钟：半开连接上连 `rollback` 都能挂住，以前这里无限等，
+        // 整条同步就此卡死（写批超时反倒白设了）。
+        // 回滚超时不再单独进界面日志：连接已经不可信（下面 renew 换掉），
+        // 失败原因由对象级统一报一条，过程信息一律不写。
+        abort_and_renew(&ctx, worker).await;
+        ctx.inserted.fetch_sub(try_inserted, Ordering::SeqCst);
+        ctx.updated.fetch_sub(try_updated, Ordering::SeqCst);
+        ctx.consumed.fetch_sub(try_consumed, Ordering::SeqCst);
+        // 进度上的「已读」**不扣回**：重跑同样要真读一遍，扣回会让数字往回跳
+        //（真机反馈「越跳越小」）；写侧当初也没扣，于是两边对不上，
+        // 界面出现「传输数 > 读取数」。现在两个计数都按累计工作量单调递增。
+        // 段级重跑已关掉（`SLICE_RETRY = 1`）：失败直接上抛，由对象级记一条
+        // 「表 X 失败：<原因>」。完整原因进文件日志，界面不再刷「中断 → 回滚 → 重跑」。
+        tracing::warn!(
+            target: "dbmind::sync",
+            table = %plan.table,
+            slice = range.index + 1,
+            reason = %msg,
+            "写段中断"
+        );
+        return Err(msg);
+    }
+
+    // 成功（或用户取消）⇒ 先把攒着的 upsert 更新发出去，再提交这一片
+    // 同样是「慢就等、探活不通才判死」：upsert 的更新走另一条串行会话，
+    // 它在丢包链路上一样可能几十秒才回来。
+    let flushed = wait_write(
+        &ctx.plan,
+        std::time::Instant::now(),
+        // upsert 更新同样只看界面「超时时间」，不另设阈值
+        "发送攒着的 upsert 更新",
+        ctx.writer.flush(),
+        // 超时且探活通过：用它掐断这条卡住的会话，让驱动把真错误（而非我们编的超时）回出来
+        ctx.writer.as_ref(),
+    )
+    .await;
+    let flush_err = match flushed {
+        Ok(Ok(_)) => None,
+        Ok(Err(msg)) => Some(msg),
+        Err((reason, _)) => Some(reason),
+    };
+    if let Some(msg) = flush_err {
+        abort_and_renew(&ctx, worker).await;
+        ctx.inserted.fetch_sub(try_inserted, Ordering::SeqCst);
+        ctx.updated.fetch_sub(try_updated, Ordering::SeqCst);
+        ctx.consumed.fetch_sub(try_consumed, Ordering::SeqCst);
+        return Err(msg);
+    }
+    let commit_limit = commit_timeout(ctx.plan.op_timeout_secs);
+    match tokio::time::timeout(commit_limit, ctx.writer.finish(worker)).await {
+        Ok(Ok(())) => return Ok(paused.unwrap_or(SegmentOutcome::Finished)),
+        // 提交阶段失败：这一段是否落盘已无法确定。**不能重跑**（可能已写入），
+        // 如实失败；`WriteDiag::committed` 已由 writer 记下，上层也不会整表重跑。
+        Ok(Err(msg)) => return Err(msg),
+        Err(_) => {
+            // 提交超时同样没有数据库报错可引用。以前返回空原因（界面「未返回原因」），
+            // 现在把「提交这一步 + 等了多久 + 落盘状态不确定」写清楚。
+            // 措辞避开链路关键词：空串原来是「非链路」，判定不能因此变成整表重跑。
             tracing::warn!(
                 target: "dbmind::sync",
-                table = %plan.table,
-                slice = range.index + 1,
-                reason = %msg,
-                "写段中断"
+                table = %ctx.plan.table,
+                secs = commit_limit.as_secs(),
+                "提交事务超时（可能已半开）：本段是否落盘无法确定，不会自动重跑"
             );
-            return Err(msg);
-        }
-
-        // 成功（或用户取消）⇒ 先把攒着的 upsert 更新发出去，再提交这一片
-        // 同样是「慢就等、探活不通才判死」：upsert 的更新走另一条串行会话，
-        // 它在丢包链路上一样可能几十秒才回来。
-        let flushed = wait_write(
-            &ctx.plan,
-            std::time::Instant::now(),
-            // upsert 更新同样只看界面「超时时间」，不另设阈值
-            "发送攒着的 upsert 更新",
-            ctx.writer.flush(),
-            // 超时且探活通过：用它掐断这条卡住的会话，让驱动把真错误（而非我们编的超时）回出来
-            ctx.writer.as_ref(),
-        )
-        .await;
-        let flush_err = match flushed {
-            Ok(Ok(_)) => None,
-            Ok(Err(msg)) => Some(msg),
-            Err((reason, _)) => Some(reason),
-        };
-        if let Some(msg) = flush_err {
-            abort_and_renew(&ctx, worker).await;
-            ctx.inserted.fetch_sub(try_inserted, Ordering::SeqCst);
-            ctx.updated.fetch_sub(try_updated, Ordering::SeqCst);
-            ctx.consumed.fetch_sub(try_consumed, Ordering::SeqCst);
-            return Err(msg);
-        }
-        let commit_limit = commit_timeout(ctx.plan.op_timeout_secs);
-        match tokio::time::timeout(commit_limit, ctx.writer.finish(worker)).await {
-            Ok(Ok(())) => return Ok(paused.unwrap_or(SegmentOutcome::Finished)),
-            // 提交阶段失败：这一段是否落盘已无法确定。**不能重跑**（可能已写入），
-            // 如实失败；`WriteDiag::committed` 已由 writer 记下，上层也不会整表重跑。
-            Ok(Err(msg)) => return Err(msg),
-            Err(_) => {
-                // 提交超时同样没有数据库报错可引用。以前返回空原因（界面「未返回原因」），
-                // 现在把「提交这一步 + 等了多久 + 落盘状态不确定」写清楚。
-                // 措辞避开链路关键词：空串原来是「非链路」，判定不能因此变成整表重跑。
-                tracing::warn!(
-                    target: "dbmind::sync",
-                    table = %ctx.plan.table,
-                    secs = commit_limit.as_secs(),
-                    "提交事务超时（可能已半开）：本段是否落盘无法确定，不会自动重跑"
-                );
-                // 等满整个提交超时也是一行没进的白等，记进等待时间
-                ctx.plan
-                    .wait_ms
-                    .fetch_add(commit_limit.as_millis() as u64, Ordering::Relaxed);
-                return Err(commit_timeout_message(commit_limit.as_secs()));
-            }
+            // 等满整个提交超时也是一行没进的白等，记进等待时间
+            ctx.plan
+                .wait_ms
+                .fetch_add(commit_limit.as_millis() as u64, Ordering::Relaxed);
+            return Err(commit_timeout_message(commit_limit.as_secs()));
         }
     }
 }
