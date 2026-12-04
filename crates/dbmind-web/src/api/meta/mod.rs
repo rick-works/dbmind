@@ -302,7 +302,7 @@ pub async fn run_write_sql_in(
         split_db_schema(database, &dialect).1
     };
     let started = std::time::Instant::now();
-    let outcome = run_write_sql_target(state, &target, sql.clone(), max_rows, schema).await;
+    let outcome = run_write_sql_target(state, &target, sql.clone(), max_rows, schema, None).await;
     // 界面功能驱动的写库动作补记审计（internal 不进执行历史，但改库必须留痕）
     if audit {
         let engine = state.engine();
@@ -330,6 +330,9 @@ pub(crate) async fn run_write_sql_target(
     sql: String,
     max_rows: usize,
     schema: Option<String>,
+    // 任务专用会话键：还原脚本里的 LOCK TABLES / BEGIN 要落在同一条连接上，
+    // 任务结束（含失败/取消）才好整条断掉释放锁。传 None = 普通写路径。
+    session: Option<String>,
 ) -> XResult<QueryResult> {
     let engine = state.engine();
     let request = QueryRequest {
@@ -341,7 +344,7 @@ pub(crate) async fn run_write_sql_target(
             timeout_ms: 120_000,
         },
         execution_id: None,
-        session: None,
+        session,
         // 跟随连接策略：连接没标只读 ⇒ 可写会话（还原/改结构才落得下去）；
         // 连接标了只读 ⇒ 语句在闸门就被拦下，根本走不到驱动。
         read_only: None,

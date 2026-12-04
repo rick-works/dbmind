@@ -152,6 +152,10 @@ export function useSqlFileTask() {
 
   const close = () => {
     visible.value = false
+    // 关窗不等于放弃：几百 MB 的脚本要跑很久，任务中心那条记录必须等到终态
+    // 才写回成功/失败与日志。以前这里直接 clearInterval，关窗后任务还在后端跑，
+    // 但界面记录永远停在「执行中」（useExportTask 的 close 也是这个口径）。
+    if (status.value === 'running') return
     if (timer) { clearInterval(timer); timer = null }
   }
 

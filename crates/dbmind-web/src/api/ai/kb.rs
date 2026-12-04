@@ -31,6 +31,7 @@
 
 use std::collections::HashSet;
 
+use axum::extract::DefaultBodyLimit;
 use axum::routing::post;
 use axum::Json;
 use serde::{Deserialize, Serialize};
@@ -1873,15 +1874,29 @@ pub fn routes() -> axum::Router<AppState> {
         .route("/api/ai/kb/rename", post(rename))
         .route("/api/ai/kb/delete", post(delete))
         .route("/api/ai/kb/docs", post(docs))
-        .route("/api/ai/kb/doc/import", post(import_doc))
+        // 文档正文是整份放进 JSON 的，axum 默认 2 MB 连一份稍长的制度都收不下；
+        // 前端也按这个上限提示（64 MB 足够几十万字的文档）。
+        .route(
+            "/api/ai/kb/doc/import",
+            post(import_doc).layer(DefaultBodyLimit::max(64 * 1024 * 1024)),
+        )
         .route("/api/ai/kb/doc/delete", post(delete_doc))
         .route("/api/ai/kb/doc/chunks", post(doc_chunks))
         .route("/api/ai/kb/preview", post(preview))
         .route("/api/ai/kb/reindex", post(reindex))
         .route("/api/ai/kb/search", post(search_handler))
         .route("/api/ai/kb/config", post(save_config_handler))
-        .route("/api/ai/kb/inspect", post(inspect))
-        .route("/api/ai/kb/polish", post(polish))
-        .route("/api/ai/kb/auto-plan", post(auto_plan))
+        .route(
+            "/api/ai/kb/inspect",
+            post(inspect).layer(DefaultBodyLimit::max(64 * 1024 * 1024)),
+        )
+        .route(
+            "/api/ai/kb/polish",
+            post(polish).layer(DefaultBodyLimit::max(64 * 1024 * 1024)),
+        )
+        .route(
+            "/api/ai/kb/auto-plan",
+            post(auto_plan).layer(DefaultBodyLimit::max(64 * 1024 * 1024)),
+        )
         .route("/api/ai/kb/outline", post(outline))
 }

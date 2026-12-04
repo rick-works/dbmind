@@ -32,7 +32,9 @@ const IMPLICIT_CONTINUE = new Set([
   'WHEN', 'CASE', 'HAVING', 'GROUP', 'ORDER', 'BY', 'LIMIT', 'OFFSET', 'RETURNING', 'DO', 'WITH'
 ])
 
-const isWordChar = (ch) => !!ch && /[A-Za-z0-9_$]/.test(ch)
+// 与后端 is_word_char（char::is_alphanumeric）同口径：中文/日文等表名也是词字符。
+// 之前只认 ASCII，后端把「SELECT * FROM 订单\nSELECT 1」切成 2 条、前端只算 1 条。
+const isWordChar = (ch) => !!ch && /[\p{L}\p{N}_$]/u.test(ch)
 
 /** 从 from 起跳过空白读下一个词并大写（判 BEGIN 后是不是 WORK/TRANSACTION、END 后是不是 IF/LOOP） */
 function nextWordAt(s, from) {
@@ -54,7 +56,7 @@ function implicitBreak({ word, prevText, paren, depth, lastCode, lastWord, headW
   if (routine) return false
   if (!IMPLICIT_HEADS.has(word)) return false
   // 上一条的最后一个字符必须「像个结尾」：字/数字/右括号/闭合引号
-  const tailOk = !!lastCode && (/[A-Za-z0-9_$)\]}'"`]/.test(lastCode))
+  const tailOk = !!lastCode && (isWordChar(lastCode) || /[)\]}'"`]/.test(lastCode))
   if (!tailOk) return false
   if (IMPLICIT_CONTINUE.has((lastWord || '').toUpperCase())) return false
   const head = (headWord || '').toUpperCase()
@@ -163,6 +165,9 @@ export function splitSqlStatementRanges(sql) {
 
   while (i < n) {
     const ch = s[i]
+    // BOM：JS 的 trim() 会剥 U+FEFF，Rust 的不会 —— 后端已在 split_statements
+    // 里统一剥掉，这里同步把第一条 range 的起点挪过 BOM，保持偏移/正文一致。
+    if (i === 0 && ch === '\uFEFF') { stmtStart = 1; i++; continue }
     const next = i + 1 < n ? s[i + 1] : ''
 
     if (line) {

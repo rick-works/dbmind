@@ -66,7 +66,7 @@ const file = ref(null)
 const continueOnError = ref(false)
 const sqlFileTask = useSqlFileTask()
 
-// 卸载时兜底关闭任务轮询（本组件可能被执行中被父级条件卸载）
+// 卸载时兜底收尾：任务还在跑就保留轮询，终态才停（见 useSqlFileTask.close）
 onBeforeUnmount(() => { sqlFileTask.close() })
 
 // 打开弹窗时清空已选文件

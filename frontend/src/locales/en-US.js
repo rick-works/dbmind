@@ -954,6 +954,7 @@ export default {
   'ai.skillRemove': 'Remove skill',
   'api.requestFailed': 'The request failed ({status})',
   'api.networkFailed': 'The network request failed — check your connection',
+  'api.payloadTooLarge': 'Content or file exceeds the server limit: split it up, or use "Run SQL file" for scripts',
   'api.unsupportedType': 'This database type does not support the operation yet: {type}',
   'api.connUnknown': 'The connection is missing or its type is unknown: {id}',
   'api.taskTypeUnknown': 'The database type behind this run is unknown — please start the action again',

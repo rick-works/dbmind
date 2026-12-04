@@ -41,7 +41,10 @@ use crate::AppState;
 /// axum 默认只收 2 MB，而一个正常的数据文件动辄几十 MB —— 不放大上限，
 /// 用户会看到「文件太大」这种莫名其妙的失败。但也不能不设上限：
 /// 那样任何请求都能把进程内存吃光。
-pub const IMPORT_LIMIT: usize = 256 * 1024 * 1024;
+/// 2026-12-04：用户实测 341 MB 的整库 dump 也想走「数据导入」，256 MB 会在
+/// 读取前就被 413 掐断（浏览器只显示「HTTP 413」，与「运行 SQL 文件」当初的
+/// 症状一样）。与 run-file 的 `RUN_FILE_LIMIT` 对齐到 1 GB；再大要走备份还原。
+pub const IMPORT_LIMIT: usize = 1024 * 1024 * 1024;
 
 /// 每批写入多少行（一条语句塞多少行）。
 const BATCH_ROWS: usize = 200;

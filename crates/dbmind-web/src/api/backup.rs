@@ -2132,6 +2132,25 @@ pub async fn restore_start(State(state): State<AppState>, mut multipart: Multipa
     started
 }
 
+/// 还原脚本专用会话的收尾守卫。
+///
+/// mysqldump 备份里成对出现 `LOCK TABLES … WRITE` / `UNLOCK TABLES`，还原到中途
+/// 失败或用户取消时后半截执行不到，表锁会挂回连接池的空闲会话上 —— 之后连
+/// `DROP DATABASE` 都会卡在 metadata lock（运行 SQL 文件真机踩过）。
+/// 用 Drop 守卫而不是在函数尾部清理：这里到处是 `return Err` / `check_canceled()?`，
+/// 手写收尾必漏一条路径。
+struct RestoreSessionGuard {
+    state: AppState,
+    target: String,
+    needle: String,
+}
+
+impl Drop for RestoreSessionGuard {
+    fn drop(&mut self) {
+        let _ = self.state.engine().disconnect_lanes(&self.target, &self.needle);
+    }
+}
+
 /// 起一个还原任务（上传与本机路径两条入口共用）。
 ///
 /// 是 `async` 只为**入口处那一次只读校验**（要取连接记录）：两条入口共用同一个函数，
@@ -2263,6 +2282,14 @@ async fn spawn_restore(
             }
             task.set_total(usable.len() as i64);
             task.step(format!("共 {} 条语句", usable.len()));
+            // 整份还原共用一条任务专用会话（SQL 脚本里的 SET/LOCK/事务才有意义），
+            // 并在任何退出路径上收尾释放（见 RestoreSessionGuard）
+            let session = format!("restore:{}", task.id);
+            let _session_guard = RestoreSessionGuard {
+                state: state.clone(),
+                target: target.clone(),
+                needle: format!("s={session}"),
+            };
             let started = std::time::Instant::now();
             let mut executed = 0u64;
             for (index, sql) in usable.iter().enumerate() {
@@ -2270,7 +2297,16 @@ async fn spawn_restore(
                 // 还原是**写库**：走「跟随连接策略」的执行入口 ——
                 // 结构浏览那条只读会话会让 MySQL 驱动直接拒绝
                 // （连接没开只读开关、还原却报 Connection is read-only，实机撞到过）。
-                match crate::api::meta::run_write_sql_target(&state, &target, sql.clone(), 1, None).await {
+                match crate::api::meta::run_write_sql_target(
+                    &state,
+                    &target,
+                    sql.clone(),
+                    1,
+                    None,
+                    Some(session.clone()),
+                )
+                .await
+                {
                     Ok(_) => {}
                     Err(err) => {
                         // 审计按「整次还原一条」记：以前是每条语句写一行审计，

@@ -970,6 +970,7 @@ export default {
   'ai.skillRemove': '移除技能',
   'api.requestFailed': '请求失败（{status}）',
   'api.networkFailed': '网络请求失败，请检查网络连接',
+  'api.payloadTooLarge': '内容或文件超过服务端上限：请拆分后重试；SQL 脚本请用「运行 SQL 文件」',
   'api.unsupportedType': '暂不支持该数据库类型的操作：{type}',
   'api.connUnknown': '连接不存在或类型未知：{id}',
   'api.taskTypeUnknown': '该执行/任务对应的数据库类型未知，请重新发起操作',

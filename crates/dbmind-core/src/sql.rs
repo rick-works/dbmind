@@ -264,6 +264,9 @@ fn main_statement_start(sql: &str, main_keyword: &str) -> Option<usize> {
 ///
 /// 注释内容会被替换成空白（保持字符位置大致不变，便于后续定位报错）。
 pub fn split_statements(sql: &str) -> Vec<String> {
+    // UTF-8 BOM：Rust 的 trim() 不把 U+FEFF 当空白，会把它留在第一条语句开头；
+    // 前端 JS 的 trim() 会剥掉 —— 两边第一条语句的正文就不一致。统一在这里剥。
+    let sql = sql.strip_prefix('\u{feff}').unwrap_or(sql);
     let chars: Vec<char> = sql.chars().collect();
     let mut out: Vec<String> = Vec::new();
     let mut cur = String::new();
@@ -1613,6 +1616,17 @@ mod tests {
         assert!(parts[0].contains("a\\'b;c"));
         let parts = split_statements("SELECT \"a\\\"b;c\"; SELECT 2;");
         assert_eq!(parts.len(), 2, "{parts:?}");
+    }
+
+    /// 前后端词字符口径必须一致：中文表名不应把「无分号换行分段」弄丢。
+    /// BOM 也不能留在第一条语句里（Rust trim 不剥 U+FEFF，JS trim 会剥）。
+    #[test]
+    fn unicode_identifiers_and_bom_match_frontend() {
+        let parts = split_statements("SELECT * FROM 订单\nSELECT 1");
+        assert_eq!(parts.len(), 2, "{parts:?}");
+        let parts = split_statements("\u{feff}SELECT 1; SELECT 2;");
+        assert_eq!(parts.len(), 2, "{parts:?}");
+        assert!(!parts[0].starts_with('\u{feff}'));
     }
 
     /// 复杂 SQL 不能被切碎（前端 `sqlcomplex-check.mjs` 是同一批用例）。

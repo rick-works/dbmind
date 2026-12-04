@@ -327,7 +327,7 @@ pub fn routes() -> Router<AppState> {
         // 体积按导出量放宽（默认 2 MB 连一页 Excel 都不够）
         .route(
             "/api/files/write",
-            post(export::write_file).layer(DefaultBodyLimit::max(256 * 1024 * 1024)),
+            post(export::write_file).layer(DefaultBodyLimit::max(1024 * 1024 * 1024)),
         )
         .route("/api/drivers/types", get(sys::driver_types))
         .route("/api/drivers/status", get(sys::driver_status))

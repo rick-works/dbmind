@@ -98,8 +98,13 @@ http.interceptors.response.use(
     // 且「前往设置」的引导规则靠它命中。之前降噪分支提前 return 跳过了这段改写，
     // 结果 AI 未配置的错误反而显示英文原文、链接也不出现（真机踩过）。
     if (error.response) {
+      // 413 是 axum 体量闸门在 handler 之前就拒了：响应体通常只是一句英文
+      // 「Length Required / Payload Too Large」，照抄给用户等于没提示（真机：
+      // 341 MB 文件撞 2 MB 上限时界面只显示「HTTP 413」）。统一在这里翻译。
       const data = error.response.data
-      if (data && typeof data === 'object') {
+      if (error.response.status === 413) {
+        error.message = t('api.payloadTooLarge')
+      } else if (data && typeof data === 'object') {
         if (data.message) {
           error.message = cleanErrText(data.message)
         } else if (data.error) {
