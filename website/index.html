@@ -1470,14 +1470,34 @@
     <h2 class="sec-title reveal" data-eyebrow="RELEASES">版本</h2>
 
     <div class="rel-timeline">
-      <!-- v2.4.0（最新） -->
+      <!-- v2.4.1（最新） -->
+      <article class="rel-item reveal">
+        <div class="rel-rail"><span class="rel-dot"></span></div>
+        <div class="rel-body">
+          <div class="rel-head">
+            <span class="rel-ver">v2.4.1</span>
+            <span class="rel-tag tag-patch">修订版</span>
+            <span class="rel-tag tag-latest">最新</span>
+            <span class="rel-date">2026-12-04</span>
+          </div>
+          <ul class="rel-notes">
+            <li><b>大 SQL 文件可稳定运行</b>：「运行 SQL 文件」改为原文直传（上限 1GB），支持 mysqldump 的反斜杠转义与 Unicode/BOM 切句；任务结束会释放 LOCK TABLES 专用会话，长脚本取消或失败后不再锁住表。</li>
+            <li><b>大文件入口改为流式处理</b>：数据导入 CSV 边读边写并分批入库，/api/files/write 流式落盘且失败不留半成品，知识库文档走 multipart 上传，避免整份正文在 JSON 里多转义一份。</li>
+            <li><b>后台任务收尾更可靠</b>：导出失败/取消会删除半截产物，进度轮询失败不再误报任务失败，弹窗提供重试接回原任务；日志增量刷新，关窗后不再丢失最终落盘。</li>
+          </ul>
+          <div class="rel-links">
+            <a class="btn btn-primary" href="https://gitee.com/rick-works/dbmind/releases/tag/v2.4.1" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://gitee.com/rick-works/dbmind/releases/tag/v2.4.1" target="_blank" rel="noopener">下载 v2.4.1</a>
+          </div>
+        </div>
+      </article>
+      <!-- v2.4.0 -->
       <article class="rel-item reveal">
         <div class="rel-rail"><span class="rel-dot"></span></div>
         <div class="rel-body">
           <div class="rel-head">
             <span class="rel-ver">v2.4.0</span>
             <span class="rel-tag tag-minor">小版本</span>
-            <span class="rel-tag tag-latest">最新</span>
             <span class="rel-date">2026-12-03</span>
           </div>
           <ul class="rel-notes">
