@@ -4588,6 +4588,8 @@ export default {
   'rsf.file': 'SQL file',
   'rsf.dropPrefix': 'Drop the file here, or ',
   'rsf.clickChoose': 'click to choose',
+  'rsf.onError': 'On error',
+  'rsf.continueOnError': 'Keep running (skip the failed statement)',
   'rsf.submitFailed': 'Submit failed: {detail}',
   'ds.title': 'Search in the database',
   'ds.empty': 'Type a keyword and click search',

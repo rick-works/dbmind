@@ -109,6 +109,8 @@ struct Task {
     message: String,
     canceled: bool,
     logs: Vec<String>,
+    /// 日志累计写入条数（单调）。前端按它算差量，不必每轮重建整份日志。
+    logs_seq: u64,
     /// 当前正在执行的 executionId —— 取消时用它把在途语句硬中断掉。
     current_execution: Option<String>,
     /// 进入终态的时刻：用来给内存任务表做 TTL/上限清理（磁盘任务文件另有 housekeeping）。
@@ -124,6 +126,19 @@ fn tasks() -> &'static Mutex<HashMap<String, Task>> {
 /// 每跑一个几百行的文件就把全部日志永久留在 HashMap 里会单调吃内存。
 const SQLFILE_TASK_TTL: Duration = Duration::from_secs(10 * 60);
 const SQLFILE_TASK_KEEP: usize = 100;
+/// 任务里只留最近 200 条日志：几十万条语句的文件里，每条 OK 都攒着纯属吃内存，
+/// 而且状态接口每 500ms 都要把整份日志序列化一遍。seq 单调递增，前端照样能算出差量。
+const SQLFILE_LOG_KEEP: usize = 200;
+
+/// 写一条日志（裁剪 + 序号递增都在这里，别让调用点各写一份漏掉 seq）。
+fn push_log(task: &mut Task, line: String) {
+    task.logs.push(line);
+    if task.logs.len() > SQLFILE_LOG_KEEP {
+        task.logs.drain(..task.logs.len() - SQLFILE_LOG_KEEP);
+    }
+    task.logs_seq += 1;
+}
+
 static SQLFILE_SEQ: AtomicU64 = AtomicU64::new(0);
 
 /// 毫秒时间戳 + 原子序号 + 语句数：同一毫秒提交两个同长度文件也不会撞 id。
@@ -241,6 +256,7 @@ fn task_snapshot(task_id: &str) -> XResult<Value> {
         "message": task.message,
         "canceled": task.canceled,
         "logs": task.logs,
+        "logsSeq": task.logs_seq,
     }))
 }
 
@@ -785,6 +801,7 @@ pub async fn run_file_start(
                 message: format!("共 {} 条语句", statements.len()),
                 canceled: false,
                 logs: Vec::new(),
+                logs_seq: 0,
                 current_execution: None,
                 finished_at: None,
             },
@@ -853,7 +870,10 @@ fn run_statements_on(
 ) {
     let total = statements.len();
     let mut failures = 0usize;
-    for (index, statement) in statements.iter().enumerate() {
+    // OK 日志最多留 200 条：几十万条语句的文件里每条都记一遍既吃内存又拖慢轮询。
+    // 失败永远记（那是用户真正要看的），首尾两条也一定记，中间按间隔抽样。
+    let ok_log_every = total.div_ceil(SQLFILE_LOG_KEEP).max(1);
+    for (index, statement) in statements.into_iter().enumerate() {
         // 每一次加锁都在自己的作用域里**取完就放**。
         //
         // 这里踩过一次：早先把 guard 留在循环体里，紧接着又 `tasks().lock()` ——
@@ -876,13 +896,16 @@ fn run_statements_on(
             }
         }
 
+        // 预览先算：下面要把 statement 直接 move 进 QueryRequest，省掉每条几 MB 的克隆
+        let preview: String = statement.chars().take(80).collect();
+        let ellipsis = if statement.chars().count() > 80 { "…" } else { "" };
         // 执行期间**不持锁**：这条语句可能跑几分钟，持锁会让状态查询全部排队
         let outcome = engine.execute(
             QueryRequest {
                 schema: schema.clone(),
                 read_only: None,
                 connection: connection.clone(),
-                sql: statement.clone(),
+                sql: statement,
                 options: QueryOptions {
                     max_rows: 1000,
                     timeout_ms: 300_000,
@@ -897,16 +920,18 @@ fn run_statements_on(
             AccessContext::Web,
         );
 
-        let preview: String = statement.chars().take(80).collect();
-        let ellipsis = if statement.chars().count() > 80 { "…" } else { "" };
         let failure = {
             let mut guard = tasks().lock().unwrap_or_else(|e| e.into_inner());
             match guard.get_mut(&task_id) {
                 None => return,
                 Some(task) => match &outcome {
                     Ok(_) => {
-                        task.logs
-                            .push(format!("[{}/{total}] OK  {preview}{ellipsis}", index + 1));
+                        if (index + 1) % ok_log_every == 0 || index + 1 == total {
+                            push_log(
+                                task,
+                                format!("[{}/{total}] OK  {preview}{ellipsis}", index + 1),
+                            );
+                        }
                         None
                     }
                     Err(err) => {
@@ -916,7 +941,7 @@ fn run_statements_on(
                             line.push_str("；提示：");
                             line.push_str(hint);
                         }
-                        task.logs.push(line);
+                        push_log(task, line);
                         task.done = index;
                         // 带着「是否用户点了停止」一起走：取消打断在途语句时 JDBC 会抛
                         // 「查询已取消」，那不是执行出错 —— 收尾要落 canceled 而不是 error
@@ -978,7 +1003,7 @@ fn finish_task(task_id: &str, status: &str, message: &str) {
         task.phase = "完成".to_string();
         task.message = message.to_string();
         task.current_execution = None;
-        task.logs.push(message.to_string());
+        push_log(task, message.to_string());
         task.finished_at = Some(Instant::now());
     }
     // 终态任务不再被前端轮询为 running，顺手清掉超出 TTL/上限的旧记录
@@ -1095,6 +1120,17 @@ mod paging_tests {
         assert_ne!(a, b, "同一毫秒、同样语句数的两个文件必须拿到不同任务 id");
         assert!(a.starts_with("sqlfile_"));
         assert!(a.ends_with("_12"));
+    }
+
+    #[test]
+    fn sql文件日志裁剪后序号仍单调() {
+        let mut task = Task::default();
+        for i in 0..SQLFILE_LOG_KEEP + 50 {
+            push_log(&mut task, format!("line {i}"));
+        }
+        assert_eq!(task.logs.len(), SQLFILE_LOG_KEEP);
+        assert_eq!(task.logs_seq as usize, SQLFILE_LOG_KEEP + 50);
+        assert_eq!(task.logs.last().unwrap(), &format!("line {}", SQLFILE_LOG_KEEP + 49));
     }
 
     #[test]

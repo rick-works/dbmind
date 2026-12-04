@@ -4621,6 +4621,8 @@ export default {
   'rsf.file': 'SQL 文件',
   'rsf.dropPrefix': '拖拽文件到此处，或',
   'rsf.clickChoose': '点击选择',
+  'rsf.onError': '出错后',
+  'rsf.continueOnError': '继续执行剩余语句（跳过失败的语句）',
   'rsf.submitFailed': '提交失败：{detail}',
   'ds.title': '在数据库中查找',
   'ds.empty': '输入关键字后点击搜索',

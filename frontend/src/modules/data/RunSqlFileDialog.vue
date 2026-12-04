@@ -14,6 +14,9 @@
           <div class="el-upload__text">{{ $t('rsf.dropPrefix') }}<em>{{ $t('rsf.clickChoose') }}</em></div>
         </el-upload>
       </el-form-item>
+      <el-form-item :label="$t('rsf.onError')">
+        <el-checkbox v-model="continueOnError">{{ $t('rsf.continueOnError') }}</el-checkbox>
+      </el-form-item>
     </el-form>
     <template #footer>
       <el-button :disabled="sqlFileTask.status === 'running'" @click="visible = false">{{ $t('common.close') }}</el-button>
@@ -60,6 +63,7 @@ const visible = computed({
 })
 
 const file = ref(null)
+const continueOnError = ref(false)
 const sqlFileTask = useSqlFileTask()
 
 // 卸载时兜底关闭任务轮询（本组件可能被执行中被父级条件卸载）
@@ -69,6 +73,7 @@ onBeforeUnmount(() => { sqlFileTask.close() })
 watch(() => props.modelValue, (open) => {
   if (!open) return
   file.value = null
+  continueOnError.value = false
 })
 
 const run = async () => {
@@ -77,7 +82,11 @@ const run = async () => {
   try {
     // 不要把文件读成字符串再提交：几百 MB 的 dump 会既撑爆页面内存，
     // 又撞上后端的请求体上限（表现是「网络请求失败」，看不出真因）
-    await sqlFileTask.start(props.conn?.id, { file: file.value, database: db }, {
+    await sqlFileTask.start(props.conn?.id, {
+      file: file.value,
+      database: db,
+      stopOnError: !continueOnError.value
+    }, {
       title: `${props.conn?.name || ''} / ${db} · ${file.value?.name || ''}`
     })
   } catch (e) {

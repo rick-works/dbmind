@@ -6,8 +6,9 @@ import { runSqlFileStart, runSqlFileUpload, runSqlFileStatus, runSqlFileCancel }
 import { errMsg } from './errMsg'
 import { createPollGuard } from './pollGuard'
 import { addBgTask, setBgTaskStatus } from '../modules/sync/backgroundTasks'
-
-const fmtTime = () => new Date().toLocaleTimeString('zh-CN', { hour12: false })
+// 与导出任务共用一套「快照 → 增量日志」逻辑：后端日志按 200 条裁剪并带 logsSeq，
+// 每轮重建整份日志既费 DOM 又会让所有时间戳一起跳（见 useExportTask 的注释）
+import { applyTaskSnapshot } from './useExportTask'
 
 /**
  * 执行 SQL 文件任务：提交后轮询进度/日志，完成后不下载（仅展示执行结果汇总）。
@@ -27,6 +28,7 @@ export function useSqlFileTask() {
   const message = ref('')
   const logs = ref([])
   const canceling = ref(false)
+  const view = { status, done, total, phase, message, logs, seenLogs: 0 }
 
   let timer = null
   /** 轮询失败计数：连续 3 次没响应才收摊（见 utils/pollGuard） */
@@ -39,6 +41,7 @@ export function useSqlFileTask() {
     phase.value = t('usf.preparing')
     message.value = t('usf.submitting')
     logs.value = []
+    view.seenLogs = 0
     canceling.value = false
     pollFails.reset()
     if (timer) { clearInterval(timer); timer = null }
@@ -51,15 +54,8 @@ export function useSqlFileTask() {
       try {
         const r = await runSqlFileStatus(connId.value, taskId.value)
         pollFails.ok()
-        status.value = r.status || 'running'
-        done.value = r.done ?? 0
-        total.value = r.total ?? -1
-        phase.value = r.phase || ''
-        message.value = r.message || ''
-        if (Array.isArray(r.logs)) {
-          logs.value = r.logs.map(text => ({ time: fmtTime(), text }))
-        }
-        if (status.value !== 'running') {
+        const finished = applyTaskSnapshot(view, r)
+        if (finished) {
           clearInterval(timer)
           timer = null
           // 终态写回任务中心记录：关掉弹窗后那条记录立刻显示成功/失败与日志
