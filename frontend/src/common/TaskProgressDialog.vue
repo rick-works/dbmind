@@ -5,7 +5,7 @@
              @update:model-value="$emit('update:visible', $event)">
     <template #header>
       <div class="dlg-title">
-        <span class="dlg-title-ic"><el-icon :size="16"><Loading v-if="isRunning" /><CircleCheckFilled v-else-if="isSuccess" /><CircleCloseFilled v-else /></el-icon></span>
+        <span class="dlg-title-ic"><el-icon :size="16"><Loading v-if="isRunning" /><CircleCheckFilled v-else-if="isSuccess" /><Warning v-else-if="isPollError" /><CircleCloseFilled v-else /></el-icon></span>
         <span>{{ displayTitle }}</span>
       </div>
     </template>
@@ -59,6 +59,10 @@
           <el-button v-if="isRunning && backgroundable" size="small" @click="goBackground">
             {{ $t('sync.runBg') }}
           </el-button>
+          <!-- 轮询断了 ≠ 任务失败：给一颗「重试」重新接上后端进度，别让用户只能关窗猜 -->
+          <el-button v-if="isPollError && retryable" type="primary" size="small" @click="$emit('retry')">
+            {{ $t('common.retry') }}
+          </el-button>
           <el-button v-if="!isRunning" type="primary" size="small" @click="$emit('close')">
             {{ isSuccess ? $t('kbx.stepDone') : $t('common.close') }}
           </el-button>
@@ -74,7 +78,7 @@
 // total <= 0 时进度条进入 indeterminate，避免未知总量时百分比乱跳。
 import { computed, watch, nextTick, ref } from 'vue'
 import { ElMessage } from 'element-plus'
-import { Loading, CircleCheckFilled, CircleCloseFilled } from '@element-plus/icons-vue'
+import { Loading, CircleCheckFilled, CircleCloseFilled, Warning } from '@element-plus/icons-vue'
 
 import { t } from '../utils/i18n'
 
@@ -105,10 +109,12 @@ const props = defineProps({
    * 提示一句「已转入后台，可从顶栏任务中心查看」，窗口收起，任务在后端继续跑。
    * 只有**登记进任务中心**的调用方才该打开它（危险操作那种关掉就没人管了，保持默认 false）。
    */
-  backgroundable: { type: Boolean, default: false }
+  backgroundable: { type: Boolean, default: false },
+  /** 调用方实现了 retry() 才显示「重试」按钮（没有则只提示去任务中心重新查看） */
+  retryable: { type: Boolean, default: false }
 })
 
-const emit = defineEmits(['update:visible', 'cancel', 'close', 'background'])
+const emit = defineEmits(['update:visible', 'cancel', 'close', 'background', 'retry'])
 
 const logRef = ref(null)
 
@@ -145,7 +151,11 @@ const onBeforeClose = (done) => {
 const isSuccess = computed(() => props.status === 'success')
 /** 主动取消是"正常终止"，不是失败：红叉 + 「失败 N%」会让用户以为任务炸了 */
 const isCanceled = computed(() => props.status === 'canceled')
-const isError = computed(() => props.status === 'error' || (!isRunning.value && !isSuccess.value && !isCanceled.value))
+// 轮询失败只是「看不见进度了」，后端任务很可能还在跑 —— 不能落进 isError，
+// 否则标题写「失败」、进度条打红叉，任务中心那条记录却还显示运行中。
+const isPollError = computed(() => props.status === 'pollError')
+const isError = computed(() => props.status === 'error'
+  || (!isRunning.value && !isSuccess.value && !isCanceled.value && !isPollError.value))
 
 const displayTitle = computed(() => {
   if (props.taskKind) {
@@ -155,6 +165,7 @@ const displayTitle = computed(() => {
     if (isSuccess.value) return t(`task.${k}Done`, { name })
     // 取消有自己的措辞：套「失败」会误导，只写「已结束」又看不出是自己点停的
     if (isCanceled.value) return t(`task.${k}Canceled`, { name })
+    if (isPollError.value) return t('common.pollFailed')
     if (isError.value) return t(`task.${k}Failed`, { name })
     return t(`task.${k}Ended`, { name })
   }
@@ -178,7 +189,7 @@ const indeterminate = computed(() => !isSuccess.value && !isError.value && (!pro
 const progressStatus = computed(() => {
   if (isError.value) return 'exception'
   if (isSuccess.value) return 'success'
-  if (isCanceled.value) return 'warning'
+  if (isCanceled.value || isPollError.value) return 'warning'
   return ''
 })
 
@@ -236,6 +247,7 @@ const phaseText = computed(() => {
   if (isSuccess.value) return t('tpd.donePct', { n: pct })
   // 取消：如实说「已取消」（后端也会给 cancelled 的说明，优先用它）
   if (isCanceled.value) return props.message || (pct > 0 ? t('tpd.canceledPct', { n: pct }) : t('tpd.canceled'))
+  if (isPollError.value) return props.message || t('common.pollFailed')
   if (isError.value) return pct > 0 ? t('tpd.failedPct', { n: pct }) : t('kbx.phase.failed')
   if (props.phase) return pct > 0 ? `${props.phase} ${pct}%` : props.phase
   return pct > 0 ? t('tpd.runningPct', { n: pct }) : t('tpd.running')
@@ -245,6 +257,7 @@ const footerTip = computed(() => {
   if (isRunning.value) return props.canceling ? t('tpd.waitingStop') : t('tpd.inProgress')
   if (isSuccess.value) return t('tpd.completed')
   if (isCanceled.value) return t('tpd.canceled')
+  if (isPollError.value) return t('common.pollFailedStillRunning')
   return t('tpd.ended')
 })
 
@@ -258,6 +271,7 @@ const footerTip = computed(() => {
 const emptyHint = computed(() => {
   if (isRunning.value) return props.phase ? `${props.phase}…` : t('tpd.started')
   if (isCanceled.value) return props.message || t('tpd.canceled')
+  if (isPollError.value) return t('common.pollFailedStillRunning')
   return props.message || t('tpd.ended')
 })
 

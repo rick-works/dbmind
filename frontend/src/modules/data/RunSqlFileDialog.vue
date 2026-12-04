@@ -35,7 +35,9 @@
     :logs="sqlFileTask.logs"
     :canceling="sqlFileTask.canceling"
     :backgroundable="true"
+    :retryable="true"
     @cancel="sqlFileTask.cancel()"
+    @retry="sqlFileTask.retry()"
     @close="onClose"
   />
 </template>

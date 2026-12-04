@@ -718,7 +718,8 @@ const ingest = async (files) => {
     for (const f of list) {
       try {
         const text = await f.text()
-        pending.value.push({ title: f.name.replace(/\.[^.]+$/, ''), source: f.name, text })
+        // text 只给向导预览用；真正入库仍然把 File 交给后端，不让正文走 JSON
+        pending.value.push({ title: f.name.replace(/\.[^.]+$/, ''), source: f.name, text, file: f })
       } catch (e) { ElMessage.error(t('ks.readFailed', { name: f.name, detail: (e?.message || e) })) }
     }
     reading.value = false
@@ -731,9 +732,8 @@ const ingest = async (files) => {
   const failed = []
   for (const f of list) {
     try {
-      const text = await f.text()
       const res = await kbImportDoc({
-        kbId: activeId.value, title: f.name.replace(/\.[^.]+$/, ''), source: f.name, text
+        kbId: activeId.value, title: f.name.replace(/\.[^.]+$/, ''), source: f.name, file: f
       })
       if (!res?.success) throw new Error(res?.message || t('kbx.importFailed'))
       done++
@@ -790,7 +790,7 @@ const finishWizard = async () => {
     const failed = []
     for (const p of pending.value) {
       try {
-        const r = await kbImportDoc({ kbId, title: p.title, source: p.source, text: p.text })
+        const r = await kbImportDoc({ kbId, title: p.title, source: p.source, file: p.file || undefined, text: p.file ? undefined : p.text })
         if (!r?.success) throw new Error(r?.message || t('kbx.importFailed'))
         done++
       } catch (e) { failed.push(t('ks.fileFailed', { name: p.title, detail: (e?.message || e) })) }

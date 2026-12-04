@@ -82,9 +82,11 @@ export function useSqlFileTask() {
         }
         clearInterval(timer)
         timer = null
-        status.value = 'error'
-        message.value = errMsg(e)
-        ElMessage.error(t('common.pollFailed', { n: pollFails.limit }))
+        // 连不上状态接口 ≠ 任务失败：后端脚本可能还在跑（几百 MB 的 dump 一跑
+        // 就是七八分钟），标成 error 会让任务中心记录与界面自相矛盾。
+        status.value = 'pollError'
+        message.value = `${t('common.pollFailed', { n: pollFails.limit })}。${t('common.pollFailedStillRunning')}`
+        ElMessage.warning(t('common.pollFailedStillRunning'))
       }
     }, 500)
   }
@@ -150,6 +152,15 @@ export function useSqlFileTask() {
     }
   }
 
+  /** 进度查询断线后重新接回同一个任务（不重提 SQL，绝不重复执行） */
+  const retry = () => {
+    if (!taskId.value || status.value !== 'pollError') return
+    status.value = 'running'
+    phase.value = t('usf.submitting')
+    pollFails.reset()
+    startPolling()
+  }
+
   const close = () => {
     visible.value = false
     // 关窗不等于放弃：几百 MB 的脚本要跑很久，任务中心那条记录必须等到终态
@@ -170,6 +181,7 @@ export function useSqlFileTask() {
     canceling,
     start,
     cancel,
+    retry,
     close
   })
 }

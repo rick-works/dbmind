@@ -31,7 +31,9 @@
 
 use std::collections::HashSet;
 
-use axum::extract::DefaultBodyLimit;
+use axum::body::to_bytes;
+use axum::extract::{FromRequest, Multipart, Request};
+use axum::http::{header, StatusCode};
 use axum::routing::post;
 use axum::Json;
 use serde::{Deserialize, Serialize};
@@ -1061,6 +1063,112 @@ impl KbReq {
     }
 }
 
+/// 文档正文走 multipart 时的单请求上限（与原来的 JSON 路由上限一致）。
+const KB_UPLOAD_LIMIT: usize = 64 * 1024 * 1024;
+
+/// 四个「带正文」的接口同时兼容两种请求体：
+/// - 老调用方 / 程序生成的短文本继续用 JSON（`text` 字段）；
+/// - 用户选文件时走 multipart（`file` 字段），正文不再先变成 JS 字符串再 JSON 转义一份。
+///
+/// 元数据（kbId/source/modelId…）仍按 KbReq 的 camelCase 字段名收，少量数字/布尔字段在这里解析。
+async fn kb_payload(req: Request) -> XResult<KbReq> {
+    let is_multipart = req
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .map(|v| v.to_ascii_lowercase().starts_with("multipart/form-data"))
+        .unwrap_or(false);
+
+    if !is_multipart {
+        let body = to_bytes(req.into_body(), KB_UPLOAD_LIMIT)
+            .await
+            .map_err(|_| {
+                XError::new(
+                    StatusCode::PAYLOAD_TOO_LARGE,
+                    format!("请求超过 {} MB 的上限", KB_UPLOAD_LIMIT / 1024 / 1024),
+                )
+            })?;
+        return serde_json::from_slice(&body)
+            .map_err(|e| XError::bad_request(format!("请求体 JSON 格式错误：{e}")));
+    }
+
+    let mut multipart = Multipart::from_request(req, &())
+        .await
+        .map_err(|e| XError::bad_request(format!("解析上传表单失败：{e}")))?;
+    let mut out = KbReq::default();
+    while let Some(field) = multipart
+        .next_field()
+        .await
+        .map_err(|e| XError::bad_request(format!("解析上传表单失败：{e}")))?
+    {
+        let name = field.name().unwrap_or_default().to_string();
+        let data = field
+            .bytes()
+            .await
+            .map_err(|e| XError::bad_request(format!("读取上传内容失败：{e}")))?;
+        if data.len() > KB_UPLOAD_LIMIT {
+            return Err(XError::new(
+                StatusCode::PAYLOAD_TOO_LARGE,
+                format!("文件超过 {} MB 的上限", KB_UPLOAD_LIMIT / 1024 / 1024),
+            ));
+        }
+        let decoded = String::from_utf8_lossy(&data);
+        let decoded = decoded.strip_prefix('\u{feff}').unwrap_or(&decoded);
+        if name == "file" || name == "text" {
+            out.text = Some(decoded.to_string());
+        } else {
+            apply_kb_field(&mut out, &name, decoded)?;
+        }
+    }
+    Ok(out)
+}
+
+fn apply_kb_field(req: &mut KbReq, name: &str, value: &str) -> XResult<()> {
+    let num = || {
+        value
+            .parse::<usize>()
+            .map_err(|_| XError::bad_request(format!("字段 {name} 需要数字，收到：{value}")))
+    };
+    let float = || {
+        value
+            .parse::<f64>()
+            .map_err(|_| XError::bad_request(format!("字段 {name} 需要数字，收到：{value}")))
+    };
+    let flag = || {
+        value
+            .parse::<bool>()
+            .map_err(|_| XError::bad_request(format!("字段 {name} 需要 true/false，收到：{value}")))
+    };
+    match name {
+        "kbId" => req.kb_id = Some(value.to_string()),
+        "docId" => req.doc_id = Some(value.to_string()),
+        "name" => req.name = Some(value.to_string()),
+        "description" => req.description = Some(value.to_string()),
+        "title" => req.title = Some(value.to_string()),
+        "source" => req.source = Some(value.to_string()),
+        "query" => req.query = Some(value.to_string()),
+        "topK" => req.top_k = Some(num()?),
+        "indexMode" => req.index_mode = Some(value.to_string()),
+        "chunkMode" => req.chunk_mode = Some(value.to_string()),
+        "targetChars" => req.target_chars = Some(num()?),
+        "overlapChars" => req.overlap_chars = Some(num()?),
+        "minChunkChars" => req.min_chunk_chars = Some(num()?),
+        "separators" if !value.trim().is_empty() => {
+            req.separators = Some(serde_json::from_str(value).map_err(|e| {
+                XError::bad_request(format!("字段 separators 需要 JSON 数组：{e}"))
+            })?)
+        }
+        "minScore" => req.min_score = Some(float()?),
+        "hybridWeight" => req.hybrid_weight = Some(float()?),
+        "dropUrls" => req.drop_urls = Some(flag()?),
+        "dropEmails" => req.drop_emails = Some(flag()?),
+        "embedModelId" => req.embed_model_id = Some(value.to_string()),
+        "modelId" => req.model_id = Some(value.to_string()),
+        _ => {}
+    }
+    Ok(())
+}
+
 // ------------------------------------------------------------------ 处理器
 
 /// `POST /api/ai/kb/list`。
@@ -1178,7 +1286,8 @@ fn format_chars(count: usize) -> String {
 }
 
 /// `POST /api/ai/kb/doc/import` —— 入库（同步分块 + 可选算向量）。
-pub async fn import_doc(Json(req): Json<KbReq>) -> XResult<Json<Value>> {
+pub async fn import_doc(req: Request) -> XResult<Json<Value>> {
+    let req = kb_payload(req).await?;
     let kb_id = safe_id(&req.kb()?)?;
     let text = req.text()?;
     if text.chars().count() > MAX_DOC_CHARS {
@@ -1431,7 +1540,8 @@ pub async fn save_config_handler(Json(req): Json<KbReq>) -> XResult<Json<Value>>
 }
 
 /// `POST /api/ai/kb/inspect` —— 入库体检（规则 + 可选模型判定）。
-pub async fn inspect(Json(req): Json<KbReq>) -> XResult<Json<Value>> {
+pub async fn inspect(req: Request) -> XResult<Json<Value>> {
+    let req = kb_payload(req).await?;
     let text = req.text()?;
     let source = req.source.clone().unwrap_or_default();
     let stats = text_stats(&text);
@@ -1616,7 +1726,8 @@ fn extract_json(text: &str) -> String {
 }
 
 /// `POST /api/ai/kb/polish` —— 规范优化（模型 + 事实校验）。
-pub async fn polish(Json(req): Json<KbReq>) -> XResult<Json<Value>> {
+pub async fn polish(req: Request) -> XResult<Json<Value>> {
+    let req = kb_payload(req).await?;
     let text = req.text()?;
     let original_chars = text.chars().count();
     // 单次润色的字数上限。**以前这里是整篇直接发**：资料可以入库到 200 万字，
@@ -1697,7 +1808,8 @@ fn fact_tokens(text: &str) -> Vec<String> {
 }
 
 /// `POST /api/ai/kb/auto-plan` —— 推荐配置 + 起名（模型，失败兜底）。
-pub async fn auto_plan(Json(req): Json<KbReq>) -> XResult<Json<Value>> {
+pub async fn auto_plan(req: Request) -> XResult<Json<Value>> {
+    let req = kb_payload(req).await?;
     let text = req.text()?;
     let source = req.source.clone().unwrap_or_default();
     let stats = text_stats(&text);
@@ -1874,29 +1986,17 @@ pub fn routes() -> axum::Router<AppState> {
         .route("/api/ai/kb/rename", post(rename))
         .route("/api/ai/kb/delete", post(delete))
         .route("/api/ai/kb/docs", post(docs))
-        // 文档正文是整份放进 JSON 的，axum 默认 2 MB 连一份稍长的制度都收不下；
-        // 前端也按这个上限提示（64 MB 足够几十万字的文档）。
-        .route(
-            "/api/ai/kb/doc/import",
-            post(import_doc).layer(DefaultBodyLimit::max(64 * 1024 * 1024)),
-        )
+        // 文档正文走 multipart（兼容老 JSON）：不再让几百 KB 的正文在 JSON 里多转义一份，
+        // 体量上限由 kb_payload 按实际收到的字节执行。
+        .route("/api/ai/kb/doc/import", post(import_doc))
         .route("/api/ai/kb/doc/delete", post(delete_doc))
         .route("/api/ai/kb/doc/chunks", post(doc_chunks))
         .route("/api/ai/kb/preview", post(preview))
         .route("/api/ai/kb/reindex", post(reindex))
         .route("/api/ai/kb/search", post(search_handler))
         .route("/api/ai/kb/config", post(save_config_handler))
-        .route(
-            "/api/ai/kb/inspect",
-            post(inspect).layer(DefaultBodyLimit::max(64 * 1024 * 1024)),
-        )
-        .route(
-            "/api/ai/kb/polish",
-            post(polish).layer(DefaultBodyLimit::max(64 * 1024 * 1024)),
-        )
-        .route(
-            "/api/ai/kb/auto-plan",
-            post(auto_plan).layer(DefaultBodyLimit::max(64 * 1024 * 1024)),
-        )
+        .route("/api/ai/kb/inspect", post(inspect))
+        .route("/api/ai/kb/polish", post(polish))
+        .route("/api/ai/kb/auto-plan", post(auto_plan))
         .route("/api/ai/kb/outline", post(outline))
 }

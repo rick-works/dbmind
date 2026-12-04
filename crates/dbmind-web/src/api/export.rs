@@ -35,8 +35,7 @@ use std::fs::File;
 use std::io::{BufWriter, Cursor, Write};
 use std::path::{Path as FsPath, PathBuf};
 
-use axum::body::Bytes;
-use axum::extract::{Path, Query, State};
+use axum::extract::{Path, Query, Request, State};
 use axum::http::{header, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
@@ -2131,6 +2130,31 @@ pub async fn db(
     Ok(file_response(bytes, media, &name))
 }
 
+/// 异步导出产物的清理守卫。
+///
+/// `export_query` / `export_dump` 里到处是 `?` 和 `check_canceled()?`，中途退出时
+/// `File::create` 建出来的半截文件会留在临时目录里（只有下次进程启动扫描才清）。
+/// 用 Drop 守卫而不是在每个失败分支手写删除：分支太多必漏。成功登记产物时
+/// `disarm()`，此后文件归任务中心管（下载/另存为成功后再删）。
+struct ArtifactGuard {
+    path: std::path::PathBuf,
+    armed: bool,
+}
+
+impl Drop for ArtifactGuard {
+    fn drop(&mut self) {
+        if self.armed {
+            let _ = std::fs::remove_file(&self.path);
+        }
+    }
+}
+
+impl ArtifactGuard {
+    fn disarm(&mut self) {
+        self.armed = false;
+    }
+}
+
 /// `POST /api/{m}/export/task/{id}` —— 异步导出全部。
 pub async fn task(
     State(state): State<AppState>,
@@ -2151,6 +2175,7 @@ pub async fn task(
         let label = record.config.name.clone();
         async move {
             let path = tasks::artifact_path(&task.id, req.format.ext()).map_err(|e| e)?;
+            let mut artifact_guard = ArtifactGuard { path: path.clone(), armed: true };
             let outcome = export_query(&state, &id, &req, &path, Some(&task))
                 .await
                 .map_err(|err| err.message)?;
@@ -2166,6 +2191,7 @@ pub async fn task(
                 media_type: req.format.media().to_string(),
                 filename,
             });
+            artifact_guard.disarm();
             Ok(Some(json!({
                 "rows": outcome.rows,
                 "total": outcome.total,
@@ -2198,6 +2224,7 @@ pub async fn dump_task(
                 req.format.ext()
             };
             let path = tasks::artifact_path(&task.id, ext).map_err(|e| e)?;
+            let mut artifact_guard = ArtifactGuard { path: path.clone(), armed: true };
             let outcome = export_dump(&state, &id, &req, &path, Some(&task))
                 .await
                 .map_err(|err| err.message)?;
@@ -2230,6 +2257,7 @@ pub async fn dump_task(
                 media_type: media,
                 filename,
             });
+            artifact_guard.disarm();
             Ok(Some(json!({
                 "rows": outcome.rows,
                 "tables": outcome.total,
@@ -2369,7 +2397,7 @@ pub async fn save(
 /// （IPC 是 JSON，几十 MB 的数组会被逐字节展开）。
 pub async fn write_file(
     Query(q): Query<std::collections::HashMap<String, String>>,
-    body: Bytes,
+    req: Request,
 ) -> XResult<Json<Value>> {
     let dest = q.get("path").map(|s| s.as_str()).unwrap_or("").trim().to_string();
     if dest.is_empty() {
@@ -2379,17 +2407,66 @@ pub async fn write_file(
     if !target.is_absolute() {
         return Err(XError::bad_request(format!("保存路径必须是绝对路径：{dest}")));
     }
-    if let Some(dir) = target.parent() {
-        if !dir.as_os_str().is_empty() && !dir.is_dir() {
-            return Err(XError::bad_request(format!("目标目录不存在：{}", dir.display())));
-        }
+    let dir = target.parent().unwrap_or_else(|| FsPath::new("."));
+    if !dir.as_os_str().is_empty() && !dir.is_dir() {
+        return Err(XError::bad_request(format!("目标目录不存在：{}", dir.display())));
     }
-    std::fs::write(&target, &body)
-        .map_err(|e| XError::internal(format!("无法写入 {}：{e}", target.display())))?;
+    let file_name = target
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_else(|| "export".to_string());
+    let nonce = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    // 先写同目录的临时文件再原子改名：流式写到一半失败时，用户原文件和半截产物
+    // 都不会留下（直接写 target 会截断原文件，失败后什么都捞不回来）。
+    let temp = dir.join(format!(".{file_name}.dbmind-write-{nonce}.tmp"));
+
+    use tokio::io::AsyncWriteExt;
+    use tokio_stream::StreamExt;
+
+    let limit = crate::api::import::IMPORT_LIMIT as u64;
+    let mut file = tokio::fs::File::create(&temp)
+        .await
+        .map_err(|e| XError::internal(format!("无法写入 {}：{e}", temp.display())))?;
+    let body = req.into_body();
+    let mut stream = body.into_data_stream();
+    let mut written = 0u64;
+    let result: XResult<()> = async {
+        while let Some(chunk) = stream.next().await {
+            let chunk = chunk.map_err(|e| XError::bad_request(format!("读取上传内容失败：{e}")))?;
+            if written.saturating_add(chunk.len() as u64) > limit {
+                return Err(XError::new(
+                    StatusCode::PAYLOAD_TOO_LARGE,
+                    format!("文件超过 {} MB 的保存上限", limit / 1024 / 1024),
+                ));
+            }
+            file.write_all(&chunk)
+                .await
+                .map_err(|e| XError::internal(format!("无法写入 {}：{e}", temp.display())))?;
+            written += chunk.len() as u64;
+        }
+        file.flush()
+            .await
+            .map_err(|e| XError::internal(format!("无法写入 {}：{e}", temp.display())))?;
+        Ok(())
+    }
+    .await;
+    // Windows 上文件还开着就删不掉，先把句柄放掉再清理/改名。
+    drop(file);
+    if let Err(err) = result {
+        let _ = std::fs::remove_file(&temp);
+        return Err(err);
+    }
+    if let Err(e) = std::fs::rename(&temp, &target) {
+        let _ = std::fs::remove_file(&temp);
+        return Err(XError::internal(format!("无法写入 {}：{e}", target.display())));
+    }
     Ok(Json(json!({
         "success": true,
         "path": target.display().to_string(),
-        "size": body.len(),
+        "size": written,
     })))
 }
 
@@ -2664,5 +2741,42 @@ mod dump_scope_tests {
         let r = req(json!({ "database": "demo", "format": "sql" }));
         assert!(r.all_tables, "缺省 true：空表清单 = 整库全部表");
         assert!(r.validate().is_ok());
+    }
+}
+
+#[cfg(test)]
+mod artifact_guard_tests {
+    use super::*;
+
+    fn tmp(name: &str) -> std::path::PathBuf {
+        std::env::temp_dir().join(format!(
+            "dbmind-artifact-guard-{}-{name}.tmp",
+            std::process::id()
+        ))
+    }
+
+    #[test]
+    fn 失败时删掉半成品成功时保留() {
+        let partial = tmp("partial");
+        std::fs::write(&partial, b"half").unwrap();
+        {
+            let _guard = ArtifactGuard {
+                path: partial.clone(),
+                armed: true,
+            };
+        }
+        assert!(!partial.exists(), "任务失败时不能留下半截导出文件");
+
+        let done = tmp("done");
+        std::fs::write(&done, b"full").unwrap();
+        {
+            let mut guard = ArtifactGuard {
+                path: done.clone(),
+                armed: true,
+            };
+            guard.disarm();
+        }
+        assert!(done.exists(), "成功登记产物后不能被守卫删掉");
+        let _ = std::fs::remove_file(&done);
     }
 }

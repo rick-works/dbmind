@@ -309,6 +309,7 @@ export function useExportTask() {
   const canceling = ref(false)
 
   let timer = null
+  let pollArgs = null // 轮询断线后「重试」要用的原始参数（绝不重新提交导出）
   // 与 MainView 共用同一套「应用快照」逻辑，所以状态也按同一形状装袋
   const state = { status, done, total, phase, message, logs, seenLogs: 0 }
 
@@ -329,6 +330,7 @@ export function useExportTask() {
   let pollFails = 0
   const startPolling = (connId, name, format, handle) => {
     if (timer) clearInterval(timer)
+    pollArgs = { connId, name, format, handle }
     pollFails = 0
     const myTaskId = taskId.value
     const myTimer = setInterval(async () => {
@@ -362,10 +364,12 @@ export function useExportTask() {
         if (pollFails >= 3) {
           clearInterval(timer)
           timer = null
-          status.value = 'error'
+          // 只是"查不到进度"，不是导出失败：后端可能还在写文件，标 error 会让
+          // 界面和任务中心自相矛盾（任务中心那条仍显示运行中）。
+          status.value = 'pollError'
           phase.value = t('et.pollFailed')
-          message.value = errMsg(e)
-          ElMessage.error(t('et.pollFailedMsg', { detail: errMsg(e) }))
+          message.value = `${t('et.pollFailedMsg', { detail: errMsg(e) })}。${t('common.pollFailedStillRunning')}`
+          ElMessage.warning(t('common.pollFailedStillRunning'))
         }
       }
     }, POLL_MS)
@@ -430,6 +434,14 @@ export function useExportTask() {
     }
   }
 
+  /** 进度查询断线后接回同一个任务，不重新提交导出（选好的保存句柄继续用） */
+  const retry = () => {
+    if (!pollArgs || !taskId.value || status.value !== 'pollError') return
+    status.value = 'running'
+    visible.value = true
+    startPolling(pollArgs.connId, pollArgs.name, pollArgs.format, pollArgs.handle)
+  }
+
   const close = () => {
     // 关窗只隐藏 UI，**绝不能停轮询**：导出在后端继续跑，而「写进用户选的目录」
     // 发生在轮询拿到终态后的 finishExport 里 —— 这里 clearInterval 会让选好的
@@ -449,6 +461,7 @@ export function useExportTask() {
     canceling,
     start,
     cancel,
+    retry,
     close
   })
 }

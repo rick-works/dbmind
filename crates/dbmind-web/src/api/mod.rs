@@ -324,11 +324,8 @@ pub fn routes() -> Router<AppState> {
         // 导出连接（导出弹窗用）：唯一会带出口令的接口，带的是**库里那份密文**，见 conn::export 的说明
         .route("/api/connections/export", post(conn::export))
         // 桌面壳（macOS / Linux 的 WebKit 没有另存为 API）：前端已拿到字节时，让内核写到用户选的路径。
-        // 体积按导出量放宽（默认 2 MB 连一页 Excel 都不够）
-        .route(
-            "/api/files/write",
-            post(export::write_file).layer(DefaultBodyLimit::max(1024 * 1024 * 1024)),
-        )
+        // 流式写盘：请求体不再整包进内存，体量上限由 write_file 自己按收到的字节数执行
+        .route("/api/files/write", post(export::write_file))
         .route("/api/drivers/types", get(sys::driver_types))
         .route("/api/drivers/status", get(sys::driver_status))
         // 强制重新下载驱动（清掉失败缓存，用于重试；设置页「驱动下载」的「下载」按钮就用它）

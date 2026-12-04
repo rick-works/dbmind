@@ -1274,8 +1274,10 @@
     :logs="exportLogs"
     :canceling="exportCanceling"
     :backgroundable="true"
+    :retryable="true"
     @cancel="cancelExportTask"
     @close="onExportProgressClose"
+    @retry="retryExportPolling"
   />
 
   <!-- 任务中心「查看」的通用进度窗：导出 / 转存 / 导入 / 造数 / 执行 SQL 文件
@@ -3144,6 +3146,7 @@ const exportCanceling = ref(false)
 const exportTargetName = ref('')
 let exportPollTimer = null
 let exportPollFails = 0
+let exportPollArgs = null // 轮询断线后「重试」要用的任务参数（绝不重新提交导出）
 
 // 树右键菜单（folder/conn/blank/db/category）
 const treeCtxMenu = ref({ show: false, x: 0, y: 0, kind: '', env: '', cat: '', db: '', data: null })
@@ -8829,6 +8832,7 @@ const exportState = {
 
 const startExportPolling = (name, format, target = null) => {
   if (exportPollTimer) clearInterval(exportPollTimer)
+  exportPollArgs = { name, format, target }
   exportPollFails = 0
   const myTaskId = exportTaskId.value
   const myTimer = setInterval(async () => {
@@ -8865,15 +8869,25 @@ const startExportPolling = (name, format, target = null) => {
       if (exportPollFails >= 3) {
         clearInterval(myTimer)
         exportPollTimer = null
-        exportStatus.value = 'error'
+        // 只是查不到进度，不是导出失败：后端任务很可能仍在写文件。标 error 会让
+        // 弹窗写「失败」，任务中心那条却还显示运行中，自相矛盾。
+        exportStatus.value = 'pollError'
         exportPhase.value = t('et.pollFailed')
-        exportMessage.value = errMsg(e)
-        ElMessage.error(t('et.pollFailedMsg', { detail: errMsg(e) }))
+        exportMessage.value = `${t('et.pollFailedMsg', { detail: errMsg(e) })}。${t('common.pollFailedStillRunning')}`
+        ElMessage.warning(t('common.pollFailedStillRunning'))
       }
     }
   }, 300)
   // 必须回写句柄：上面的身份校验靠它认领当前轮询
   exportPollTimer = myTimer
+}
+
+/** 右键导出的进度查询断线后接回同一个任务（不重新提交，保存句柄继续用） */
+const retryExportPolling = () => {
+  if (!exportTaskId.value || !exportPollArgs || exportStatus.value !== 'pollError') return
+  exportStatus.value = 'running'
+  exportProgressVisible.value = true
+  startExportPolling(exportPollArgs.name, exportPollArgs.format, exportPollArgs.target)
 }
 
 const cancelExportTask = async () => {

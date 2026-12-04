@@ -71,6 +71,8 @@
       :logs="exportTask.logs"
       :canceling="exportTask.canceling"
       :backgroundable="true"
+      :retryable="true"
+      @retry="exportTask.retry()"
       @cancel="exportTask.cancel(ctx.connId)"
       @close="onTaskClose"
     />

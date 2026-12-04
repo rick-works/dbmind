@@ -995,6 +995,23 @@ export const aiEventExportUrl = '/api/ai/events/export'
 // 必须用 POST：后端 `/api/ai/kb/list` 只注册了 POST（知识库那一组全是 POST + JSON body），
 // 老写法发 GET 会拿到 **405**，界面上表现为「知识库下拉/列表永远是空的」
 // （KnowledgeStudio、SaveToKbDialog、KbIngestPanel、AiPanel 四处都受影响）。
+/**
+ * 带文档正文的知识库接口：有 file 就走 multipart（正文不进 JSON），否则兼容老 JSON 调用。
+ * 拦截器会给 JSON 的 /api/ai/** 注入 lang；FormData 天然跳过，后端按默认中文处理。
+ */
+const postKbBody = (url, payload) => {
+  const file = payload?.file
+  if (file && typeof file === 'object' && typeof file.arrayBuffer === 'function') {
+    const form = new FormData()
+    form.append('file', file, file.name || 'document.txt')
+    Object.entries(payload || {}).forEach(([key, value]) => {
+      if (key === 'file' || value === null || value === undefined) return
+      form.append(key, typeof value === 'object' ? JSON.stringify(value) : String(value))
+    })
+    return http.post(url, form).then(r => r.data)
+  }
+  return http.post(url, payload).then(r => r.data)
+}
 export const kbList = () => http.post('/api/ai/kb/list', {}).then(r => r.data)
 export const kbCreate = (payload) => http.post('/api/ai/kb/create', payload).then(r => r.data)
 export const kbRename = (payload) => http.post('/api/ai/kb/rename', payload).then(r => r.data)
@@ -1005,16 +1022,16 @@ export const probeEmbedModels = () => http.get('/api/ai/models/embed-capability'
 export const kbDocChunks = (payload) => http.post('/api/ai/kb/doc/chunks', payload).then(r => r.data)
 export const kbPreview = (payload) => http.post('/api/ai/kb/preview', payload).then(r => r.data)
 export const kbReindex = (payload) => http.post('/api/ai/kb/reindex', payload).then(r => r.data)
-export const kbImportDoc = (payload) => http.post('/api/ai/kb/doc/import', payload).then(r => r.data)
+export const kbImportDoc = (payload) => postKbBody('/api/ai/kb/doc/import', payload)
 export const kbDeleteDoc = (payload) => http.post('/api/ai/kb/doc/delete', payload).then(r => r.data)
 export const kbSearch = (payload) => http.post('/api/ai/kb/search', payload).then(r => r.data)
 export const kbSaveConfig = (payload) => http.post('/api/ai/kb/config', payload).then(r => r.data)
 /** 「知识入库」：分析一份待入库资料，返回推荐分段配置 + 模型起的名称/说明 */
-export const aiKbAutoPlan = (payload) => http.post('/api/ai/kb/auto-plan', payload).then(r => r.data)
+export const aiKbAutoPlan = (payload) => postKbBody('/api/ai/kb/auto-plan', payload)
 /** 「知识入库」体检：规则判死 + 模型判定这份资料能否做知识库，并给问题清单 */
-export const aiKbInspect = (payload) => http.post('/api/ai/kb/inspect', payload).then(r => r.data)
+export const aiKbInspect = (payload) => postKbBody('/api/ai/kb/inspect', payload)
 /** 「知识入库」规范优化：只清洗结构不改原意，返回优化正文 + 事实保留率校验 */
-export const aiKbPolish = (payload) => http.post('/api/ai/kb/polish', payload).then(r => r.data)
+export const aiKbPolish = (payload) => postKbBody('/api/ai/kb/polish', payload)
 /** 归纳一个知识库：装了什么、能问什么、有哪些关键词 */
 export const aiKbOutline = (payload) => http.post('/api/ai/kb/outline', payload).then(r => r.data)
 

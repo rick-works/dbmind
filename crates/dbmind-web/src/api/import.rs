@@ -25,15 +25,19 @@
 //! 解析它要另写一套记录级解析。收到时会明确说清并给出「另存为 .xlsx 或 CSV」的指引。
 
 use std::collections::HashMap;
+use std::path::PathBuf;
 
 use axum::extract::{Multipart, Path, RawQuery, State};
+use axum::http::StatusCode;
 use axum::Json;
 use dbmind_core::{AccessContext, QueryOptions, QueryRequest};
 use serde_json::{json, Value};
+use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncWriteExt, BufReader};
 
 use crate::api::dialect::Dialect;
 use crate::api::error::{XError, XResult};
-use crate::api::{blocking, require_record, Params};
+use crate::api::tasks;
+use crate::api::{blocking, require_record, safe_file_name, Params};
 use crate::AppState;
 
 /// 上传上限。
@@ -49,6 +53,44 @@ pub const IMPORT_LIMIT: usize = 1024 * 1024 * 1024;
 /// 每批写入多少行（一条语句塞多少行）。
 const BATCH_ROWS: usize = 200;
 
+/// 上传临时文件的守卫。凡是没走到「任务接管」就报错的路径，文件都必须删掉，
+/// 否则工作目录会被半截 CSV 慢慢填满（大文件一次就是几百 MB）。
+struct UploadFile(PathBuf);
+
+impl Drop for UploadFile {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+/// 导入数据从哪来。CSV 边读边写，JSON/XLSX 仍用原解析器一次读进来。
+enum ImportSource {
+    Csv {
+        file: UploadFile,
+        columns: Vec<String>,
+        total: i64,
+    },
+    Memory {
+        columns: Vec<String>,
+        rows: Vec<Vec<Option<String>>>,
+        total: i64,
+    },
+}
+
+impl ImportSource {
+    fn columns(&self) -> &[String] {
+        match self {
+            Self::Csv { columns, .. } | Self::Memory { columns, .. } => columns,
+        }
+    }
+
+    fn total(&self) -> i64 {
+        match self {
+            Self::Csv { total, .. } | Self::Memory { total, .. } => *total,
+        }
+    }
+}
+
 /// `POST /api/{m}/import/{id}` —— 提交导入。
 pub async fn start(
     State(state): State<AppState>,
@@ -60,74 +102,164 @@ pub async fn start(
     let mut database = params.get("database").unwrap_or_default();
     let mut table = params.get("table").unwrap_or_default();
     let mut mode = params.get("mode").unwrap_or_else(|| "append".to_string());
+    if !matches!(mode.as_str(), "append" | "overwrite" | "create") {
+        return Err(XError::bad_request(format!(
+            "不支持的导入模式 {mode}（可选 append / overwrite / create）"
+        )));
+    }
     let mut filename = String::new();
-    let mut bytes: Option<Vec<u8>> = None;
+    let mut saved: Option<(PathBuf, u64)> = None;
+    let mut head = Vec::with_capacity(4096);
 
-    while let Some(field) = multipart
+    while let Some(mut field) = multipart
         .next_field()
         .await
         .map_err(|e| XError::bad_request(format!("解析上传表单失败：{e}")))?
     {
         let name = field.name().unwrap_or_default().to_string();
         let file_name = field.file_name().map(str::to_string);
-        // 无论要不要这个字段，都必须把它读完 —— 否则后续字段读不到（流式解析）
-        let data = field
-            .bytes()
-            .await
-            .map_err(|e| XError::bad_request(format!("读取上传内容失败：{e}")))?;
-        match name.as_str() {
-            "file" => {
-                filename = file_name.unwrap_or_default();
-                bytes = Some(data.to_vec());
+        if name == "file" {
+            // 表单里出现第二个 file 字段：前一个删掉，别留孤儿文件
+            if let Some((prev, _)) = saved.take() {
+                let _ = tokio::fs::remove_file(&prev).await;
             }
-            "database" => database = String::from_utf8_lossy(&data).trim().to_string(),
-            "table" => table = String::from_utf8_lossy(&data).trim().to_string(),
-            "mode" => {
-                let value = String::from_utf8_lossy(&data).trim().to_string();
-                if !value.is_empty() {
-                    mode = value;
+            filename = file_name.unwrap_or_default();
+            let dir = dbmind_core::paths::work_dir().join("import");
+            dbmind_core::paths::ensure_dir(&dir)?;
+            let path = dir.join(format!(
+                "{}_{}",
+                tasks::stamp(),
+                safe_file_name(
+                    if filename.is_empty() {
+                        "upload"
+                    } else {
+                        &filename
+                    },
+                    "upload",
+                )
+            ));
+            let mut file = tokio::fs::File::create(&path)
+                .await
+                .map_err(|e| XError::internal(format!("保存上传文件失败：{e}")))?;
+            let mut total = 0u64;
+            // 边收边落盘：几百 MB 的文件不再整包躺在内存里，也不用等全部传完
+            // 才知道格式对不对。留下开头几字节供 JSON 内容嗅探。
+            let result: XResult<()> = async {
+                loop {
+                    let chunk = field
+                        .chunk()
+                        .await
+                        .map_err(|e| XError::bad_request(format!("读取上传内容失败：{e}")))?;
+                    let Some(chunk) = chunk else { break };
+                    if head.len() < 4096 {
+                        let take = chunk.len().min(4096 - head.len());
+                        head.extend_from_slice(&chunk[..take]);
+                    }
+                    total = total.saturating_add(chunk.len() as u64);
+                    if total > IMPORT_LIMIT as u64 {
+                        return Err(XError::new(
+                            StatusCode::PAYLOAD_TOO_LARGE,
+                            format!("文件超过 {} MB 的导入上限", IMPORT_LIMIT / 1024 / 1024),
+                        ));
+                    }
+                    file.write_all(&chunk)
+                        .await
+                        .map_err(|e| XError::internal(format!("保存上传文件失败：{e}")))?;
                 }
+                file.flush()
+                    .await
+                    .map_err(|e| XError::internal(format!("保存上传文件失败：{e}")))?;
+                Ok(())
             }
-            _ => {}
+            .await;
+            drop(file);
+            if let Err(err) = result {
+                let _ = tokio::fs::remove_file(&path).await;
+                return Err(err);
+            }
+            saved = Some((path, total));
+        } else {
+            // 无论要不要这个字段，都必须把它读完 —— 否则后续字段读不到（流式解析）
+            let data = field
+                .bytes()
+                .await
+                .map_err(|e| XError::bad_request(format!("读取上传内容失败：{e}")))?;
+            match name.as_str() {
+                "database" => database = String::from_utf8_lossy(&data).trim().to_string(),
+                "table" => table = String::from_utf8_lossy(&data).trim().to_string(),
+                "mode" => {
+                    let value = String::from_utf8_lossy(&data).trim().to_string();
+                    if !value.is_empty() {
+                        mode = value;
+                    }
+                }
+                _ => {}
+            }
         }
     }
 
-    let bytes =
-        bytes.ok_or_else(|| XError::bad_request("没有收到上传文件（multipart 的文件字段名应为 file）"))?;
-    if bytes.is_empty() {
-        return Err(XError::bad_request("上传的文件是空的"));
-    }
+    // mode 也可能在 multipart 表单里（而不只是 query）传来，这里再校验一次。
     if !matches!(mode.as_str(), "append" | "overwrite" | "create") {
         return Err(XError::bad_request(format!(
             "不支持的导入模式 {mode}（可选 append / overwrite / create）"
         )));
     }
+    let (path, size) =
+        saved.ok_or_else(|| XError::bad_request("没有收到上传文件（multipart 的文件字段名应为 file）"))?;
+    if size == 0 {
+        let _ = tokio::fs::remove_file(&path).await;
+        return Err(XError::bad_request("上传的文件是空的"));
+    }
     if table.trim().is_empty() {
         table = table_from_filename(&filename)
             .ok_or_else(|| XError::bad_request("无法从文件名推断目标表名，请显式传 table 参数"))?;
     }
-
-    let parsed = parse_file(&filename, &bytes)?;
-    let record = require_record(&state, &id).await?;
-    let label = record.config.name.clone();
-    let columns = parsed.columns.clone();
-    let rows = parsed.rows;
-    let total = rows.len() as i64;
-    if total == 0 {
-        return Err(XError::bad_request("文件里没有数据行（只有表头）"));
+    let upload = UploadFile(path);
+    let parser = select_parser(&filename, &head)
+        .ok_or_else(|| XError::bad_request("无法识别导入文件格式"))?;
+    if let Some(message) = parser.unsupported {
+        return Err(XError::bad_request(message));
     }
 
+    let source = if parser.streamable {
+        let (columns, total) = inspect_csv_file(&upload.0).await?;
+        ImportSource::Csv {
+            file: upload,
+            columns,
+            total,
+        }
+    } else {
+        let bytes = tokio::fs::read(&upload.0)
+            .await
+            .map_err(|e| XError::internal(format!("读取上传文件失败：{e}")))?;
+        drop(upload);
+        let parsed = (parser.parse)(&bytes)?;
+        let total = parsed.rows.len() as i64;
+        if total == 0 {
+            return Err(XError::bad_request("文件里没有数据行（只有表头）"));
+        }
+        ImportSource::Memory {
+            columns: parsed.columns,
+            rows: parsed.rows,
+            total,
+        }
+    };
+
+    let record = require_record(&state, &id).await?;
+    let label = record.config.name.clone();
     let registry = state.tasks.clone();
     let task = registry.spawn("import", "imp_", move |task| {
         let state = state.clone();
         let id = id.clone();
         async move {
+            let total = source.total();
             task.set_total(total);
             task.step(format!("开始导入 {total} 行到 {table}"));
 
             let record = require_record(&state, &id).await.map_err(|e| e.message)?;
             let dialect = Dialect::new(record.kind());
             let target_name = dialect.quote(&table);
+            let columns = source.columns().to_vec();
             let column_list = columns
                 .iter()
                 .map(|name| dialect.quote(name))
@@ -159,34 +291,84 @@ pub async fn start(
             let batch = if multi_row { BATCH_ROWS } else { 1 };
             let mut written = 0u64;
             let mut index = 0usize;
-            while index < rows.len() {
-                // 任务工作体的错误类型是 String（它不该认识 HTTP），所以这里不套 XError
-                task.check_canceled()?;
-                let end = (index + batch).min(rows.len());
-                let chunk = &rows[index..end];
-                let sql = build_insert(&target_name, &column_list, &types, chunk, dialect, multi_row);
-                run_sql(&state, &id, &database, &sql).await.map_err(|err| {
-                    // 报错要能定位到「哪一批」：几十万行的导入里，
-                    // 只说「插入失败」等于什么也没说
-                    let hint = match explain_failure(&err.message) {
-                        Some(text) => format!("\n原因：{text}"),
-                        None => String::new(),
-                    };
-                    format!(
-                        "写入第 {}-{} 行失败：{}{}\n出错语句（截断）：{}",
-                        index + 1,
-                        end,
-                        err.message,
-                        hint,
-                        truncate(&sql, 400)
-                    )
-                })?;
-                written += chunk.len() as u64;
-                index = end;
-                task.set_done(written);
-                task.set_phase(format!("已写入 {written}/{total} 行"));
-                if written % (BATCH_ROWS as u64 * 10) == 0 {
-                    task.log(format!("已写入 {written} 行"));
+            match source {
+                ImportSource::Memory { rows, .. } => {
+                    while index < rows.len() {
+                        // 任务工作体的错误类型是 String（它不该认识 HTTP），所以这里不套 XError
+                        task.check_canceled()?;
+                        let end = (index + batch).min(rows.len());
+                        let chunk = &rows[index..end];
+                        write_import_batch(
+                            &state,
+                            &id,
+                            &database,
+                            &target_name,
+                            &column_list,
+                            &types,
+                            chunk,
+                            dialect,
+                            multi_row,
+                            index,
+                            end,
+                        )
+                        .await?;
+                        written += chunk.len() as u64;
+                        index = end;
+                        task.set_done(written);
+                        task.set_phase(format!("已写入 {written}/{total} 行"));
+                        if written % (BATCH_ROWS as u64 * 10) == 0 {
+                            task.log(format!("已写入 {written} 行"));
+                        }
+                    }
+                }
+                ImportSource::Csv { file, .. } => {
+                    // 大 CSV 的边读边写：任何失败路径（含取消）都会把 UploadFile 一起丢掉，
+                    // 半截文件不会留在工作目录里。
+                    let reader = BufReader::new(
+                        tokio::fs::File::open(&file.0)
+                            .await
+                            .map_err(|e| format!("打开导入文件失败：{e}"))?,
+                    );
+                    let mut rows = CsvRows::new(reader);
+                    // 表头已在 HTTP 阶段取出来建表/推类型，任务端只剩数据行 —— 这里必须丢掉它，
+                    // 否则第一行数据会变成 "id,name,note" 这种字面量写进表里。
+                    let _header = rows.next_row().await.map_err(|e| e.message)?;
+                    let mut buffer: Vec<Vec<Option<String>>> = Vec::with_capacity(batch);
+                    loop {
+                        task.check_canceled()?;
+                        buffer.clear();
+                        while buffer.len() < batch {
+                            match rows.next_row().await.map_err(|e| e.message)? {
+                                Some(row) => buffer.push(align_row(row, columns.len())),
+                                None => break,
+                            }
+                        }
+                        if buffer.is_empty() {
+                            break;
+                        }
+                        let end = index + buffer.len();
+                        write_import_batch(
+                            &state,
+                            &id,
+                            &database,
+                            &target_name,
+                            &column_list,
+                            &types,
+                            &buffer,
+                            dialect,
+                            multi_row,
+                            index,
+                            end,
+                        )
+                        .await?;
+                        written += buffer.len() as u64;
+                        index = end;
+                        task.set_done(written);
+                        task.set_phase(format!("已写入 {written}/{total} 行"));
+                        if written % (BATCH_ROWS as u64 * 10) == 0 {
+                            task.log(format!("已写入 {written} 行"));
+                        }
+                    }
                 }
             }
 
@@ -203,6 +385,38 @@ pub async fn start(
     });
 
     Ok(Json(json!({ "success": true, "taskId": task.id })))
+}
+
+/// 一批行的写入：两条导入路径（内存 / CSV 流）共用，错误文案也只在一处维护。
+#[allow(clippy::too_many_arguments)]
+async fn write_import_batch(
+    state: &AppState,
+    id: &str,
+    database: &str,
+    target_name: &str,
+    column_list: &str,
+    types: &[Option<String>],
+    chunk: &[Vec<Option<String>>],
+    dialect: Dialect,
+    multi_row: bool,
+    index: usize,
+    end: usize,
+) -> Result<(), String> {
+    let sql = build_insert(target_name, column_list, types, chunk, dialect, multi_row);
+    run_sql(state, id, database, &sql).await.map_err(|err| {
+        let hint = match explain_failure(&err.message) {
+            Some(text) => format!("\n原因：{text}"),
+            None => String::new(),
+        };
+        format!(
+            "写入第 {}-{} 行失败：{}{}\n出错语句（截断）：{}",
+            index + 1,
+            end,
+            err.message,
+            hint,
+            truncate(&sql, 400)
+        )
+    })
 }
 
 /// `GET /api/{m}/import/task/{taskId}` —— 进度。
@@ -470,6 +684,8 @@ struct FileParser {
     parse: fn(&[u8]) -> XResult<Parsed>,
     /// 认出来了但暂时不支持时的说明（`None` = 直接解析）。
     unsupported: Option<&'static str>,
+    /// 能否边读边写（只有 CSV 是逐行格式；JSON / xlsx 需要整份结构）。
+    streamable: bool,
 }
 
 /// 解析器优先级表：前面认领走的，后面不再看。
@@ -479,6 +695,7 @@ const PARSERS: &[FileParser] = &[
         sniff: |_| false,
         parse: parse_xlsx,
         unsupported: None,
+        streamable: false,
     },
     FileParser {
         extensions: &[".xls"],
@@ -489,12 +706,14 @@ const PARSERS: &[FileParser] = &[
         unsupported: Some(
             "`.xls`（Excel 2003 二进制格式）尚未支持：请在 Excel 里「另存为 .xlsx 或 CSV」再导入",
         ),
+        streamable: false,
     },
     FileParser {
         extensions: &[".json"],
         sniff: looks_like_json,
         parse: parse_json,
         unsupported: None,
+        streamable: false,
     },
     // CSV 是兜底：不认识的扩展名（`.txt`、无后缀、手工改过的名字）都按 CSV 试一次
     FileParser {
@@ -502,26 +721,36 @@ const PARSERS: &[FileParser] = &[
         sniff: |_| false,
         parse: parse_csv,
         unsupported: None,
+        streamable: true,
     },
 ];
 
-fn parse_file(filename: &str, bytes: &[u8]) -> XResult<Parsed> {
+/// 按文件名 + 开头几字节挑解析器。上传先落盘后，不能把整个文件读进来再嗅探，
+/// 所以这里只收一个 head（`parse_file` 仍传整份内容）。
+fn select_parser(filename: &str, head: &[u8]) -> Option<&'static FileParser> {
     let lower = filename.to_ascii_lowercase();
     for parser in PARSERS {
         let by_extension = parser
             .extensions
             .iter()
             .any(|ext| !ext.is_empty() && lower.ends_with(ext));
-        if !by_extension && !(parser.sniff)(bytes) {
-            continue;
+        // 空扩展名是「兜底」（CSV），不认识的文件名一律落到它，不能继续往下走
+        let fallback = parser.extensions.iter().any(|ext| ext.is_empty());
+        if by_extension || fallback || (parser.sniff)(head) {
+            return Some(parser);
         }
-        if let Some(message) = parser.unsupported {
-            return Err(XError::bad_request(message));
-        }
-        return (parser.parse)(bytes);
     }
-    // 表最后一行是兜底 CSV，正常走不到这里；真走到了也不能静默返回空
-    parse_csv(bytes)
+    None
+}
+
+#[cfg(test)]
+fn parse_file(filename: &str, bytes: &[u8]) -> XResult<Parsed> {
+    let parser = select_parser(filename, bytes)
+        .ok_or_else(|| XError::bad_request("无法识别导入文件格式"))?;
+    if let Some(message) = parser.unsupported {
+        return Err(XError::bad_request(message));
+    }
+    (parser.parse)(bytes)
 }
 
 /// `.xlsx` 解析：zip / XML 的细节都在 `xlsx` 模块里，这里只做与 CSV 一致的收尾。
@@ -536,6 +765,172 @@ fn looks_like_json(bytes: &[u8]) -> bool {
 fn first_meaningful_byte(bytes: &[u8]) -> Option<u8> {
     let bytes = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(bytes);
     bytes.iter().copied().find(|byte| !byte.is_ascii_whitespace())
+}
+
+type CsvRecord = Vec<Option<String>>;
+
+/// CSV 的逐字符状态机。与 `parse_csv` 同一套规则（RFC 4180、双引号转义、
+/// `\r` 忽略、空单元格 = NULL），但每次只吃一个字符，好让大文件分批读。
+#[derive(Default)]
+struct CsvState {
+    record: CsvRecord,
+    field: String,
+    quoted: bool,
+    has_field: bool,
+    /// 引号刚闭合，下一个字符若是 `"` 则按转义的引号重新进入引用态
+    pending_quote: bool,
+}
+
+impl CsvState {
+    fn push(&mut self, c: char) -> XResult<Option<CsvRecord>> {
+        if self.pending_quote {
+            self.pending_quote = false;
+            if c == '"' {
+                self.field.push('"');
+                self.quoted = true;
+                return Ok(None);
+            }
+        }
+        if self.quoted {
+            if c == '"' {
+                self.quoted = false;
+                self.pending_quote = true;
+            } else {
+                self.field.push(c);
+            }
+            return Ok(None);
+        }
+        match c {
+            '"' if self.field.is_empty() => {
+                self.quoted = true;
+                self.has_field = true;
+                Ok(None)
+            }
+            ',' => {
+                self.record.push(none_if_empty(std::mem::take(&mut self.field)));
+                self.has_field = false;
+                Ok(None)
+            }
+            '\r' => Ok(None),
+            '\n' => {
+                if self.has_field || !self.record.is_empty() || !self.field.is_empty() {
+                    self.record.push(none_if_empty(std::mem::take(&mut self.field)));
+                    self.has_field = false;
+                    Ok(Some(std::mem::take(&mut self.record)))
+                } else {
+                    Ok(None)
+                }
+            }
+            other => {
+                self.field.push(other);
+                self.has_field = true;
+                Ok(None)
+            }
+        }
+    }
+
+    fn finish(&mut self) -> XResult<Option<CsvRecord>> {
+        if self.quoted {
+            return Err(XError::bad_request("CSV 里有没闭合的引号"));
+        }
+        if self.has_field || !self.record.is_empty() || !self.field.is_empty() {
+            self.record.push(none_if_empty(std::mem::take(&mut self.field)));
+            self.has_field = false;
+            return Ok(Some(std::mem::take(&mut self.record)));
+        }
+        Ok(None)
+    }
+}
+
+/// 从 `AsyncBufRead` 上逐行喂给状态机；字段里带换行时，`quoted` 会跨行保持，
+/// 因此这里按行读、按字符解析，既有流式内存占用，又不会把带换行的字段切断。
+struct CsvRows<R> {
+    reader: R,
+    state: CsvState,
+    line: Vec<u8>,
+    first_line: bool,
+}
+
+impl<R: AsyncBufRead + Unpin> CsvRows<R> {
+    fn new(reader: R) -> Self {
+        Self {
+            reader,
+            state: CsvState::default(),
+            line: Vec::with_capacity(8192),
+            first_line: true,
+        }
+    }
+
+    async fn next_row(&mut self) -> XResult<Option<CsvRecord>> {
+        loop {
+            self.line.clear();
+            let n = self
+                .reader
+                .read_until(b'\n', &mut self.line)
+                .await
+                .map_err(|e| XError::bad_request(format!("读取 CSV 失败：{e}")))?;
+            if n == 0 {
+                return self.state.finish();
+            }
+            let text = String::from_utf8_lossy(&self.line);
+            let text = if self.first_line {
+                self.first_line = false;
+                text.strip_prefix('\u{feff}').unwrap_or(&text)
+            } else {
+                &text
+            };
+            for c in text.chars() {
+                if let Some(row) = self.state.push(c)? {
+                    // 与 assemble 一致：整行都是空单元格的行跳过，不当数据行。
+                    if row.iter().any(Option::is_some) {
+                        return Ok(Some(row));
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// HTTP 阶段只做轻量校验：表头、行数、引号闭合都在这里查完，失败仍是 400。
+async fn inspect_csv_file(path: &PathBuf) -> XResult<(Vec<String>, i64)> {
+    let file = tokio::fs::File::open(path)
+        .await
+        .map_err(|e| XError::internal(format!("读取上传文件失败：{e}")))?;
+    let mut rows = CsvRows::new(BufReader::new(file));
+    let mut columns: Option<Vec<String>> = None;
+    let mut total = 0i64;
+    while let Some(row) = rows.next_row().await? {
+        if columns.is_none() {
+            columns = Some(header_columns(row)?);
+        } else {
+            total += 1;
+        }
+    }
+    let columns = columns.ok_or_else(|| XError::bad_request("CSV 是空的（连表头都没有）"))?;
+    if total == 0 {
+        return Err(XError::bad_request("文件里没有数据行（只有表头）"));
+    }
+    Ok((columns, total))
+}
+
+fn header_columns(row: CsvRecord) -> XResult<Vec<String>> {
+    let columns: Vec<String> = row
+        .into_iter()
+        .enumerate()
+        .map(|(i, cell)| cell.unwrap_or_else(|| format!("column_{}", i + 1)))
+        .collect();
+    if columns.iter().all(|name| name.trim().is_empty()) {
+        return Err(XError::bad_request("CSV 首行（表头）是空的"));
+    }
+    Ok(columns)
+}
+
+fn align_row(mut row: CsvRecord, width: usize) -> CsvRecord {
+    row.truncate(width);
+    while row.len() < width {
+        row.push(None);
+    }
+    row
 }
 
 /// 从文件名推断表名（`orders_2026.csv` → `orders_2026`）。
@@ -759,5 +1154,30 @@ mod parser_table_tests {
                 "「认出来但不支持」的条目必须靠扩展名认领"
             );
         }
+    }
+
+    /// CSV 改成逐行流式后，语义必须和原来的整份解析完全一致：BOM、字段内换行、
+    /// 双引号转义、空行过滤、列数对齐都在这一条里对拍。
+    #[tokio::test]
+    async fn 流式csv与整份解析一致() {
+        let bytes = b"\xef\xbb\xbfid,name,note\n1,\"a,b\",\"line1\nline2\"\n2,,say \"\"hi\"\"\n,,\n3,x,y"
+            .as_slice();
+        let whole = parse_csv(bytes).unwrap();
+        let mut rows = CsvRows::new(std::io::Cursor::new(bytes));
+        let header = header_columns(rows.next_row().await.unwrap().unwrap()).unwrap();
+        let mut data = Vec::new();
+        while let Some(row) = rows.next_row().await.unwrap() {
+            data.push(align_row(row, header.len()));
+        }
+        assert_eq!(header, whole.columns);
+        assert_eq!(data, whole.rows);
+    }
+
+    #[tokio::test]
+    async fn 流式csv拒绝没闭合的引号() {
+        let rows = CsvRows::new(std::io::Cursor::new(&b"\"id,name\n1,alice"[..]));
+        let mut rows = rows;
+        let err = rows.next_row().await.unwrap_err();
+        assert!(format!("{err:?}").contains("没闭合的引号"));
     }
 }

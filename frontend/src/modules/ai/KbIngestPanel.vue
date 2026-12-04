@@ -116,6 +116,7 @@ const addFiles = async (fileList) => {
         title: f.name.replace(/\.[^.]+$/, ''),
         source: f.name,
         text,
+        file: f,
         phase: 'pending',
         inspect: null,
         polish: null,
@@ -187,7 +188,8 @@ const inspectDocs = async (list) => {
     d.phase = 'inspecting'
     busyText.value = t('kbx.inspecting', { name: d.source })
     try {
-      const res = await aiKbInspect({ text: d.text, source: d.source })
+      // 体检直接把 File 交给后端，正文不再塞进 JSON；text 仍留给本地分批/预览用
+      const res = await aiKbInspect({ file: d.file || undefined, text: d.file ? undefined : d.text, source: d.source })
       if (res?.success === false) throw new Error(res.message || t('kbx.inspectFailed'))
       d.inspect = res
       d.phase = res.suitable ? 'ready' : 'rejected'

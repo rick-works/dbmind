@@ -606,6 +606,8 @@
     :logs="exportTask.logs"
     :canceling="exportTask.canceling"
     :backgroundable="true"
+    :retryable="true"
+    @retry="exportTask.retry()"
     @cancel="exportTask.cancel(selectedConnId || props.conn.id)"
     @close="exportTask.close"
   />
