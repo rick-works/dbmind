@@ -500,6 +500,17 @@ pub fn split_statements(sql: &str) -> Vec<String> {
                 }
             }
             State::SingleQuote => {
+                // mysqldump 默认用 `\'` 转义字符串里的单引号（不是 SQL 标准的 `''` 双写）。
+                // 不认它的话，每遇到一个 `\'` 引号状态就翻一次，攒到奇数次时数据里的
+                // 分号/换行关键字就会暴露在 Normal 态被切句 —— 真机：341 MB dump 的
+                // 一条 5.5 MB INSERT 从 JSON 字符串中间被劈成两条，第二条开头不是
+                // `INSERT INTO` 而是 `'{"…"`，服务端报「SQL syntax error near '{"…'」。
+                if c == '\\' && matches!(chars.get(i + 1), Some('\\' | '\'' | '"' | '`')) {
+                    cur.push(c);
+                    cur.push(chars[i + 1]);
+                    i += 2;
+                    continue;
+                }
                 cur.push(c);
                 if c == '\'' {
                     // SQL 里的 '' 是转义的单引号，不结束字符串
@@ -517,6 +528,12 @@ pub fn split_statements(sql: &str) -> Vec<String> {
                 }
             }
             State::DoubleQuote => {
+                if c == '\\' && matches!(chars.get(i + 1), Some('\\' | '\'' | '"' | '`')) {
+                    cur.push(c);
+                    cur.push(chars[i + 1]);
+                    i += 2;
+                    continue;
+                }
                 cur.push(c);
                 if c == '"' {
                     // "" 是转义的双引号（PG/标准 SQL 的标识符写法），不结束
@@ -531,6 +548,12 @@ pub fn split_statements(sql: &str) -> Vec<String> {
                 }
             }
             State::Backtick => {
+                if c == '\\' && matches!(chars.get(i + 1), Some('\\' | '\'' | '"' | '`')) {
+                    cur.push(c);
+                    cur.push(chars[i + 1]);
+                    i += 2;
+                    continue;
+                }
                 cur.push(c);
                 if c == '`' {
                     // `` 是转义的反引号（MySQL 标识符），不结束
@@ -1579,6 +1602,17 @@ mod tests {
         assert_eq!(split_statements("# DROP TABLE x;\nSELECT 1;").len(), 1);
         assert_eq!(split_statements("#foo;").len(), 1);
         assert_eq!(classify("# note\nSELECT 1"), StatementKind::Read);
+    }
+
+    /// mysqldump 用反斜杠转义引号：字符串里的 `;` 不能被当成语句结束。
+    /// 前端 `utils/sqlSplit.js` 必须有同一条规则，否则编辑器会显示不同的条数。
+    #[test]
+    fn backslash_escaped_quotes_keep_semicolons_inside_strings() {
+        let parts = split_statements("INSERT INTO t VALUES (1,'a\\'b;c', 2); SELECT 1;");
+        assert_eq!(parts.len(), 2, "{parts:?}");
+        assert!(parts[0].contains("a\\'b;c"));
+        let parts = split_statements("SELECT \"a\\\"b;c\"; SELECT 2;");
+        assert_eq!(parts.len(), 2, "{parts:?}");
     }
 
     /// 复杂 SQL 不能被切碎（前端 `sqlcomplex-check.mjs` 是同一批用例）。

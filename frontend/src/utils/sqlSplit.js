@@ -187,6 +187,10 @@ export function splitSqlStatementRanges(sql) {
       continue
     }
     if (quote) {
+      // mysqldump 用 `\'` 转义字符串里的单引号（不是 SQL 标准的 `''` 双写）。
+      // 不跳过转义字符的话状态会翻反，数据里的分号被当成语句结束 ——
+      // 后端 crates/dbmind-core/src/sql.rs 的同一条规则，两边条数必须一致。
+      if (ch === '\\' && (next === quote || next === '\\')) { i += 2; continue }
       if (ch === quote) {
         if (next === quote) i += 2 // 转义引号 '' / ""
         else {
