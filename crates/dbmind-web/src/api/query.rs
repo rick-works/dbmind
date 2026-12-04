@@ -16,7 +16,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::Json;
 use dbmind_core::{AccessContext, DbMindEngine, QueryOptions, QueryRequest, TxAction};
 use serde_json::{json, Value};
@@ -685,31 +685,87 @@ pub async fn cancel(State(state): State<AppState>, Path(execution_id): Path<Stri
     })))
 }
 
+/// 「执行 SQL 文件」单次上传的上限（字节）。
+///
+/// 为什么需要：抽 `Json<Value>` 的默认体上限是 **2 MB**，而数据库导出的 dump 动辄几百 MB。
+/// 2026-12-04 用户拖入 341 MB 的 `dump-ods-*.sql` 就报「网络请求失败，请检查网络连接」——
+/// 服务端读到 2 MB 就 413 掐断连接，浏览器侧只看得到连接被断，看不出真实原因。
+///
+/// 上限不能去掉：文件仍是整份进内存切句（`split_statements` 收 `&str`），
+/// 10 GB 的脚本会先把内存吃光，给出明确提示比 OOM 好。
+pub const RUN_FILE_LIMIT: usize = 1024 * 1024 * 1024;
+
 /// `POST /api/{m}/query/run-file-task/{id}` —— 执行 SQL 文件（逐句、有进度、可取消）。
+///
+/// 两种投递方式：
+/// - `application/json`：`{sql|content|text, database, stopOnError}`，小脚本/老调用方；
+/// - 其它（前端现在用 `application/octet-stream`）：请求体就是 .sql 原文，
+///   `database` / `stopOnError` 走查询串。**大文件必须走这条** —— 341 MB 拼成 JSON
+///   字符串要多占一份内存，`Json<Value>` 还会把整份内容解析成语法树，峰值翻几倍。
 pub async fn run_file_start(
     State(state): State<AppState>,
     Path(id): Path<String>,
-    Json(body): Json<Value>,
+    Query(query): Query<HashMap<String, String>>,
+    req: axum::extract::Request,
 ) -> XResult<Json<Value>> {
-    let sql = body
-        .get("sql")
-        .or_else(|| body.get("content"))
-        .or_else(|| body.get("text"))
-        .and_then(Value::as_str)
+    let content_type = req
+        .headers()
+        .get(axum::http::header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
         .unwrap_or_default()
-        .to_string();
+        .to_ascii_lowercase();
+    // 路由上没有 DefaultBodyLimit，`to_bytes` 的 limit 就是唯一的闸门
+    let body = axum::body::to_bytes(req.into_body(), RUN_FILE_LIMIT)
+        .await
+        .map_err(|_| {
+            XError::bad_request(format!(
+                "SQL 文件过大：单次最多 {} MB，请拆分后再执行",
+                RUN_FILE_LIMIT / 1024 / 1024
+            ))
+        })?;
+
+    let (sql, database, stop_on_error) = if content_type.contains("json") {
+        let value: Value = serde_json::from_slice(&body)
+            .map_err(|e| XError::bad_request(format!("请求体不是合法的 JSON：{e}")))?;
+        let sql = value
+            .get("sql")
+            .or_else(|| value.get("content"))
+            .or_else(|| value.get("text"))
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_string();
+        let database = value
+            .get("database")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_string();
+        let stop = value
+            .get("stopOnError")
+            .and_then(Value::as_bool)
+            .unwrap_or(true);
+        (sql, database, stop)
+    } else {
+        // 直接复用上传的字节缓冲，不做二次拷贝（`String::from_utf8` 收 Vec 不复制）
+        let text = String::from_utf8(Vec::from(body)).map_err(|_| {
+            XError::bad_request("SQL 文件不是 UTF-8 编码，请先转成 UTF-8 再执行")
+        })?;
+        let database = query.get("database").cloned().unwrap_or_default();
+        let stop = query
+            .get("stopOnError")
+            .map(|v| v != "false" && v != "0")
+            .unwrap_or(true);
+        (text, database, stop)
+    };
+    // MySQL 客户端导出的文件可能带 UTF-8 BOM，不剥掉第一条语句会变成「\u{feff}-- …」
+    let sql = match sql.strip_prefix('\u{feff}') {
+        Some(rest) => rest.to_string(),
+        None => sql,
+    };
     if sql.trim().is_empty() {
         return Err(XError::bad_request("没有收到 SQL 内容"));
     }
-    let stop_on_error = body.get("stopOnError").and_then(Value::as_bool).unwrap_or(true);
     let record = require_record(&state, &id).await?;
     crate::api::driver::ensure_installed(&state, record.kind()).await?;
-    // 文件里的语句也按用户选中的库执行
-    let database = body
-        .get("database")
-        .and_then(Value::as_str)
-        .unwrap_or_default()
-        .to_string();
     let target = crate::api::scope::resolve(&state, &id, &database).await?;
     let dialect = crate::api::dialect::Dialect::new(record.kind());
     let (_, schema) = crate::api::meta::split_db_schema(&database, &dialect);
@@ -764,6 +820,37 @@ fn run_statements(
     statements: Vec<String>,
     stop_on_error: bool,
 ) {
+    // 整个文件跑在**这条任务专用**的会话上（不再与编辑器共用 `ui:上游`）：
+    // ① 文件里的 SET / 用户变量 / 临时表不会串进编辑器那条会话；
+    // ② 收尾能只关掉这一条泳道。
+    let session = format!("runfile:{task_id}");
+    run_statements_on(
+        engine.clone(),
+        task_id,
+        connection.clone(),
+        schema,
+        statements,
+        stop_on_error,
+        session.clone(),
+    );
+    // mysqldump 的写法是 `LOCK TABLES … WRITE` → INSERT → `UNLOCK TABLES`；
+    // 中途失败或用户取消就到不了 UNLOCK，表锁会挂回池里变成一条**空闲会话**。
+    // 实测后果：之后连 `drop database` 都卡在「Waiting for schema metadata lock」上，
+    // 而且在连接池回收它之前一直不解。任务收尾直接关掉这条泳道 ——
+    // 会话一断，服务端就会释放它的表锁与未提交事务。
+    let _ = engine.disconnect_lanes(&connection, &format!("s={session}"));
+}
+
+#[allow(clippy::too_many_arguments)]
+fn run_statements_on(
+    engine: std::sync::Arc<DbMindEngine>,
+    task_id: String,
+    connection: String,
+    schema: Option<String>,
+    statements: Vec<String>,
+    stop_on_error: bool,
+    session: String,
+) {
     let total = statements.len();
     let mut failures = 0usize;
     for (index, statement) in statements.iter().enumerate() {
@@ -801,7 +888,9 @@ fn run_statements(
                     timeout_ms: 300_000,
                 },
                 execution_id: Some(execution_id),
-                session: Some("ui:上游".to_string()),
+                // 任务专用的会话键：整份文件共用一条连接（SET 变量/临时表才有意义），
+                // 又不会和编辑器里的 `ui:上游` 抢同一会话
+                session: Some(session.clone()),
                 // 「执行 SQL 文件」也是用户从编辑器发起的（与多段执行同一口径）：要进历史
                 internal: false,
             },
@@ -822,8 +911,12 @@ fn run_statements(
                     }
                     Err(err) => {
                         failures += 1;
-                        task.logs
-                            .push(format!("[{}/{total}] 失败：{}", index + 1, err.message));
+                        let mut line = format!("[{}/{total}] 失败：{}", index + 1, err.message);
+                        if let Some(hint) = packet_hint(&err.message) {
+                            line.push_str("；提示：");
+                            line.push_str(hint);
+                        }
+                        task.logs.push(line);
                         task.done = index;
                         // 带着「是否用户点了停止」一起走：取消打断在途语句时 JDBC 会抛
                         // 「查询已取消」，那不是执行出错 —— 收尾要落 canceled 而不是 error
@@ -840,6 +933,10 @@ fn run_statements(
                 return;
             }
             if stop_on_error {
+                let message = match packet_hint(&message) {
+                    Some(hint) => format!("{message}（{hint}）"),
+                    None => message,
+                };
                 finish_task(&task_id, "error", &message);
                 return;
             }
@@ -859,6 +956,18 @@ fn run_statements(
         );
     } else {
         finish_task(&task_id, "success", &format!("全部完成：{total} 条"));
+    }
+}
+
+/// 目标库的 `max_allowed_packet` 比单条语句还小时，驱动只抛一串数字和英文变量名
+///（`Packet for query is too large (5,488,136 > 4,194,304)`），用户看不出该改哪里。
+/// 2026-12-04 真机：MySQL 5.7 默认 4 MB，dump 里最大的一条 INSERT 有 5.2 MB，
+/// 跑到第 321/323 条才失败，日志里全是 OK，最后一行才冒出这句。
+fn packet_hint(message: &str) -> Option<&'static str> {
+    if message.contains("Packet for query is too large") {
+        Some("目标库的 max_allowed_packet 小于这条语句的体积，请在服务端调大 max_allowed_packet（如 64M）后重试，或用更小的批量重新导出")
+    } else {
+        None
     }
 }
 
@@ -986,6 +1095,14 @@ mod paging_tests {
         assert_ne!(a, b, "同一毫秒、同样语句数的两个文件必须拿到不同任务 id");
         assert!(a.starts_with("sqlfile_"));
         assert!(a.ends_with("_12"));
+    }
+
+    #[test]
+    fn 超包错误带上可操作提示() {
+        // 2026-12-04 真机原文（MySQL 5.7 默认 4 MB，dump 里最大的一条 INSERT 5.2 MB）
+        let raw = "Packet for query is too large (5,488,136 > 4,194,304). You can change this value on the server by setting the 'max_allowed_packet' variable.";
+        assert!(packet_hint(raw).is_some(), "这句必须翻译成用户能照做的提示");
+        assert!(packet_hint("Duplicate entry '1' for key 'PRIMARY'").is_none());
     }
 
     #[test]

@@ -75,8 +75,9 @@ const run = async () => {
   const db = props.database
   if (!file.value || !db) return
   try {
-    const text = await file.value.text()
-    await sqlFileTask.start(props.conn?.id, { sql: text, database: db }, {
+    // 不要把文件读成字符串再提交：几百 MB 的 dump 会既撑爆页面内存，
+    // 又撞上后端的请求体上限（表现是「网络请求失败」，看不出真因）
+    await sqlFileTask.start(props.conn?.id, { file: file.value, database: db }, {
       title: `${props.conn?.name || ''} / ${db} · ${file.value?.name || ''}`
     })
   } catch (e) {

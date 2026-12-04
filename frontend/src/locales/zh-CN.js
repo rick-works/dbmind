@@ -996,6 +996,7 @@ export default {
   'ixf.rebuildTip': '编辑索引将先删除旧索引再按新配置重建（DROP + CREATE）',
   'usf.preparing': '准备',
   'usf.submitting': '正在提交任务…',
+  'usf.uploading': '正在上传 SQL 文件',
   'usf.done': '执行完成',
   'usf.canceled': '已取消执行',
   'usf.failed': '执行失败：{detail}',

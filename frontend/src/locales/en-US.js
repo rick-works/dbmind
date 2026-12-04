@@ -980,6 +980,7 @@ export default {
   'ixf.rebuildTip': 'Editing an index drops the old one and rebuilds it from the new settings (DROP + CREATE)',
   'usf.preparing': 'Preparing',
   'usf.submitting': 'Submitting the task…',
+  'usf.uploading': 'Uploading the SQL file',
   'usf.done': 'Finished',
   'usf.canceled': 'Execution cancelled',
   'usf.failed': 'Execution failed: {detail}',

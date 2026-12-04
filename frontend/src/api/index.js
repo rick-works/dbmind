@@ -1019,6 +1019,24 @@ export const savePathSettings = (payload) => http.put('/api/settings/paths', pay
 
 // 执行 SQL 文件（异步任务模式）：逐语句执行，实时进度/日志，可取消
 export const runSqlFileStart = async (id, payload) => { const b = await baseOf(id); return http.post(`${b}/query/run-file-task/${id}`, payload).then(r => r.data) }
+/**
+ * 大文件投递：请求体就是 .sql 原文（application/octet-stream），库名/选项走查询串。
+ * 不要走上面的 JSON 封装 —— 几百 MB 的 dump 读成字符串再 JSON 化要额外占两三份内存，
+ * 而且后端默认请求体上限只有 2 MB，会和 413 撞成「网络请求失败」。
+ * timeout: 0 表示不限时：传一半被超时打断比报错更糟。
+ */
+export const runSqlFileUpload = async (id, file, opts = {}) => {
+  const b = await baseOf(id)
+  const q = new URLSearchParams()
+  if (opts.database) q.set('database', opts.database)
+  if (opts.stopOnError === false) q.set('stopOnError', 'false')
+  const qs = q.toString()
+  return http.post(`${b}/query/run-file-task/${id}${qs ? `?${qs}` : ''}`, file, {
+    headers: { 'Content-Type': 'application/octet-stream' },
+    timeout: 0,
+    onUploadProgress: opts.onUploadProgress
+  }).then(r => r.data)
+}
 export const runSqlFileStatus = async (id, taskId) => { const b = await baseOf(id); return http.get(`${b}/query/run-file-task/status/${taskId}`).then(r => r.data) }
 export const runSqlFileCancel = async (id, taskId) => { const b = await baseOf(id); return http.post(`${b}/query/run-file-task/cancel/${taskId}`).then(r => r.data) }
 

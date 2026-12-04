@@ -2,7 +2,7 @@ import { ref, reactive } from 'vue'
 
 import { t } from './i18n'
 import { ElMessage } from 'element-plus'
-import { runSqlFileStart, runSqlFileStatus, runSqlFileCancel } from '../api'
+import { runSqlFileStart, runSqlFileUpload, runSqlFileStatus, runSqlFileCancel } from '../api'
 import { errMsg } from './errMsg'
 import { createPollGuard } from './pollGuard'
 import { addBgTask, setBgTaskStatus } from '../modules/sync/backgroundTasks'
@@ -96,13 +96,33 @@ export function useSqlFileTask() {
   /**
    * 提交「执行 SQL 文件」任务。opts.title：任务中心里显示的名字（一般带连接/库/文件名）。
    * 提交成功即登记到任务中心 —— 几百 MB 的脚本要跑很久，关掉弹窗不该等于放弃它。
+   *
+   * payload 两种形态：
+   * - `{ file: File, database }`：文件原件直传（大 dump 必须走这条，见 api 里的 runSqlFileUpload）；
+   * - `{ sql: '…', database }`：小脚本走 JSON（老调用方）。
    */
   const start = async (id, payload, opts = {}) => {
     connId.value = id
     reset()
     visible.value = true
     try {
-      const res = await runSqlFileStart(id, payload)
+      let res
+      if (payload && payload.file) {
+        // 上传期间给个真实进度：几百 MB 在 U 盘/网络盘上读起来并不快，
+        // 一直停在「正在提交任务…」会让人以为卡死
+        const onUploadProgress = (e) => {
+          if (!e || !e.total) return
+          phase.value = `${t('usf.uploading')} ${Math.round((e.loaded / e.total) * 100)}%`
+        }
+        phase.value = t('usf.uploading')
+        res = await runSqlFileUpload(id, payload.file, {
+          database: payload.database,
+          stopOnError: payload.stopOnError,
+          onUploadProgress
+        })
+      } else {
+        res = await runSqlFileStart(id, payload)
+      }
       if (!res.success || !res.taskId) {
         throw new Error(res.message || t('usf.submitFailed'))
       }
