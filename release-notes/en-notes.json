@@ -846,5 +846,10 @@
     "Each change card lists the read-only results actually collected after execution as verification evidence, and the request log gained a Decisions tab.",
     "Whole-database export and transfer log \"table X written, N rows\" per table, and a polling bug that left export dialog logs frozen and the final file unwritten is fixed.",
     "Whole-database dump is easier to use: object types are now tabs with selected/total counts and multi-column lists; output writes tables before views and routines; DROP IF EXISTS now covers tables, views, procedures, functions, triggers and events; dumping only views or only functions no longer fails with a missing-parameter error."
+  ],
+  "v2.4.2": [
+    "The SQL editor now suggests column names right after WHERE / ON / HAVING: table aliases are respected, and column metadata is cached per connection + database + table so the first keystroke no longer waits for a full load.",
+    "Copy as SELECT is available for single cells and selections in SQL result grids and table data: single values use =, multiple values use IN (...), NULL uses IS NULL, and multiple columns are joined with AND.",
+    "For multi-statement results, Copy as INSERT / UPDATE / DELETE now uses the table of the active result set instead of the first table in the whole editor."
   ]
 }
