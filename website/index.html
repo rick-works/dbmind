@@ -1470,14 +1470,34 @@
     <h2 class="sec-title reveal" data-eyebrow="RELEASES">版本</h2>
 
     <div class="rel-timeline">
-      <!-- v2.4.1（最新） -->
+      <!-- v2.4.2（最新） -->
+      <article class="rel-item reveal">
+        <div class="rel-rail"><span class="rel-dot"></span></div>
+        <div class="rel-body">
+          <div class="rel-head">
+            <span class="rel-ver">v2.4.2</span>
+            <span class="rel-tag tag-patch">修订版</span>
+            <span class="rel-tag tag-latest">最新</span>
+            <span class="rel-date">2026-12-11</span>
+          </div>
+          <ul class="rel-notes">
+            <li><b>SQL 编辑器字段补全</b>：WHERE / ON / HAVING 之后直接提示字段名，带表别名时按别名给候选；列元数据按「连接 + 库 + 表」缓存，首次输入不再等整表加载。</li>
+            <li><b>复制为 SELECT</b>：SQL 结果区与表数据视图的单格、框选「复制为」新增 SELECT —— 单值用 =、多值用 IN (...)、NULL 用 IS NULL、多列用 AND 拼接。</li>
+            <li><b>多语句结果取对表名</b>：多段 SQL 执行后，INSERT / UPDATE / DELETE 使用当前结果段对应的表，不再误用整篇 SQL 里的第一张表。</li>
+          </ul>
+          <div class="rel-links">
+            <a class="btn btn-primary" href="https://gitee.com/rick-works/dbmind/releases/tag/v2.4.2" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://gitee.com/rick-works/dbmind/releases/tag/v2.4.2" target="_blank" rel="noopener">下载 v2.4.2</a>
+          </div>
+        </div>
+      </article>
+      <!-- v2.4.1 -->
       <article class="rel-item reveal">
         <div class="rel-rail"><span class="rel-dot"></span></div>
         <div class="rel-body">
           <div class="rel-head">
             <span class="rel-ver">v2.4.1</span>
             <span class="rel-tag tag-patch">修订版</span>
-            <span class="rel-tag tag-latest">最新</span>
             <span class="rel-date">2026-12-04</span>
           </div>
           <ul class="rel-notes">

@@ -2420,7 +2420,7 @@ export default {
   'settings.about.rel1.level': 'patch',
   'settings.about.rel1.date': '2026-12-11',
   'settings.about.rel1.note1': 'The SQL editor now suggests column names right after WHERE / ON / HAVING: table aliases are respected, and column metadata is cached per connection + database + table so the first keystroke no longer waits for a full load.',
-  'settings.about.rel1.note2': 'Copy as SELECT is available for single cells and selections in SQL result grids and table data: single values use `=`, multiple values use `IN (...)`, NULL uses `IS NULL`, and multiple columns are joined with `AND`.',
+  'settings.about.rel1.note2': 'Copy as SELECT is available for single cells and selections in SQL result grids and table data: single values use =, multiple values use IN (...), NULL uses IS NULL, and multiple columns are joined with AND.',
   'settings.about.rel1.note3': 'For multi-statement results, Copy as INSERT / UPDATE / DELETE now uses the table of the active result set instead of the first table in the whole editor.',
   'settings.about.rel2.version': 'v2.4.1',
   'settings.about.rel2.level': 'patch',
