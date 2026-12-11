@@ -3822,7 +3822,7 @@ const applyThread = async (id) => {
     ]
     for (const id of ids) if (id && !verificationById.has(id)) verificationById.set(id, evidence)
   }
-  messages.value = rows.map(row => {
+  const built = rows.map(row => {
     // 落库时把技能名写进 meta.skills、智能体的工具轨迹与变更单写进 meta.steps/changes；
     // 老消息没有 meta（null）就没有这些
     const meta = row.meta && typeof row.meta === 'object' ? row.meta : null
@@ -3882,6 +3882,71 @@ const applyThread = async (id) => {
       waiting: chgCards.some((c) => c.status === 'pending' && !c.skipped)
     }
   })
+
+  // 审批后续跑在服务端是**新追加**的一条 assistant 消息，但界面上它一直接在
+  // 原气泡的同一条 timeline 里（continueJob 就是在原 msg 上往下 push）。照单直译
+  // 会多出一个全是工具块的助手气泡 —— 用户看到的就是「关掉再开，消息结构变了」。
+  // 这里把 resumed 消息并回前一条助手消息：后端为续跑重放了首跑步骤，
+  // 只取重放之外真正新增的步骤、变更单与结论，顺序与实时界面一致。
+  const merged = []
+  let lastAssistant = null
+  let lastAssistantSteps = 0
+  for (let i = 0; i < built.length; i += 1) {
+    const row = rows[i]
+    const m = built[i]
+    const meta = row.meta && typeof row.meta === 'object' ? row.meta : null
+    const allSteps = Array.isArray(meta?.steps) ? meta.steps : []
+    if (row.role === 'assistant' && meta?.resumed && lastAssistant) {
+      const tl = lastAssistant.timeline || (lastAssistant.timeline = [])
+      if (!tl.some((p) => p.kind === 'divider')) tl.push({ kind: 'divider' })
+      // 续跑这轮的叙述按轮次落在工具前面；首跑的 meta.texts 不在这里，
+      // 没有叙述时至少保留新增工具与结论，不再出现「十几个裸工具块」的假结构。
+      const saidByRound = new Map()
+      for (const one of (Array.isArray(meta?.texts) ? meta.texts : [])) {
+        const text = typeof one?.text === 'string' ? one.text.trim() : ''
+        if (text) saidByRound.set(Number(one.round) || 0, text)
+      }
+      const saidRounds = new Set()
+      const freshSteps = allSteps.slice(Math.min(lastAssistantSteps, allSteps.length))
+      for (const s of freshSteps) {
+        const round = Number(s.round) || 0
+        if (!saidRounds.has(round) && saidByRound.has(round)) {
+          tl.push({ kind: 'think', text: saidByRound.get(round) })
+          saidRounds.add(round)
+        }
+        tl.push({ kind: 'tool', ...s })
+      }
+      const freshCards = (m.changes || []).filter(
+        (c) => !(lastAssistant.changes || []).some((old) => old.id === c.id)
+      )
+      if (freshCards.length) {
+        lastAssistant.changes = [...(lastAssistant.changes || []), ...freshCards]
+        // 卡片落在结论前：过程 → 单子 → 结论，和流式阶段同一口径
+        let at = tl.length
+        for (let j = tl.length - 1; j >= 0; j -= 1) {
+          if (tl[j].kind === 'text') { at = j; break }
+        }
+        tl.splice(at, 0, ...freshCards.map((c) => ({ kind: 'change', change: c })))
+      }
+      if (m.content) tl.push({ kind: 'text', text: m.content })
+      lastAssistant.content = [lastAssistant.content, m.content].filter(Boolean).join('\n\n')
+      lastAssistant.usage = addUsage(lastAssistant.usage, m.usage)
+      lastAssistant.jobId = m.jobId || lastAssistant.jobId
+      lastAssistant.waiting = (lastAssistant.changes || []).some((c) => c.status === 'pending' && !c.skipped)
+      if (lastAssistant.changes?.length) {
+        attachVerification(lastAssistant, Array.isArray(meta?.verification) ? meta.verification : [])
+      }
+      lastAssistantSteps = allSteps.length
+      continue
+    }
+    merged.push(m)
+    if (row.role === 'assistant') {
+      lastAssistant = m
+      lastAssistantSteps = allSteps.length
+    }
+  }
+  messages.value = merged
+
   // 换记录时退出编辑态（编辑框是按下标挂的，换了内容就会挂错）
   editingIndex.value = -1
   scrollBottom()
