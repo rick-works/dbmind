@@ -2511,9 +2511,16 @@ const resIdentPart = (part) => {
   return `"${part.replace(/"/g, '""')}"`
 }
 const resIdent = (name) => String(name || '').split('.').map(resIdentPart).join('.')
-// 从编辑器 SQL 中尽力猜出表名，猜不到用占位符（查询结果可能来自多表 JOIN）
+// 当前结果集对应的那条 SQL：批量结果取当前结果段的原文，单条结果取本次实际执行的 SQL。
+// 绝不能读整篇 sql.value —— 多语句脚本里「执行第二条」时它会把第一条的 FROM 当成表名。
+const resultSourceSql = () => {
+  const item = resultItems.value[activeResultIdx.value]
+  return item && (item.segmentSql || item.res?.sql)
+    || resMaskSql.value || lastExecSql || sql.value || ''
+}
+// 从**当前结果对应的 SQL** 猜表名，猜不到用占位符（查询结果可能来自多表 JOIN）
 const guessTableName = () => {
-  const s = String(sql.value || '').replace(/\s+/g, ' ')
+  const s = String(resultSourceSql()).replace(/\s+/g, ' ')
   const m = /\bfrom\s+([`"[\].\w]+)/i.exec(s)
   return m ? m[1].replace(/[`"[\]]/g, '') : 'your_table'
 }
@@ -2884,6 +2891,31 @@ const copyResDelete = () => {
   const sql = rows.map(r => `DELETE FROM ${resIdent(table)} WHERE ${cols.map(c => `${resIdent(c)} = ${resSqlVal(r[c])}`).join(' AND ')};`).join('\n')
   writeClipboard(sql, t('sqlq.copyDelete', { n: rows.length, table: table }))
 }
+// 复制为 SELECT：选中列逐列生成条件；单值 =，多值 IN，NULL 走 IS NULL。
+// 不按行拆成多条语句 —— 多值列合并成 IN 正是用户要的「条件自行判断」。
+const copyResSelect = () => {
+  const { rows, cols } = resCtxSelection()
+  if (!rows.length || !cols.length) { ElMessage.warning(t('sqlq.nothingToCopy')); return }
+  const table = guessTableName()
+  const conds = cols.map(c => {
+    const hasNull = rows.some(r => r[c] === null || r[c] === undefined)
+    const vals = []
+    for (const r of rows) {
+      const v = r[c]
+      if (v === null || v === undefined) continue
+      const lit = resSqlVal(v)
+      if (!vals.includes(lit)) vals.push(lit)
+    }
+    const ident = resIdent(c)
+    let cond = !vals.length ? `${ident} IS NULL`
+      : vals.length === 1 ? `${ident} = ${vals[0]}`
+        : `${ident} IN (${vals.join(', ')})`
+    if (hasNull && vals.length) cond = `(${cond} OR ${ident} IS NULL)`
+    return cond
+  })
+  const selectSql = `SELECT * FROM ${resIdent(table)} WHERE ${conds.join(' AND ')};`
+  writeClipboard(selectSql, t('common.copied'))
+}
 // 复制表头（列名）：有选中的列就复制选中的，否则复制右键那一列。
 // 多列用制表符分隔 —— 与 Excel 一致，粘到 Excel 里是横向多个单元格（不是一整串文本）
 const copyColHeader = () => {
@@ -2937,6 +2969,7 @@ const openResCtx = (x, y, rowIdx, col, from = 'cell') => {
     { label: 'JSON', command: 'copy-json' },
     { label: 'MARKDOWN', command: 'copy-markdown' },
     { label: 'IN (...)', command: 'copy-in-list' },
+    { label: 'SELECT', command: 'copy-select' },
     { label: 'INSERT', command: 'copy-insert' },
     { label: 'UPDATE', command: 'copy-update' },
     { label: 'DELETE', command: 'copy-delete' }
@@ -3012,6 +3045,7 @@ const onResultCtxItem = (item) => {
     case 'copy-col-header': copyColHeader(); break
     case 'copy-csv': copyResCtx('csv'); break
     case 'copy-json': copyResCtx('json'); break
+    case 'copy-select': copyResSelect(); break
     case 'copy-insert': copyResCtx('insert'); break
     case 'copy-update': copyResCtx('update'); break
     case 'copy-markdown': copyResMarkdown(); break
@@ -3982,10 +4016,14 @@ const SQL_KEYWORDS = [
 const monacoProviders = []
 
 // ===== 列名懒加载缓存：补全「表.列」与「引用到的表的列」用 =====
-// 键 = 小写表名。不在建库时预取全部列（几百张表就是几百次请求），谁被点号/被
-// FROM 引用到了才取谁，取一次终身缓存
+// 键 = 连接|库|小写表名：同名表跨库/跨连接不能共用列清单
 const columnsCache = {}
-const columnsLoading = new Set()
+const columnsLoading = new Map()
+const colKey = (table) => [
+  selectedConnId.value || props.conn?.id || '',
+  selectedDatabase.value || props.database || '',
+  String(table || '').toLowerCase()
+].join('|')
 
 // ===== 库名. 前缀补全：该库的表/视图/存储过程/函数/触发器 =====
 // 键 = `${connId}:${db}`。首触发现场拉（表/视图 + 例程 + 触发器三路并发，不阻塞本轮），
@@ -4019,19 +4057,27 @@ const loadDbObjects = (cid, db) => {
   return entry
 }
 const loadColumns = (table) => {
-  const key = String(table || '').toLowerCase()
-  if (!key || columnsCache[key] || columnsLoading.has(key)) return
-  columnsLoading.add(key)
-  listColumns(selectedConnId.value || props.conn?.id, selectedDatabase.value || props.database, table)
+  const name = String(table || '')
+  if (!name) return Promise.resolve([])
+  const key = colKey(table)
+  if (columnsCache[key]) return Promise.resolve(columnsCache[key])
+  if (columnsLoading.has(key)) return columnsLoading.get(key)
+  // 返回 Promise：WHERE 后的裸列名补全会 await 它，首字符输入就能看到真实列；
+  // 点号级联仍走同步读缓存，不为每次输入阻塞。
+  const pending = listColumns(selectedConnId.value || props.conn?.id, selectedDatabase.value || props.database, table)
     .then((cols) => {
       columnsCache[key] = (Array.isArray(cols) ? cols : [])
         .map((c) => (typeof c === 'string' ? c : c.name || c.columnName))
         .filter(Boolean)
+      return columnsCache[key]
     })
     .catch((e) => {
       console.warn('[sqlq] 列名补全缓存预热失败（只影响自动补全）：', table, e?.message || e)
+      return []
     })
     .finally(() => columnsLoading.delete(key))
+  columnsLoading.set(key, pending)
+  return pending
 }
 
 // ON 子句关联列提示：把与「JOIN 另一侧表」**同名的列**排到最前（大概率是外键），
@@ -4049,7 +4095,7 @@ const decorateOnColumns = (cols, lineText, typedPrefix, aliasMap) => {
     || (tableNames.value.find((x) => String(x).toLowerCase() === p) || p)
   if (!other) return { list: cols.map(plain), otherPrefix: null, onStartCol: 0 }
   loadColumns(other)
-  const oc = columnsCache[String(other).toLowerCase()]
+  const oc = columnsCache[colKey(other)] || []
   let list = cols.map(plain)
   if (oc && oc.length) {
     const os = new Set(oc.map((c) => String(c).toLowerCase()))
@@ -4099,7 +4145,7 @@ const onEditorMount = (editor) => {
     monacoProviders.push(monaco.languages.registerCompletionItemProvider('sql', {
       // 仅在点号/冒号处强制触发（点号=库.schema.表 级联，冒号=模板变量）；避免输入空格/换行时无谓弹出
       triggerCharacters: ['.', ':'],
-      provideCompletionItems: (model, position) => {
+      provideCompletionItems: async (model, position) => {
         const word = model.getWordUntilPosition(position)
         const range = {
           startLineNumber: position.lineNumber,
@@ -4185,11 +4231,11 @@ const onEditorMount = (editor) => {
             objs.triggers.forEach((n) => push(n, 'Event', t('tree.cat.triggers')))
             return { suggestions }
           }
-          const tableHit = tableNames.value.find((tn) => String(tn).toLowerCase() === prefix)
-            || Object.keys(columnsCache).find((k) => k === prefix)
+          const tableHit = tableNames.value.find((tn) => String(tn).toLowerCase() === String(prefix).toLowerCase())
+            || (Object.keys(columnsCache).some((k) => k.endsWith('|' + String(prefix).toLowerCase())) ? prefix : null)
           if (tableHit) {
             loadColumns(tableHit)
-            const colDeco = decorateOnColumns(columnsCache[prefix] || [], lineText, prefix, aliasMap)
+            const colDeco = decorateOnColumns(columnsCache[colKey(tableHit)] || [], lineText, prefix, aliasMap)
             colDeco.list.forEach((c) => suggestions.push({
               label: c.name,
               kind: monaco.languages.CompletionItemKind.Field,
@@ -4219,7 +4265,7 @@ const onEditorMount = (editor) => {
           const aliasTable = aliasMap[prefix]
           if (aliasTable) {
             loadColumns(aliasTable)
-            const colDeco = decorateOnColumns(columnsCache[String(aliasTable).toLowerCase()] || [], lineText, prefix, aliasMap)
+            const colDeco = decorateOnColumns(columnsCache[colKey(aliasTable)] || [], lineText, prefix, aliasMap)
             colDeco.list.forEach((c) => suggestions.push({
               label: c.name,
               kind: monaco.languages.CompletionItemKind.Field,
@@ -4293,12 +4339,12 @@ const onEditorMount = (editor) => {
           const base = name.split('.').pop()
           if (base) { nameSet.add(base); refTables.push(base) }
         })
-        // 引用到的表顺带懒加载列（不阻塞本次补全）
-        refTables.forEach(loadColumns)
-        // 已缓存的列并入主列表：写 SELECT 的字段清单时不用再打「表.」
+        // WHERE / SELECT 后的裸列名：首次现场等一次列元数据，后续走缓存。
+        // 旧实现 fire-and-forget，第一次弹补全时列还没到，用户只看到函数/关键字。
+        await Promise.allSettled(refTables.map(loadColumns))
         const seenCols = new Set()
-        refTables.forEach((t) => {
-          ;(columnsCache[String(t).toLowerCase()] || []).forEach((c) => {
+        refTables.forEach((tbl) => {
+          ;(columnsCache[colKey(tbl)] || []).forEach((c) => {
             if (seenCols.has(c)) return
             seenCols.add(c)
             suggestions.push({

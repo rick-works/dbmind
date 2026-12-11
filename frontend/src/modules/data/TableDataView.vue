@@ -1361,6 +1361,7 @@ const openCtxMenu = (x, y, row, col, from = 'cell') => {
     { label: 'JSON', command: 'copy-json' },
     { label: 'MARKDOWN', command: 'copy-markdown' },
     { label: 'IN (...)', command: 'copy-in-list' },
+    { label: 'SELECT', command: 'copy-select' },
     { label: 'INSERT', command: 'copy-insert' },
     { label: 'UPDATE', command: 'copy-update' },
     { label: 'DELETE', command: 'copy-delete' }
@@ -1425,6 +1426,7 @@ const openCtxMenu = (x, y, row, col, from = 'cell') => {
   } else {
     // —— 单元格操作（只放作用在这一格上的操作；行/列操作先选中行/列再右键） ——
     if (col) items.push({ label: t('mdk.copy'), command: 'copy-cell', shortcut: 'Ctrl+C' })
+    items.push({ label: t('sqlq.ctxCopyAs'), sub: formatSub })
     if (row && col && canEdit) {
       sep()
       items.push({ label: t('tdv.setNull'), command: 'set-null' })
@@ -1452,6 +1454,7 @@ const onCtxItem = (item) => {
     case 'copy-sel': copyLikeCtrlC(); break
     case 'copy-col-header': copyColHeader(); break
     case 'copy-csv': copyCtx('csv'); break
+    case 'copy-select': copyCtx('select'); break
     case 'copy-insert': copyCtx('insert'); break
     case 'copy-update': copyCtx('update'); break
     case 'copy-json': copyCtx('json'); break
@@ -1561,6 +1564,28 @@ const copyCtx = (mode) => {
   if (!rows.length || !cols.length) { ElMessage.warning(t('sqlq.nothingToCopy')); return }
   const table = props.table || 'table'
   const colList = cols.join(', ')
+  if (mode === 'select') {
+    // 选中列逐列生成条件：单值 =、多值 IN、NULL 走 IS NULL；多列之间用 AND。
+    const conds = cols.map(c => {
+      const hasNull = rows.some(r => r[c] === null || r[c] === undefined)
+      const vals = []
+      for (const r of rows) {
+        const v = r[c]
+        if (v === null || v === undefined) continue
+        const lit = sqlVal(v)
+        if (!vals.includes(lit)) vals.push(lit)
+      }
+      const ident = quoteIdent(c)
+      let cond = !vals.length ? `${ident} IS NULL`
+        : vals.length === 1 ? `${ident} = ${vals[0]}`
+          : `${ident} IN (${vals.join(', ')})`
+      if (hasNull && vals.length) cond = `(${cond} OR ${ident} IS NULL)`
+      return cond
+    })
+    const sql = `SELECT * FROM ${quoteIdent(table)} WHERE ${conds.join(' AND ')};`
+    writeClipboard(sql, t('common.copied'))
+    return
+  }
   if (mode === 'csv') {
     const esc = (s) => /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
     const lines = [cols.map(esc).join(',')]
