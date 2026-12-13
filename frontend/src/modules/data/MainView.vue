@@ -7022,6 +7022,23 @@ const toggleAi = () => {
 }
 
 /**
+ * 启动即摆出「AI 助手」页签（用户要求：每次打开软件都能直接看到它）。
+ * 只补不抢：刷新恢复出来的页签仍是原来那个活动页签，AI 助手只是挂在那儿；
+ * 全新启动（一张页签都没有）时它自然成为当前页签。已经开着就不重复插。
+ */
+const ensureAiStudioTab = () => {
+  const id = 'ai:studio'
+  if (!tabs.value.some(t => t.id === id)) {
+    tabs.value.push({ id, type: 'ai', label: t('empty.aiAssistant') })
+    globalTabState.value = {
+      ...globalTabState.value,
+      [id]: { open: true, index: tabs.value.length - 1 }
+    }
+  }
+  if (!activeTab.value) activeTab.value = id
+}
+
+/**
  * AI 助手输入框里的「斜杠命令」要求打开某个面板时由此接管。
  * 面板归属留在 MainView，AI 助手只发意图，避免两个组件互相耦合。
  */
@@ -9360,6 +9377,8 @@ onMounted(async () => {
       if (!tabs.value.some(t => t.id === g.id)) tabs.value.push({ ...g })
     }
   }
+  // 每次启动都摆出「AI 助手」页签：新开软件直接进 AI，刷新时只补不抢焦点
+  ensureAiStudioTab()
   // 静默预热（不 await）：延迟 2.5 秒再发，避开首屏渲染最忙的那一下。
   // 这一步让"用户手动点开第一条连接"从 5~10 秒变成 ~250ms —— 上面那条自动展开
   // 走的是同一条路，所以它仍要等一次冷启动（那本来就是"第一次"，绕不过去）。
