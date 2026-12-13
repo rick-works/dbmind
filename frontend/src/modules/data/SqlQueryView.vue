@@ -3014,8 +3014,16 @@ const openResCtx = (x, y, rowIdx, col, from = 'cell') => {
     items.push({ label: t('sqlq.ctxCopyAs'), sub: formatSub })
   } else {
     // —— 单元格操作（只放作用在这一格上的操作；行/列操作先选中行/列再右键） ——
+    // 与「表数据」页签保持一致：复制 / 复制为 ▸ / 编辑，单格也能拿到 SELECT、INSERT 等格式。
+    // 注意这里要自己取行：`row` 只存在于 onResultCtxItem 里，早先在 openResCtx 直接引用它
+    // 会抛 ReferenceError，导致单格右键「点了没反应」。
+    const cellRow = rowIdx >= 0 ? (result.value?.rows || [])[rowIdx] : null
     if (col) items.push({ label: t('mdk.copy'), command: 'copy-cell', shortcut: 'Ctrl+C' })
-    if (col && rowIdx >= 0 && row) items.push({ label: t('sqlq.ctxCellEdit'), command: 'cell-edit' })
+    items.push({ label: t('sqlq.ctxCopyAs'), sub: formatSub })
+    if (col && cellRow) {
+      sep()
+      items.push({ label: t('sqlq.ctxCellEdit'), command: 'cell-edit' })
+    }
   }
   // 全选/取消全选走 Ctrl+A 与表头复选框，不再占用右键菜单
   if (!items.length) return
