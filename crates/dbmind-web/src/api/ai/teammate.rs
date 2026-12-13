@@ -697,16 +697,41 @@ fn change_json(row: &AiChangeRow) -> Value {
     })
 }
 
+/// 取这张单子的反向语句；老记录里没存（或存的是空串）就按当前规则补算。
+/// 只生成文本，**不执行**；连接已经删掉、或确实反推不出来时返回 None。
+async fn undo_or_recompute(state: &AppState, row: &AiChangeRow) -> Option<String> {
+    if !row.undo_sql.trim().is_empty() {
+        return Some(row.undo_sql.clone());
+    }
+    if row.status != "applied" {
+        return None;
+    }
+    let record = require_record(state, &row.connection_id).await.ok()?;
+    crate::api::ai::action::undo_for(record.kind().key(), &row.sql)
+}
+
 /// `GET /api/ai/changes?status=` —— 变更单列表（默认全部，最近 100 张）。
 pub async fn change_list(
-    State(_state): State<AppState>,
+    State(state): State<AppState>,
     axum::extract::Query(query): axum::extract::Query<Value>,
 ) -> XResult<Json<Value>> {
     let status = query.get("status").and_then(Value::as_str).unwrap_or("");
     let rows = store()?.ai_change_list(Some(status), 100).unwrap_or_default();
+    // 历史记录里的 undo_sql 可能是空的（那时只认三种写法）：读的时候按当前规则补算一遍，
+    // 只生成文本、不执行任何语句 —— 这样老单子也能直接撤销，不用重新提一次。
+    let mut changes: Vec<Value> = Vec::with_capacity(rows.len());
+    for row in &rows {
+        let mut value = change_json(row);
+        if row.undo_sql.trim().is_empty() {
+            if let Some(undo) = undo_or_recompute(&state, row).await {
+                value["undoSql"] = json!(undo);
+            }
+        }
+        changes.push(value);
+    }
     Ok(Json(json!({
         "success": true,
-        "changes": rows.iter().map(change_json).collect::<Vec<_>>(),
+        "changes": changes,
     })))
 }
 
@@ -1290,11 +1315,14 @@ pub async fn change_undo(State(state): State<AppState>, Path(id): Path<String>) 
             change.status
         )));
     }
-    if change.undo_sql.trim().is_empty() {
-        return Err(XError::bad_request(
-            "这个动作没有可靠的反向语句，无法撤销 —— 请从备份恢复",
-        ));
-    }
+    let undo_sql = match undo_or_recompute(&state, &change).await {
+        Some(sql) => sql,
+        None => {
+            return Err(XError::bad_request(
+                "这个动作没有可靠的反向语句，无法撤销 —— 请从备份恢复",
+            ))
+        }
+    };
     if !store.ai_write_allowed() {
         return Err(XError::bad_request("总开关 safety.aiWriteEnabled 未开启"));
     }
@@ -1302,16 +1330,16 @@ pub async fn change_undo(State(state): State<AppState>, Path(id): Path<String>) 
         &state,
         &change.connection_id,
         &change.database_name,
-        change.undo_sql.clone(),
+        undo_sql.clone(),
         0,
     )
     .await
     {
         Ok(_) => {
             store.ai_change_set_status(&id, "undone", "user", "")?;
-            let _ = store.ai_event_add(&change.thread_id, &id, "user", "undo", &change.undo_sql);
+            let _ = store.ai_event_add(&change.thread_id, &id, "user", "undo", &undo_sql);
             Ok(Json(
-                json!({ "success": true, "status": "undone", "undoSql": change.undo_sql }),
+                json!({ "success": true, "status": "undone", "undoSql": undo_sql }),
             ))
         }
         Err(err) => {

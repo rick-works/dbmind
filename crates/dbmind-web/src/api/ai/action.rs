@@ -225,82 +225,449 @@ pub(crate) fn has_where(sql: &str) -> bool {
 
 /// 生成反向语句。**只覆盖能可靠反推的形态**，其余一律 `None`：
 /// 宁可告诉用户"撤不了"，也不要给一句跑不通的 DROP 把库搞成半截。
+///
+/// 覆盖范围（按语句结构判断，不靠模型）：
+/// - `CREATE [UNIQUE|FULLTEXT|SPATIAL] INDEX idx ON t (…)` → `DROP INDEX idx [ON t]`
+/// - `CREATE TABLE t (…)` → `DROP TABLE t`；`CREATE VIEW v AS …` → `DROP VIEW v`
+/// - `ALTER TABLE t ADD [COLUMN] c …` → `DROP COLUMN c`
+/// - `ALTER TABLE t ADD [UNIQUE|FULLTEXT|SPATIAL] [KEY|INDEX] [idx] (…)` → 删索引
+/// - `ALTER TABLE t ADD [CONSTRAINT n] PRIMARY/FOREIGN/UNIQUE/CHECK …` → 删对应约束
+/// - `ALTER TABLE t RENAME TO n` / `RENAME COLUMN a TO b` / `RENAME INDEX a TO b` → 反向改名
+/// - `RENAME TABLE a TO b [, …]` → 反向改名
+/// - `INSERT INTO t (c…) VALUES (单行)` → 按整行值 `DELETE … LIMIT 1`（MySQL）/ `ctid`（PG）
+///
+/// **不覆盖**（反推所需的信息不在语句里，硬编只会给一句跑不通的 SQL）：
+/// `DROP TABLE`、`DROP COLUMN`、`DROP INDEX`、`MODIFY/CHANGE COLUMN`、`UPDATE`、`DELETE`、
+/// `TRUNCATE`、多行 `INSERT`、`INSERT … SELECT`、自增命名的主键/外键。
 pub fn undo_for(kind: &str, sql: &str) -> Option<String> {
-    let flat = sql.trim().trim_end_matches(';').trim();
-    let tokens: Vec<&str> = flat.split_whitespace().collect();
-    let lower: Vec<String> = tokens.iter().map(|token| token.to_ascii_lowercase()).collect();
+    let tokens = split_sql_tokens(sql);
     if tokens.is_empty() {
         return None;
     }
+    let lower: Vec<String> = tokens.iter().map(|token| token.to_ascii_lowercase()).collect();
+    // MySQL 系：删索引要带表（`drop index i on t`），PG 是独立对象（`drop index i`）
+    let mysql = matches!(kind, "mysql" | "mariadb" | "doris" | "tidb" | "oceanbase" | "greatsql");
 
-    // CREATE [UNIQUE] INDEX name ON table (...)
-    if lower[0] == "create" {
-        let index_at = lower.iter().position(|token| token == "index");
-        if let Some(index_at) = index_at {
-            let name = unquote(tokens.get(index_at + 1)?);
-            let on_at = lower.iter().position(|token| token == "on")?;
-            let table = unquote(tokens.get(on_at + 1)?);
-            if name.is_empty() || table.is_empty() {
+    match lower[0].as_str() {
+        "create" => undo_create(kind, mysql, &tokens, &lower),
+        "alter" if lower.get(1).map(String::as_str) == Some("table") => {
+            undo_alter_table(kind, mysql, &tokens, &lower)
+        }
+        "rename" if lower.get(1).map(String::as_str) == Some("table") => {
+            undo_rename_table(&tokens, &lower)
+        }
+        // 数据类只认「单行 VALUES」——多行/INSERT…SELECT 没法定位刚插入的那几行
+        "insert" => undo_insert(kind, mysql, &tokens, &lower),
+        _ => None,
+    }
+}
+
+fn undo_create(kind: &str, mysql: bool, tokens: &[String], lower: &[String]) -> Option<String> {
+    // CREATE [UNIQUE|FULLTEXT|SPATIAL] INDEX [IF NOT EXISTS] idx ON t (…)
+    if let Some(index_at) = lower.iter().position(|token| token == "index") {
+        let mut at = index_at + 1;
+        while at < lower.len() && matches!(lower[at].as_str(), "if" | "not" | "exists") {
+            at += 1;
+        }
+        let name = ident(tokens.get(at)?);
+        let on_at = lower.iter().position(|token| token == "on")?;
+        let table = ident(tokens.get(on_at + 1)?);
+        if name.is_empty() || table.is_empty() {
+            return None;
+        }
+        return Some(if mysql {
+            format!("drop index {name} on {table}")
+        } else if kind == "clickhouse" {
+            format!("alter table {table} drop index {name}")
+        } else {
+            format!("drop index {name}")
+        });
+    }
+    // CREATE [OR REPLACE] VIEW v AS …：OR REPLACE 会把旧定义顶掉，删了新视图也回不到旧视图
+    if let Some(view_at) = lower.iter().position(|token| token == "view") {
+        if lower.iter().any(|token| token == "replace") {
+            return None;
+        }
+        let mut at = view_at + 1;
+        while at < lower.len() && matches!(lower[at].as_str(), "if" | "not" | "exists") {
+            at += 1;
+        }
+        let name = ident(tokens.get(at)?);
+        return (!name.is_empty()).then(|| format!("drop view {name}"));
+    }
+    // CREATE TABLE [IF NOT EXISTS] t (…)
+    if lower.get(1).map(String::as_str) == Some("table") {
+        let mut at = 2;
+        while at < lower.len() && matches!(lower[at].as_str(), "if" | "not" | "exists") {
+            at += 1;
+        }
+        let table = ident(tokens.get(at)?);
+        return (!table.is_empty()).then(|| format!("drop table {table}"));
+    }
+    None
+}
+
+fn undo_alter_table(kind: &str, mysql: bool, tokens: &[String], lower: &[String]) -> Option<String> {
+    let table = ident(tokens.get(2)?);
+    if table.is_empty() {
+        return None;
+    }
+
+    // RENAME TO / RENAME [COLUMN|INDEX|KEY] a TO b —— 反向就是再改回去
+    if let Some(rename_at) = lower.iter().position(|token| token == "rename") {
+        let target = lower.get(rename_at + 1).map(String::as_str);
+        if target == Some("to") {
+            let to = ident(tokens.get(rename_at + 2)?);
+            return (!to.is_empty()).then(|| format!("alter table {to} rename to {table}"));
+        }
+        if matches!(target, Some("column") | Some("index") | Some("key")) {
+            let from = ident(tokens.get(rename_at + 2)?);
+            let to_at = lower.iter().position(|token| token == "to")?;
+            let to = ident(tokens.get(to_at + 1)?);
+            if from.is_empty() || to.is_empty() {
                 return None;
             }
-            return Some(match kind {
-                // MySQL 系：DROP INDEX 要带表
-                "mysql" | "mariadb" | "doris" | "tidb" | "oceanbase" => format!("drop index {name} on {table}"),
-                // ClickHouse 的索引是表内对象
-                "clickhouse" => format!("alter table {table} drop index {name}"),
-                _ => format!("drop index {name}"),
-            });
-        }
-        // CREATE TABLE name (...) → DROP TABLE name
-        if lower.get(1).map(String::as_str) == Some("table") {
-            let mut at = 2;
-            while at < lower.len() && matches!(lower[at].as_str(), "if" | "not" | "exists") {
-                at += 1;
-            }
-            let table = unquote(tokens.get(at)?);
-            if !table.is_empty() {
-                return Some(format!("drop table {table}"));
-            }
+            // RENAME KEY 是 MySQL 独有的写法，统一按 RENAME INDEX 反推
+            let noun = if target == Some("column") { "column" } else { "index" };
+            return Some(format!("alter table {table} rename {noun} {to} to {from}"));
         }
         return None;
     }
 
-    // ALTER TABLE t ADD [COLUMN] c ... → DROP COLUMN c
-    if lower[0] == "alter" && lower.get(1).map(String::as_str) == Some("table") {
-        let table = unquote(tokens.get(2)?);
-        let add_at = lower.iter().position(|token| token == "add")?;
-        let mut at = add_at + 1;
-        if lower.get(at).map(String::as_str) == Some("column") {
-            at += 1;
-        }
-        // `add constraint/primary key/foreign key/index` 不是加列，别硬套
-        if matches!(
-            lower.get(at).map(String::as_str),
-            Some("constraint")
-                | Some("primary")
-                | Some("foreign")
-                | Some("index")
-                | Some("unique")
-                | Some("key")
-        ) {
+    let add_at = lower.iter().position(|token| token == "add")?;
+    // 一条 ALTER 里挂了多个 ADD（`add column a …, add column b …`）时只反推第一个
+    // 等于「只撤一半」，宁可说撤不了
+    if lower.iter().filter(|token| token.as_str() == "add").count() > 1 {
+        return None;
+    }
+    let mut at = add_at + 1;
+
+    // ADD CONSTRAINT n PRIMARY KEY / FOREIGN KEY / UNIQUE / CHECK
+    if lower.get(at).map(String::as_str) == Some("constraint") {
+        let name = ident(tokens.get(at + 1)?);
+        at += 2;
+        if name.is_empty() {
             return None;
         }
-        let column = unquote(tokens.get(at)?);
-        if table.is_empty() || column.is_empty() {
-            return None;
-        }
-        return Some(format!("alter table {table} drop column {column}"));
+        return match lower.get(at).map(String::as_str) {
+            Some("primary") => Some(if mysql {
+                format!("alter table {table} drop primary key")
+            } else {
+                format!("alter table {table} drop constraint {name}")
+            }),
+            Some("foreign") => Some(if mysql {
+                format!("alter table {table} drop foreign key {name}")
+            } else {
+                format!("alter table {table} drop constraint {name}")
+            }),
+            Some("unique") => Some(if mysql {
+                format!("alter table {table} drop index {name}")
+            } else {
+                format!("alter table {table} drop constraint {name}")
+            }),
+            Some("check") => Some(if mysql {
+                format!("alter table {table} drop check {name}")
+            } else {
+                format!("alter table {table} drop constraint {name}")
+            }),
+            _ => None,
+        };
     }
 
+    match lower.get(at).map(String::as_str) {
+        // 没有约束名的主键：MySQL 一律叫 PRIMARY，PG 默认名是 `<表>_pkey`
+        Some("primary") => Some(if mysql {
+            format!("alter table {table} drop primary key")
+        } else {
+            format!("alter table {table} drop constraint {table}_pkey")
+        }),
+        // 自动命名（t_ibfk_1 / t_a_fkey）反推不出名字，别瞎猜
+        Some("foreign") | Some("check") => None,
+        Some("unique") => {
+            at += 1;
+            while matches!(lower.get(at).map(String::as_str), Some("key") | Some("index")) {
+                at += 1;
+            }
+            undo_add_index(kind, mysql, &table, tokens, &lower, at)
+        }
+        Some("fulltext") | Some("spatial") => {
+            at += 1;
+            while matches!(lower.get(at).map(String::as_str), Some("key") | Some("index")) {
+                at += 1;
+            }
+            undo_add_index(kind, mysql, &table, tokens, &lower, at)
+        }
+        Some("index") | Some("key") => {
+            at += 1;
+            undo_add_index(kind, mysql, &table, tokens, &lower, at)
+        }
+        Some("column") => {
+            at += 1;
+            undo_add_column(&table, tokens, at)
+        }
+        Some(_) => undo_add_column(&table, tokens, at),
+        None => None,
+    }
+}
+
+/// `ADD [UNIQUE] [KEY|INDEX] [名字] (列…)` → 删索引。
+/// MySQL 允许不写名字（默认用第一个列名当索引名），PG 的 UNIQUE 约束默认名是 `<表>_<列>_key`。
+fn undo_add_index(
+    kind: &str,
+    mysql: bool,
+    table: &str,
+    tokens: &[String],
+    lower: &[String],
+    at: usize,
+) -> Option<String> {
+    let rest = tokens.get(at..)?.join(" ");
+    let unnamed = rest.trim_start().starts_with('(');
+    let name = if unnamed {
+        first_col_of(&rest)?
+    } else {
+        ident(tokens.get(at)?)
+    };
+    if name.is_empty() {
+        return None;
+    }
+    if !unnamed {
+        return Some(if mysql {
+            format!("alter table {table} drop index {name}")
+        } else if kind == "clickhouse" {
+            format!("alter table {table} drop index {name}")
+        } else {
+            format!("drop index {name}")
+        });
+    }
+    // 无名索引：只有 MySQL（按首列命名）与 PG 的 UNIQUE 约束能反推
+    let is_unique = lower[..at].iter().any(|token| token == "unique");
+    if mysql {
+        Some(format!("alter table {table} drop index {name}"))
+    } else if is_unique && kind != "clickhouse" {
+        Some(format!("alter table {table} drop constraint {table}_{name}_key"))
+    } else {
+        None
+    }
+}
+
+fn undo_add_column(table: &str, tokens: &[String], at: usize) -> Option<String> {
+    let raw = tokens.get(at)?;
+    // `add (a int, b int)` 是多列一次性加，反推成“只删第一列”会留下半截结构
+    if raw.trim_start().starts_with('(') {
+        return None;
+    }
+    let column = ident(raw);
+    if column.is_empty() {
+        return None;
+    }
+    Some(format!("alter table {table} drop column {column}"))
+}
+
+/// `RENAME TABLE a TO b, c TO d` → `RENAME TABLE b TO a, d TO c`
+fn undo_rename_table(tokens: &[String], lower: &[String]) -> Option<String> {
+    let mut pairs: Vec<String> = Vec::new();
+    let mut at = 2;
+    while at + 2 < tokens.len() {
+        if lower.get(at).map(String::as_str) == Some(",") {
+            at += 1;
+            continue;
+        }
+        let from = ident(&tokens[at]);
+        if lower.get(at + 1).map(String::as_str) != Some("to") {
+            return None;
+        }
+        let to = ident(&tokens[at + 2]);
+        if from.is_empty() || to.is_empty() {
+            return None;
+        }
+        pairs.push(format!("{to} to {from}"));
+        at += 3;
+    }
+    if pairs.is_empty() {
+        None
+    } else {
+        Some(format!("rename table {}", pairs.join(", ")))
+    }
+}
+
+/// `INSERT INTO t (c…) VALUES (一行)` → 按整行值删掉这一行。
+/// 只认单行 VALUES：多行或 INSERT…SELECT 无法定位「刚插进去的那几行」，宁可说撤不了。
+fn undo_insert(kind: &str, mysql: bool, tokens: &[String], lower: &[String]) -> Option<String> {
+    // INSERT IGNORE / ON DUPLICATE KEY UPDATE 可能**没插入**、只是更新了已有的行：
+    // 这时再按整行值 DELETE 会删掉原本就存在的那一行，绝对不能给
+    if lower.iter().any(|token| token == "duplicate" || token == "ignore") {
+        return None;
+    }
+    let into_at = lower.iter().position(|token| token == "into")?;
+    let table = ident(tokens.get(into_at + 1)?);
+    if table.is_empty() {
+        return None;
+    }
+    let values_at = lower.iter().position(|token| token == "values")?;
+    if values_at <= into_at {
+        return None;
+    }
+    let col_src = tokens[into_at + 2..values_at].join(" ");
+    let val_src = tokens[values_at + 1..].join(" ");
+    let cols = paren_list(&col_src)?;
+    let vals = paren_list(&val_src)?;
+    if cols.is_empty() || cols.len() != vals.len() || has_second_group(&val_src) {
+        return None;
+    }
+    let cond = cols
+        .iter()
+        .zip(vals.iter())
+        .map(|(col, val)| format!("{} = {}", ident(col), val.trim()))
+        .collect::<Vec<_>>()
+        .join(" and ");
+    if mysql {
+        Some(format!("delete from {table} where {cond} limit 1"))
+    } else if matches!(kind, "postgresql" | "postgres" | "pg" | "kingbase" | "opengauss") {
+        // PG 没有 LIMIT 的 DELETE：用 ctid 只删命中的第一行
+        Some(format!(
+            "delete from {table} where ctid in (select ctid from {table} where {cond} limit 1)"
+        ))
+    } else {
+        None
+    }
+}
+
+/// 按空白切词，但**引号里的内容不切**（`'a b'` 必须保持一个值）。
+fn split_sql_tokens(sql: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let mut cur = String::new();
+    let mut quote: Option<char> = None;
+    for ch in sql.trim().trim_end_matches(';').chars() {
+        match quote {
+            Some(q) => {
+                cur.push(ch);
+                if ch == q {
+                    quote = None;
+                }
+            }
+            None => {
+                if ch == '\'' || ch == '"' || ch == '`' {
+                    quote = Some(ch);
+                    cur.push(ch);
+                } else if ch.is_whitespace() {
+                    if !cur.is_empty() {
+                        out.push(std::mem::take(&mut cur));
+                    }
+                } else {
+                    cur.push(ch);
+                }
+            }
+        }
+    }
+    if !cur.is_empty() {
+        out.push(cur);
+    }
+    out
+}
+
+/// 去掉标识符上的引号/反引号/方括号，以及括号列表里粘着的 `(`、`)`、`,`
+fn ident(token: &str) -> String {
+    let mut s = token.trim();
+    loop {
+        let before = s;
+        s = s
+            .trim_start_matches('(')
+            .trim_end_matches(|ch| ch == ')' || ch == ',' || ch == ';');
+        s = s.trim_matches(|ch| ch == '`' || ch == '"' || ch == '\'' || ch == '[' || ch == ']');
+        if s == before {
+            break;
+        }
+    }
+    s.to_string()
+}
+
+/// 取第一个括号组里的元素（保留值的原始写法，不去引号）。
+fn paren_list(src: &str) -> Option<Vec<String>> {
+    let chars: Vec<char> = src.chars().collect();
+    let open = chars.iter().position(|ch| *ch == '(')?;
+    let mut items: Vec<String> = Vec::new();
+    let mut cur = String::new();
+    let mut quote: Option<char> = None;
+    let mut depth = 0usize;
+    for ch in chars.into_iter().skip(open + 1) {
+        match quote {
+            Some(q) => {
+                cur.push(ch);
+                if ch == q {
+                    quote = None;
+                }
+            }
+            None => {
+                if ch == '\'' || ch == '"' || ch == '`' {
+                    quote = Some(ch);
+                    cur.push(ch);
+                } else if ch == '(' {
+                    depth += 1;
+                    cur.push(ch);
+                } else if ch == ')' {
+                    if depth == 0 {
+                        let item = cur.trim().to_string();
+                        if !item.is_empty() {
+                            items.push(item);
+                        }
+                        return Some(items);
+                    }
+                    depth -= 1;
+                    cur.push(ch);
+                } else if ch == ',' && depth == 0 {
+                    let item = cur.trim().to_string();
+                    if !item.is_empty() {
+                        items.push(item);
+                    }
+                    cur.clear();
+                } else {
+                    cur.push(ch);
+                }
+            }
+        }
+    }
     None
 }
 
-/// 去掉标识符上的引号/反引号/方括号。
-fn unquote(token: &str) -> String {
-    token
-        .trim_matches(|ch| ch == '`' || ch == '"' || ch == '\'' || ch == '[' || ch == ']')
-        .trim_end_matches(';')
-        .to_string()
+/// 括号组之后还有第二个 `(`（多行 VALUES），不猜对应关系。
+fn has_second_group(src: &str) -> bool {
+    let mut depth = 0usize;
+    let mut closed = false;
+    let mut quote: Option<char> = None;
+    for ch in src.chars() {
+        match quote {
+            Some(q) => {
+                if ch == q {
+                    quote = None;
+                }
+            }
+            None => {
+                if ch == '\'' || ch == '"' {
+                    quote = Some(ch);
+                } else if ch == '(' {
+                    if closed {
+                        return true;
+                    }
+                    depth += 1;
+                } else if ch == ')' {
+                    if depth > 0 {
+                        depth -= 1;
+                        if depth == 0 {
+                            closed = true;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    false
+}
+
+/// 括号列表里的第一个列名（MySQL 未命名索引/约束按它取名）。
+fn first_col_of(src: &str) -> Option<String> {
+    let first = paren_list(src)?.into_iter().next()?;
+    let name = ident(&first);
+    (!name.is_empty()).then_some(name)
 }
 
 #[cfg(test)]
@@ -342,14 +709,124 @@ mod tests {
         assert_eq!(undo_for("mysql", "drop table t"), None);
         assert_eq!(undo_for("mysql", "alter table t drop column c"), None);
         assert_eq!(undo_for("mysql", "alter table t modify column c bigint"), None);
-        // 加约束不是加列，不能生成 drop column
+        // 删索引反推不出原来的列清单，不能瞎编一个 create index
+        assert_eq!(undo_for("mysql", "drop index idx_mall on t"), None);
+        // 多行 VALUES / INSERT…SELECT 定位不到刚插进去的那几行
         assert_eq!(
-            undo_for(
-                "mysql",
-                "alter table t add constraint fk foreign key (a) references b(id)"
-            ),
+            undo_for("mysql", "insert into t (a) values (1), (2)"),
             None
         );
+        assert_eq!(
+            undo_for("mysql", "insert into t (a) select a from s"),
+            None
+        );
+        // IGNORE / ON DUPLICATE 可能只是更新了原有行，按值 DELETE 会误删
+        assert_eq!(undo_for("mysql", "insert ignore into t (a) values (1)"), None);
+        assert_eq!(
+            undo_for("mysql", "insert into t (a) values (1) on duplicate key update a = 2"),
+            None
+        );
+        // 一条 ALTER 里多个 ADD / 一次性加多列：反推一半等于留下半截结构
+        assert_eq!(
+            undo_for("mysql", "alter table t add column a int, add column b int"),
+            None
+        );
+        assert_eq!(undo_for("mysql", "alter table t add (a int, b int)"), None);
+    }
+
+    #[test]
+    fn undo_alter_add_index_like_mysql() {
+        // 实际记录里的写法：add key / add unique key（没有 INDEX 关键字）
+        assert_eq!(
+            undo_for("mysql", "alter table `aibee_data_hour` add key `idx_aibeedatahour_mall_time` (`mall_id`, `data_time`)").as_deref(),
+            Some("alter table aibee_data_hour drop index idx_aibeedatahour_mall_time")
+        );
+        assert_eq!(
+            undo_for("mysql", "alter table t add unique key uk_abc (a, b)").as_deref(),
+            Some("alter table t drop index uk_abc")
+        );
+        assert_eq!(
+            undo_for("mysql", "ALTER TABLE t ADD UNIQUE INDEX idx_u (a)").as_deref(),
+            Some("alter table t drop index idx_u")
+        );
+        assert_eq!(
+            undo_for("mysql", "alter table t add fulltext key ft_note (note)").as_deref(),
+            Some("alter table t drop index ft_note")
+        );
+        // 没写名字：MySQL 用首列名当索引名
+        assert_eq!(
+            undo_for("mysql", "alter table t add key (mall_id, data_time)").as_deref(),
+            Some("alter table t drop index mall_id")
+        );
+    }
+
+    #[test]
+    fn undo_alter_add_constraint() {
+        assert_eq!(
+            undo_for("mysql", "alter table t add constraint fk foreign key (a) references b(id)").as_deref(),
+            Some("alter table t drop foreign key fk")
+        );
+        assert_eq!(
+            undo_for("mysql", "alter table t add primary key (id)").as_deref(),
+            Some("alter table t drop primary key")
+        );
+        assert_eq!(
+            undo_for("postgresql", "alter table t add primary key (id)").as_deref(),
+            Some("alter table t drop constraint t_pkey")
+        );
+        assert_eq!(
+            undo_for("postgresql", "alter table t add constraint uk_t unique (a)").as_deref(),
+            Some("alter table t drop constraint uk_t")
+        );
+        // 自动命名的外键猜不出名字 → 说撤不了，不硬编
+        assert_eq!(
+            undo_for("mysql", "alter table t add foreign key (a) references b(id)"),
+            None
+        );
+    }
+
+    #[test]
+    fn undo_rename_forms() {
+        assert_eq!(
+            undo_for("mysql", "rename table a to b").as_deref(),
+            Some("rename table b to a")
+        );
+        assert_eq!(
+            undo_for("mysql", "rename table a to b, c to d").as_deref(),
+            Some("rename table b to a, d to c")
+        );
+        assert_eq!(
+            undo_for("mysql", "alter table t rename to n").as_deref(),
+            Some("alter table n rename to t")
+        );
+        assert_eq!(
+            undo_for("mysql", "alter table t rename column a to b").as_deref(),
+            Some("alter table t rename column b to a")
+        );
+    }
+
+    #[test]
+    fn undo_create_view() {
+        assert_eq!(
+            undo_for("mysql", "create view v as select 1").as_deref(),
+            Some("drop view v")
+        );
+        // OR REPLACE 顶掉了旧定义，删新视图回不到旧视图
+        assert_eq!(undo_for("mysql", "create or replace view v as select 1"), None);
+    }
+
+    #[test]
+    fn undo_insert_single_row() {
+        assert_eq!(
+            undo_for("mysql", "insert into t (a, b) values (1, 'x y')").as_deref(),
+            Some("delete from t where a = 1 and b = 'x y' limit 1")
+        );
+        assert_eq!(
+            undo_for("postgresql", "insert into t (a) values (1)").as_deref(),
+            Some("delete from t where ctid in (select ctid from t where a = 1 limit 1)")
+        );
+        // 没有列清单 → 值对不上列，不能猜
+        assert_eq!(undo_for("mysql", "insert into t values (1, 2)"), None);
     }
 
     #[test]

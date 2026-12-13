@@ -680,6 +680,8 @@
                 <span class="rec-state" :class="'st-' + c.status">{{ chgStatusLabel(c.status) }}</span>
               </div>
               <pre class="rec-sql">{{ c.sql }}</pre>
+              <!-- 反向语句直接摊在卡片上：撤销按钮点下去会执行什么，不用猜 -->
+              <div v-if="c.undoSql" class="rec-undo">↩ {{ c.undoSql }}</div>
               <div class="rec-meta">
                 <!-- 定位到表：连接.库.模式.表；SQL 认不出表就退到库、再退到连接名 -->
                 <span class="rec-path" :title="changePathOf(c, connNameOf(c))">{{ changePathOf(c, connNameOf(c)) }}</span>
@@ -5397,6 +5399,7 @@ watch([currentModelLabel, kbScopeLabel, () => ctxTables.value.length, () => loca
   max-height: 132px; overflow: auto;
 }
 .rec-meta { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 11px; color: var(--dc-text-dim); }
+.rec-undo { margin-top: 4px; font-size: 11px; line-height: 1.6; color: var(--dc-text-dim); word-break: break-all; }
 .rec-time { margin-left: auto; font-variant-numeric: tabular-nums; }
 .rec-err { margin-top: 6px; font-size: 11px; line-height: 1.6; color: var(--dc-danger); word-break: break-all; }
 .rec-acts { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
