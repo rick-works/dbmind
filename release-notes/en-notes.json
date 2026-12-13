@@ -851,5 +851,10 @@
     "The SQL editor now suggests column names right after WHERE / ON / HAVING: table aliases are respected, and column metadata is cached per connection + database + table so the first keystroke no longer waits for a full load.",
     "Copy as SELECT is available for single cells and selections in SQL result grids and table data: single values use =, multiple values use IN (...), NULL uses IS NULL, and multiple columns are joined with AND.",
     "For multi-statement results, Copy as INSERT / UPDATE / DELETE now uses the table of the active result set instead of the first table in the whole editor."
+  ],
+  "v2.4.3": [
+    "More AI-recorded actions can be undone: index creation (including unique/fulltext), primary/foreign/unique constraints, added columns, table and view creation, table or column renames, and single-row INSERTs all get a reverse statement; historical records are recomputed with the new rules, so index changes that previously showed \"no reliable reverse statement\" can now be undone.",
+    "The reverse statement is shown on each record card (↩ …) before you click Undo; actions that genuinely cannot be reversed (DROP / UPDATE / DELETE, multi-row INSERT, INSERT...SELECT) are still marked as such.",
+    "The AI assistant tab opens automatically on launch (a reloaded session only appends it without stealing focus), and the SQL result grid context menu works again for a single cell (Copy / Copy as / Edit cell)."
   ]
 }
