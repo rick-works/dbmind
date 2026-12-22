@@ -376,9 +376,16 @@ pub async fn build(
         if columns.is_empty() {
             continue;
         }
+        // 列注释是模型判断「哪个字段是销售额 / 日期」最直接的依据（没有注释只能靠猜列名）；
+        // 取不到注释就当没有，不影响列结构本身。
+        let column_comments = crate::api::meta::table_comments_map(state, conn, database, table).await;
         text.push_str(&format!("【表 {table}】\n"));
         for column in &columns {
-            text.push_str(&column_line(column));
+            let comment = column_comments
+                .get(&column.name.to_ascii_lowercase())
+                .map(|text| text.split_whitespace().collect::<Vec<_>>().join(" "))
+                .filter(|text| !text.is_empty());
+            text.push_str(&column_line(column, comment.as_deref()));
             text.push('\n');
         }
         let sample_sql = format!(
@@ -488,7 +495,7 @@ async fn server_version(
     squeezed.chars().take(60).collect()
 }
 
-fn column_line(column: &ColumnDetail) -> String {
+fn column_line(column: &ColumnDetail, comment: Option<&str>) -> String {
     let mut line = format!(
         "  {} {}",
         column.name,
@@ -504,6 +511,11 @@ fn column_line(column: &ColumnDetail) -> String {
         if !default.trim().is_empty() {
             line.push_str(&format!(" default {}", default.trim()));
         }
+    }
+    // 注释截到 60 字符：够模型判断语义，又不至于宽表注释吃光预算
+    if let Some(comment) = comment.map(str::trim).filter(|text| !text.is_empty()) {
+        let brief: String = comment.chars().take(60).collect();
+        line.push_str(&format!("  -- {}", brief));
     }
     line
 }
@@ -530,7 +542,7 @@ fn short(value: &Value) -> String {
 ///
 /// 这是本模块最关键的一步：`fix` / `optimize` 的入参本身就带着 SQL，里面必有表名 ——
 /// 认出来就等于"用户点名了这些表"，展开它们的列结构，其余的表只用表名占位。
-fn mentioned(text: &str, names: &[String], limit: usize) -> Vec<String> {
+pub(crate) fn mentioned(text: &str, names: &[String], limit: usize) -> Vec<String> {
     let lower = text.to_ascii_lowercase();
     let mut hits: Vec<(usize, String)> = Vec::new();
     for name in names {
@@ -546,11 +558,28 @@ fn mentioned(text: &str, names: &[String], limit: usize) -> Vec<String> {
     hits.into_iter().map(|(_, name)| name).take(limit).collect()
 }
 
-/// 按「标识符边界」找子串：`order` 不能命中 `orders` / `reorder_id`。
+/// 按「标识符边界」找子串：`order` 不能命中 `orders` / `reorder_id`；
+/// 但**中文紧跟在英文表名后面**是自然写法（「etl_wide_sale表」「订单在 orders 里」），
+/// 中文（非 ASCII）不能算表名的一部分 —— 否则「帮我查 etl_wide_sale表」识别不出表，
+/// 大库就会退回全库清单、模型看不到任何列结构，只能反过来问用户要字段。
 fn find_ident(haystack: &str, needle: &str) -> Option<usize> {
     if needle.is_empty() {
         return None;
     }
+    let is_word = |ch: char| ch.is_alphanumeric() || ch == '_' || ch == '$';
+    let first = needle.chars().next().unwrap_or(' ');
+    let last = needle.chars().next_back().unwrap_or(' ');
+    // 表名一侧是 ASCII 词字符、文本一侧是中文：按边界处理（中文是自然语言，不是标识符延续）
+    let boundary = |needle_edge: char, text_edge: Option<char>| match text_edge {
+        None => true,
+        Some(ch) => {
+            if !is_word(ch) {
+                true
+            } else {
+                needle_edge.is_ascii() && !ch.is_ascii()
+            }
+        }
+    };
     let mut from = 0usize;
     while from < haystack.len() {
         let Some(offset) = haystack[from..].find(needle) else {
@@ -559,11 +588,7 @@ fn find_ident(haystack: &str, needle: &str) -> Option<usize> {
         let position = from + offset;
         let before = haystack[..position].chars().next_back();
         let after = haystack[position + needle.len()..].chars().next();
-        let boundary = |ch: Option<char>| match ch {
-            None => true,
-            Some(ch) => !(ch.is_alphanumeric() || ch == '_'),
-        };
-        if boundary(before) && boundary(after) {
+        if boundary(first, before) && boundary(last, after) {
             return Some(position);
         }
         from = position + needle.len();
@@ -633,5 +658,26 @@ mod tests {
     fn mentioned_skips_too_short_names() {
         let names = vec!["t".to_string(), "a".to_string()];
         assert!(mentioned("select * from t", &names, 8).is_empty());
+    }
+
+    #[test]
+    fn mentioned_matches_table_adjacent_to_chinese() {
+        let names = vec![
+            "etl_wide_sale".to_string(),
+            "orders".to_string(),
+            "sales".to_string(),
+        ];
+        // 中文紧贴英文表名（截图真实写法：「帮我查询去年的销售额, etl_wide_sale表」）
+        assert_eq!(
+            mentioned("帮我查询去年的销售额, etl_wide_sale表", &names, 8),
+            vec!["etl_wide_sale".to_string()]
+        );
+        assert_eq!(
+            mentioned("去年的销售额从sales里看", &names, 8),
+            vec!["sales".to_string()]
+        );
+        // 更长的标识符仍不能误命中
+        let names2 = vec!["orders".to_string()];
+        assert!(mentioned("my_orders_data / orders2 / orders_v", &names2, 8).is_empty());
     }
 }

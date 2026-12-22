@@ -87,12 +87,40 @@ const IMPLICIT_CONTINUE: &[&str] = &[
     "WHEN", "CASE", "HAVING", "GROUP", "ORDER", "BY", "LIMIT", "OFFSET", "RETURNING", "DO", "WITH",
 ];
 
+/// 中文自然语言描述常见的开头（行首紧跟 SQL 后面的中文描述段用）。
+/// 前后端 `utils/sqlSplit.js` 必须保持同一份清单。
+const NL_LINE_HEADS: &[&str] = &[
+    "帮我", "请帮", "请问", "请", "查询", "查一下", "查看", "查", "统计", "计算", "汇总",
+    "获取", "列出", "显示", "找出", "筛选", "分析", "对比", "生成", "导出", "删除", "更新",
+    "修改", "新增", "插入", "创建", "建表", "给我", "我要", "我想", "看下", "看看", "找到",
+    "返回", "取出", "取", "实现", "按",
+];
+
+fn is_cjk_char(c: char) -> bool {
+    matches!(c as u32, 0x3400..=0x4DBF | 0x4E00..=0x9FFF | 0xF900..=0xFAFF)
+}
+
+/// 行首是不是一段中文自然语言描述（而不是 SQL 里的中文标识符 / 续行）：
+/// 必须以中文开头，并且带中文句读，或以常见提问/操作动词开头。
+fn looks_like_nl_line(line: &str) -> bool {
+    let text = line.trim();
+    let Some(first) = text.chars().next() else { return false };
+    if !is_cjk_char(first) {
+        return false;
+    }
+    if text.chars().any(|c| matches!(c, '，' | '。' | '？' | '！' | '：' | '、' | '；')) {
+        return true;
+    }
+    NL_LINE_HEADS.iter().any(|head| text.starts_with(head))
+}
+
 /// 「没写分号也分段」的判定：`word` 是行首刚读完的词，其余是当前语句的上下文。
 ///
 /// 保守原则：**拿不准就不切**。宁可把两条并成一条报语法错（用户加个分号就好），
 /// 也不要把一条拆成两条分开执行 —— 后者会执行半个语句，甚至删掉一半数据。
 fn implicit_break(
     word: &str,
+    line_is_nl: bool,
     cur: &str,
     paren: i32,
     depth: i32,
@@ -113,9 +141,6 @@ fn implicit_break(
     if routine {
         return false;
     }
-    if !IMPLICIT_HEADS.contains(&word) {
-        return false;
-    }
     // 上一条语句的最后一个字符必须「像个结尾」：字/数字/右括号/闭合引号。
     // 逗号、运算符、左括号、点号结尾说明话没说完（`SELECT a,` 后面接 `FROM` 之类）。
     let tail_ok = match last_code {
@@ -134,6 +159,20 @@ fn implicit_break(
     let head = head_word.to_ascii_uppercase();
     // 匿名块（BEGIN … END）里不猜，交给分号
     if head == "BEGIN" {
+        return false;
+    }
+    // 行首中文自然语言描述：上一条得是真正写完整的 SQL（不是只写了个 SELECT 就换行写
+    // 中文列名），且最后的词不是 FROM/AND 这类还没完的续接词 —— 才当作下一条描述段切开。
+    if line_is_nl {
+        if !IMPLICIT_HEADS.contains(&head.as_str()) {
+            return false;
+        }
+        if last_word.is_empty() || last_word.eq_ignore_ascii_case(&head) {
+            return false;
+        }
+        return true;
+    }
+    if !IMPLICIT_HEADS.contains(&word) {
         return false;
     }
     // `INSERT … SELECT` / `CREATE TABLE … AS SELECT` 是**一条**语句：
@@ -295,6 +334,7 @@ pub fn split_statements(sql: &str) -> Vec<String> {
     let mut attach_select = false;// 主语句是 INSERT/REPLACE/MERGE，紧跟的 SELECT 仍属于它
     // 当前正在读的单词：识别 BEGIN / END / CASE 用
     let mut word = String::new();
+    let mut word_start = 0usize;
     // 美元引号的结束标记（`$$` / `$tag$`）
     let mut dollar_tag = String::new();
     let mut i = 0usize;
@@ -323,6 +363,7 @@ pub fn split_statements(sql: &str) -> Vec<String> {
                 if is_word_char(c) {
                     if word.is_empty() {
                         word_at_line_start = line_start;
+                        word_start = i;
                     }
                     word.push(c);
                     line_start = false;
@@ -331,10 +372,19 @@ pub fn split_statements(sql: &str) -> Vec<String> {
                 }
                 if !word.is_empty() {
                     let upper = word.to_ascii_uppercase();
-                    // 先判「这里能不能断」：此时 cur 里还没有这个词，正好干净
+                    // 先判「这里能不能断」：此时 cur 里还没有这个词，正好干净。
+                    // 行首词可能是中文自然语言描述（「帮我查…」「统计…」）：看整行是否有描述特征
+                    let line_is_nl = word_at_line_start && {
+                        let mut end = i;
+                        while end < chars.len() && chars[end] != '\n' && chars[end] != '\r' {
+                            end += 1;
+                        }
+                        let line: String = chars[word_start..end].iter().collect();
+                        looks_like_nl_line(&line)
+                    };
                     if word_at_line_start
                         && implicit_break(
-                            &upper, &cur, paren, depth, last_code, &last_word, &head_word,
+                            &upper, line_is_nl, &cur, paren, depth, last_code, &last_word, &head_word,
                             saw_select, routine, main_started, attach_select, &next_word(&chars, i),
                         )
                     {
@@ -1627,6 +1677,31 @@ mod tests {
         let parts = split_statements("\u{feff}SELECT 1; SELECT 2;");
         assert_eq!(parts.len(), 2, "{parts:?}");
         assert!(!parts[0].starts_with('\u{feff}'));
+    }
+
+    /// 上一条 SQL 没有分号、换行后跟中文描述：同样分成两条，不能把中文描述跟 SQL 粘在一起。
+    #[test]
+    fn chinese_natural_language_line_splits_without_semicolon() {
+        let mixed = "SELECT XF_MONTH, SUM(XF_NETAMOUNT) AS 销售额\n\
+                     FROM etl_wide_sale\n\
+                     WHERE XF_TXDATE >= '2025-01-01'\n\
+                     GROUP BY XF_MONTH\n\
+                     ORDER BY 销售额 ASC\n\
+                     LIMIT 10\n\n\
+                     帮我查2025年度销售额，按照月份分组，按照销售额大小升序，查询前10条";
+        let parts = split_statements(mixed);
+        assert_eq!(parts.len(), 2, "{parts:?}");
+        assert!(parts[0].ends_with("LIMIT 10"));
+        assert!(parts[1].starts_with("帮我查2025年度销售额"));
+
+        let parts = split_statements("SELECT 1\n帮我统计 etl_wide_sale 表的总行数");
+        assert_eq!(parts.len(), 2, "{parts:?}");
+
+        // SQL 里的中文列名/表名续行不能被误切
+        assert_eq!(split_statements("SELECT\n  销售额\nFROM 订单").len(), 1);
+        assert_eq!(split_statements("SELECT *\nFROM 订单").len(), 1);
+        assert_eq!(split_statements("SELECT * FROM 订单\n订单").len(), 1);
+        assert_eq!(split_statements("SELECT\n  查询日志\nFROM t").len(), 1);
     }
 
     /// 复杂 SQL 不能被切碎（前端 `sqlcomplex-check.mjs` 是同一批用例）。

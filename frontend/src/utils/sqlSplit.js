@@ -32,6 +32,62 @@ const IMPLICIT_CONTINUE = new Set([
   'WHEN', 'CASE', 'HAVING', 'GROUP', 'ORDER', 'BY', 'LIMIT', 'OFFSET', 'RETURNING', 'DO', 'WITH'
 ])
 
+/** 中文自然语言描述常见的开头（行首紧跟 SQL 后面的中文描述段用），与后端 sql.rs 同一份清单 */
+const NL_LINE_HEADS = [
+  '帮我', '请帮', '请问', '请', '查询', '查一下', '查看', '查', '统计', '计算', '汇总',
+  '获取', '列出', '显示', '找出', '筛选', '分析', '对比', '生成', '导出', '删除', '更新',
+  '修改', '新增', '插入', '创建', '建表', '给我', '我要', '我想', '看下', '看看', '找到',
+  '返回', '取出', '取', '实现', '按'
+]
+const CJK_HEAD_RE = /^[\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF]/
+const NL_PUNCT_RE = /[，。？！：、；]/
+
+/** 行首是不是一段中文自然语言描述（而不是 SQL 里的中文标识符 / 续行）：
+ *  必须以中文开头，并且带中文句读，或以常见提问/操作动词开头。 */
+const looksLikeNlLine = (line) => {
+  const text = String(line || '').trim()
+  if (!text || !CJK_HEAD_RE.test(text)) return false
+  if (NL_PUNCT_RE.test(text)) return true
+  return NL_LINE_HEADS.some((head) => text.startsWith(head))
+}
+
+/**
+ * 隐式分段（无分号）时，把紧贴下一条语句上方、**独立成行**的注释归到新语句：
+ * - 块注释 `/* … *\/` 与行注释 `-- …` / `# …`（允许缩进、可连续多行）；
+ * - 上一条语句行尾的注释（同一行跟在 SQL 后面）仍归上一条；
+ * 这样第二条语句的语句框会把 AI 生成的「原句说明注释 + SQL」一起圈住，第一条不会抢走。
+ */
+const leadingCommentStart = (s, minStart, wordStart) => {
+  let cut = wordStart
+  let p = wordStart - 1
+  for (;;) {
+    while (p >= minStart && /\s/.test(s[p])) p--
+    if (p < minStart) break
+    const lineStart = Math.max(minStart, s.lastIndexOf('\n', p) + 1)
+    const line = s.slice(lineStart, p + 1)
+    // 行注释：整行 trim 后以 -- 或「# 空白」开头（行尾跟在 SQL 后的不算）
+    if (/^(?:--|#(?:\s|$))/.test(line.trim())) {
+      cut = lineStart
+      p = lineStart - 1
+      continue
+    }
+    // 块注释：结尾 */ 且开头 /* 所在行在它之前只有缩进（可跨行）
+    if (p > minStart && s[p] === '/' && s[p - 1] === '*') {
+      const open = s.lastIndexOf('/*', p - 2)
+      if (open >= minStart) {
+        const openLine = Math.max(minStart, s.lastIndexOf('\n', open - 1) + 1)
+        if (/^[ \t]*$/.test(s.slice(openLine, open))) {
+          cut = openLine
+          p = openLine - 1
+          continue
+        }
+      }
+    }
+    break
+  }
+  return cut
+}
+
 // 与后端 is_word_char（char::is_alphanumeric）同口径：中文/日文等表名也是词字符。
 // 之前只认 ASCII，后端把「SELECT * FROM 订单\nSELECT 1」切成 2 条、前端只算 1 条。
 const isWordChar = (ch) => !!ch && /[\p{L}\p{N}_$]/u.test(ch)
@@ -49,18 +105,25 @@ function nextWordAt(s, from) {
  * 「没写分号也分段」的判定：word 是行首刚读完的词，其余是当前语句的上下文。
  * 与后端 `implicit_break` 逐条对齐。
  */
-function implicitBreak({ word, prevText, paren, depth, lastCode, lastWord, headWord, sawSelect, routine, mainStarted, attachSelect, nextWord }) {
+function implicitBreak({ word, lineIsNl, prevText, paren, depth, lastCode, lastWord, headWord, sawSelect, routine, mainStarted, attachSelect, nextWord }) {
   if (!stripLeadingComments(prevText) || paren !== 0 || depth !== 0) return false
   // 例程/触发器 DDL：`CREATE TRIGGER … BEFORE INSERT`、`CREATE PROCEDURE …` 里的
   // INSERT / SET / SELECT 都是语法的一部分，绝不能当成新语句开头。
   if (routine) return false
-  if (!IMPLICIT_HEADS.has(word)) return false
   // 上一条的最后一个字符必须「像个结尾」：字/数字/右括号/闭合引号
   const tailOk = !!lastCode && (isWordChar(lastCode) || /[)\]}'"`]/.test(lastCode))
   if (!tailOk) return false
   if (IMPLICIT_CONTINUE.has((lastWord || '').toUpperCase())) return false
   const head = (headWord || '').toUpperCase()
   if (head === 'BEGIN') return false
+  // 行首中文自然语言描述：上一条得是真正写完整的 SQL（不是只写了个 SELECT 就换行写
+  // 中文列名），且最后的词不是 FROM/AND 这类续接词 —— 才当作下一条描述段切开。
+  if (lineIsNl) {
+    if (!IMPLICIT_HEADS.has(head)) return false
+    if (!lastWord || String(lastWord).toUpperCase() === head) return false
+    return true
+  }
+  if (!IMPLICIT_HEADS.has(word)) return false
   // INSERT … SELECT / CREATE TABLE … AS SELECT：**主查询还没开始**时那个 SELECT
   // 属于同一条语句；已经出现过顶层 SELECT 后再顶格起 SELECT 就是新语句。
   if (word === 'SELECT' && !sawSelect
@@ -233,14 +296,23 @@ export function splitSqlStatementRanges(sql) {
     }
     if (word) {
       const upper = word.toUpperCase()
+      let lineIsNl = false
+      if (wordAtLineStart) {
+        let end = i
+        while (end < n && s[end] !== '\n' && s[end] !== '\r') end++
+        lineIsNl = looksLikeNlLine(s.slice(wordStart, end))
+      }
       if (wordAtLineStart && implicitBreak({
         word: upper,
+        lineIsNl,
         prevText: s.slice(stmtStart, wordStart),
         paren, depth, lastCode, lastWord, headWord, sawSelect, routine, mainStarted, attachSelect,
         nextWord: nextWordAt(s, i)
       })) {
-        pushRange(stmtStart, wordStart)
-        stmtStart = wordStart
+        // 下一条语句上方的说明注释跟着新语句走，语句框才能一起圈住
+        const cut = leadingCommentStart(s, stmtStart, wordStart)
+        pushRange(stmtStart, cut)
+        stmtStart = cut
         paren = 0
         depth = 0
         headWord = ''
@@ -340,7 +412,7 @@ export function splitSqlStatementRanges(sql) {
  *
  * `#` 不在此列（与后端一致，见文件头：SQL Server 的 `#temp` 是表名）。
  */
-function stripLeadingComments(text) {
+export function stripLeadingComments(text) {
   let t = String(text || '').trimStart()
   for (;;) {
     if (t.startsWith('--')

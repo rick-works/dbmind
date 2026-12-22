@@ -856,5 +856,10 @@
     "More AI-recorded actions can be undone: index creation (including unique/fulltext), primary/foreign/unique constraints, added columns, table and view creation, table or column renames, and single-row INSERTs all get a reverse statement; historical records are recomputed with the new rules, so index changes that previously showed \"no reliable reverse statement\" can now be undone.",
     "The reverse statement is shown on each record card (↩ …) before you click Undo; actions that genuinely cannot be reversed (DROP / UPDATE / DELETE, multi-row INSERT, INSERT...SELECT) are still marked as such.",
     "The AI assistant tab opens automatically on launch (a reloaded session only appends it without stealing focus), and the SQL result grid context menu works again for a single cell (Copy / Copy as / Edit cell)."
+  ],
+  "v2.5.0": [
+    "Type in Chinese right in the SQL editor: press Ctrl+Enter and AI turns your description into SQL and runs it; you can also convert only the selected statements, or keep existing SQL in a mixed script and convert just the Chinese lines.",
+    "More accurate SQL, fewer follow-up questions: AI now reads table/column comments, column types and sample values; tables and columns it can identify are offered as picks (at least 5 options) instead of asking again, and generated SQL is formatted and semicolon-terminated automatically.",
+    "Clearer multi-statement and comment handling: Chinese descriptions without semicolons split into separate statements automatically; comment lines directly above a statement stay in that statement's box, results map one-to-one, and the write-confirmation dialog shows your description alongside the AI-generated SQL."
   ]
 }

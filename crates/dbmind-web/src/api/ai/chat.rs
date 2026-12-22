@@ -160,6 +160,448 @@ fn extract_sql(text: &str) -> String {
     text.trim_matches('`').trim().to_string()
 }
 
+/// 丢掉前置注释 / 括号 / 空白后的第一个词
+fn leading_word(text: &str) -> String {
+    let mut rest = text.trim_start();
+    loop {
+        rest = rest.trim_start_matches(|c: char| c.is_whitespace() || c == '(');
+        if let Some(after) = rest.strip_prefix("--").or_else(|| rest.strip_prefix('#')) {
+            match after.find('\n') {
+                Some(pos) => rest = &after[pos + 1..],
+                None => return String::new(),
+            }
+        } else if let Some(after) = rest.strip_prefix("/*") {
+            match after.find("*/") {
+                Some(pos) => rest = &after[pos + 2..],
+                None => return String::new(),
+            }
+        } else {
+            break;
+        }
+    }
+    rest.chars()
+        .take_while(|c| c.is_ascii_alphabetic() || *c == '_')
+        .collect::<String>()
+        .to_ascii_uppercase()
+}
+
+/// 模型输出是不是一条真正的 SQL 语句（首个关键字必须是语句起始词）。
+///
+/// 模型在信息不足时会回一段说明（「无法生成 SQL：…请补充字段信息…」），
+/// 不能把说明当 SQL 返回 —— 否则前端会把它填进编辑器、还会当成写语句弹二次确认。
+fn looks_like_sql(text: &str) -> bool {
+    const STARTS: &[&str] = &[
+        "SELECT", "WITH", "INSERT", "UPDATE", "DELETE", "REPLACE", "MERGE", "UPSERT",
+        "CREATE", "ALTER", "DROP", "TRUNCATE", "RENAME", "COMMENT", "GRANT", "REVOKE",
+        "SHOW", "DESC", "DESCRIBE", "EXPLAIN", "SET", "USE", "CALL", "EXEC", "EXECUTE",
+        "VALUES", "TABLE", "PRAGMA", "ANALYZE", "VACUUM", "COPY", "LOAD", "START", "BEGIN",
+        "COMMIT", "ROLLBACK", "LOCK", "UNLOCK", "ATTACH", "DETACH", "REINDEX", "CHECKPOINT",
+    ];
+    STARTS.contains(&leading_word(text).as_str())
+}
+
+/// 模型输出前面带了一句说明（「以下是 SQL：\nSELECT …」）时，从首个以 SQL 关键字开头的行起取。
+fn sql_from_lines(raw: &str) -> Option<String> {
+    let lines: Vec<&str> = raw.lines().collect();
+    for (idx, line) in lines.iter().enumerate() {
+        if looks_like_sql(line) {
+            let candidate = lines[idx..].join("\n");
+            let candidate = candidate.trim().trim_end_matches("```").trim().to_string();
+            if looks_like_sql(&candidate) {
+                return Some(candidate);
+            }
+        }
+    }
+    None
+}
+
+// ------------------------------------------------------------------ NL→SQL 澄清（信息不足时让用户点选/输入）
+
+/// 一次最多追问几项（防止模型一口气抛出十几个问题）。
+const MAX_CLARIFY_ITEMS: usize = 6;
+
+/// 从模型输出里解析澄清 JSON（`{"clarify":[...]}`）。不是这个结构就返回 None。
+fn parse_clarify_items(raw: &str) -> Option<Vec<Value>> {
+    let text = extract_sql(raw);
+    let start = text.find('{')?;
+    let end = text.rfind('}')?;
+    if end <= start {
+        return None;
+    }
+    let value: Value = serde_json::from_str(&text[start..=end]).ok()?;
+    let arr = value.get("clarify")?.as_array()?;
+    if arr.is_empty() {
+        return None;
+    }
+    Some(arr.iter().take(MAX_CLARIFY_ITEMS).cloned().collect())
+}
+
+/// 在真实清单里按大小写不敏感匹配并返回库里的规范名
+fn ci_pick(list: &[String], name: &str) -> Option<String> {
+    let name = name.trim();
+    if name.is_empty() {
+        return None;
+    }
+    list.iter().find(|item| item.eq_ignore_ascii_case(name)).cloned()
+}
+
+/// 候选项清洗：有真实清单时只保留真实存在的名字，去重、最多 8 个
+fn clean_options(raw: &Value, all: Option<&[String]>) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let Some(arr) = raw.as_array() else { return out };
+    for value in arr {
+        let Some(text) = value.as_str() else { continue };
+        let name = match all {
+            Some(list) => match ci_pick(list, text) {
+                Some(hit) => hit,
+                None => continue,
+            },
+            None => text.trim().to_string(),
+        };
+        if name.is_empty() || out.iter().any(|item| item.eq_ignore_ascii_case(&name)) {
+            continue;
+        }
+        out.push(name);
+        if out.len() >= 8 {
+            break;
+        }
+    }
+    out
+}
+
+/// 每个澄清问题至少要给用户几个「快速选择」候选（模型给少了/给的不合法时由后端补齐）
+const CLARIFY_MIN_OPTIONS: usize = 5;
+
+fn add_relevance_term(terms: &mut Vec<String>, raw: &str) {
+    let word = raw.trim().to_ascii_lowercase();
+    if word.chars().count() < 2 {
+        return;
+    }
+    const NOISE: &[&str] = &[
+        "哪个", "哪些", "什么", "字段", "怎么", "如何", "是否", "请选择", "请补充", "查询", "统计", "计算", "数据",
+    ];
+    if NOISE.contains(&word.as_str()) || terms.iter().any(|item| item == &word) {
+        return;
+    }
+    terms.push(word);
+}
+
+fn is_cjk_char(ch: char) -> bool {
+    matches!(ch as u32, 0x3400..=0x4DBF | 0x4E00..=0x9FFF)
+}
+
+/// 从问题文案里抽关键词（ASCII 单词 + 中文片段及其二元组），用于给字段候选排序。
+fn relevance_terms(text: &str) -> Vec<String> {
+    let mut terms: Vec<String> = Vec::new();
+    let mut word = String::new();
+    let mut cjk = String::new();
+    let flush_word = |terms: &mut Vec<String>, buf: &mut String| {
+        if !buf.is_empty() {
+            add_relevance_term(terms, &std::mem::take(buf));
+        }
+    };
+    let flush_cjk = |terms: &mut Vec<String>, buf: &mut String| {
+        let chars: Vec<char> = buf.chars().collect();
+        if chars.len() >= 2 {
+            add_relevance_term(terms, buf);
+            for pair in chars.windows(2) {
+                add_relevance_term(terms, &pair.iter().collect::<String>());
+            }
+        }
+        buf.clear();
+    };
+    for ch in text.chars() {
+        if ch.is_ascii_alphanumeric() || ch == '_' {
+            flush_cjk(&mut terms, &mut cjk);
+            word.push(ch);
+        } else if is_cjk_char(ch) {
+            flush_word(&mut terms, &mut word);
+            cjk.push(ch);
+        } else {
+            flush_word(&mut terms, &mut word);
+            flush_cjk(&mut terms, &mut cjk);
+        }
+    }
+    flush_word(&mut terms, &mut word);
+    flush_cjk(&mut terms, &mut cjk);
+    terms
+}
+
+/// 字段与问题语义的相关度：列名/列注释命中关键词最优先，其次按问题口径猜类型与命名。
+fn column_relevance(name: &str, type_name: &str, comment: &str, terms: &[String], question_lower: &str) -> i32 {
+    let name_l = name.to_ascii_lowercase();
+    let comment_l = comment.to_ascii_lowercase();
+    let type_l = type_name.to_ascii_lowercase();
+    let mut score = 0i32;
+    for term in terms {
+        if name_l.contains(term.as_str()) {
+            score += 3;
+        }
+        if !comment_l.is_empty() && comment_l.contains(term.as_str()) {
+            score += 2;
+        }
+    }
+    let amount_question = [
+        "金额", "销售额", "销售", "收入", "价格", "费用", "成本", "合计", "总计", "汇总", "amount", "sales", "revenue",
+        "price",
+    ]
+    .iter()
+    .any(|word| question_lower.contains(word));
+    let date_question = ["日期", "时间", "哪天", "date", "time"].iter().any(|word| question_lower.contains(word));
+    let name_question = ["名称", "姓名", "名字", "name"].iter().any(|word| question_lower.contains(word));
+    let numeric = [
+        "int", "decimal", "numeric", "number", "double", "float", "real", "money", "serial",
+    ]
+    .iter()
+    .any(|kind| type_l.contains(kind));
+    let temporal = type_l.contains("date") || type_l.contains("time");
+    let textual = ["char", "text", "string", "clob"].iter().any(|kind| type_l.contains(kind));
+    if amount_question {
+        if numeric {
+            score += 1;
+        }
+        if ["amt", "amount", "money", "price", "fee", "cost", "total", "sum", "net", "je"].iter().any(|key| name_l.contains(key)) {
+            score += 2;
+        }
+    }
+    if date_question {
+        if temporal {
+            score += 1;
+        }
+        if ["date", "time", "day", "dt", "rq"].iter().any(|key| name_l.contains(key)) {
+            score += 2;
+        }
+    }
+    if name_question && textual {
+        score += 1;
+    }
+    score
+}
+
+/// 候选不足时用真实表/列清单补齐到 `min` 个（保持模型给的候选在前，去重）
+fn top_up_options(options: &mut Vec<String>, extras: &[String], min: usize) {
+    for name in extras {
+        if options.len() >= min {
+            break;
+        }
+        let name = name.trim();
+        if name.is_empty() || options.iter().any(|item| item.eq_ignore_ascii_case(name)) {
+            continue;
+        }
+        options.push(name.to_string());
+    }
+}
+
+/// 把模型的澄清 JSON 整理成界面可渲染的问题项：
+/// - 表名问题：候选项按库里真实表名校验，`allOptions` 给全表清单供搜索；
+/// - 字段问题：按所属表（或已选中的唯一表）拉真实列名，`allOptions` 给全部列；
+/// - 其它问题保留 choice / text 两种形态（都允许自定义输入）。
+async fn build_clarify_items(state: &AppState, req: &AiRequest, raw_items: Vec<Value>) -> Vec<Value> {
+    let conn = req
+        .connection_id
+        .clone()
+        .filter(|value| !value.trim().is_empty());
+    let database = req.database.clone().unwrap_or_default();
+    let mut table_names: Vec<String> = Vec::new();
+    let mut engine_target = None;
+    if let Some(conn) = &conn {
+        if let Ok(target) = crate::api::scope::resolve(state, conn, &database).await {
+            if crate::api::driver::ensure_for_connection(state, &target).await.is_ok() {
+                let tables_target = target.clone();
+                let engine = state.engine();
+                if let Ok(list) = crate::api::blocking(move || engine.list_tables_fresh(&tables_target)).await {
+                    table_names = list
+                        .into_iter()
+                        .filter(|table| table.kind == dbmind_core::TableKind::Table)
+                        .map(|table| table.name)
+                        .collect();
+                }
+                engine_target = Some(target);
+            }
+        }
+    }
+    let mentioned = crate::api::ai::context::mentioned(&req.ask_text(), &table_names, 4);
+    let lang_en = req
+        .lang
+        .as_deref()
+        .map(|lang| lang.to_ascii_lowercase().starts_with("en"))
+        .unwrap_or(false);
+    let mut seen_keys = std::collections::HashSet::new();
+    let mut out = Vec::new();
+    // 表还没确定时只让用户选表：同批里的字段/口径问题都是模型对表的假设，答案可能随表变化，
+    // 展示出来只会让用户多点几个其实能自己判断的问题。
+    let has_table_question = raw_items.iter().any(|item| {
+        let kind = item.get("type").and_then(Value::as_str).unwrap_or("").to_ascii_lowercase();
+        matches!(kind.as_str(), "table" | "tables")
+    });
+    for (idx, raw) in raw_items.iter().enumerate() {
+        if has_table_question {
+            let kind = raw.get("type").and_then(Value::as_str).unwrap_or("").to_ascii_lowercase();
+            if !matches!(kind.as_str(), "table" | "tables") {
+                continue;
+            }
+        }
+        let mut key = raw
+            .get("key")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .trim()
+            .to_string();
+        if key.is_empty() {
+            key = format!("q{}", idx + 1);
+        }
+        if !seen_keys.insert(key.to_ascii_lowercase()) {
+            key = format!("{key}_{}", idx + 1);
+        }
+        let label = raw
+            .get("label")
+            .or_else(|| raw.get("question"))
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|text| !text.is_empty())
+            .map(str::to_string)
+            .unwrap_or_else(|| {
+                if lang_en {
+                    "Please specify".to_string()
+                } else {
+                    "请补充这项信息".to_string()
+                }
+            });
+        let hint = raw
+            .get("hint")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|text| !text.is_empty())
+            .map(str::to_string);
+        let raw_type = raw.get("type").and_then(Value::as_str).unwrap_or("").to_ascii_lowercase();
+        let has_model_options = raw
+            .get("options")
+            .and_then(Value::as_array)
+            .map(|list| !list.is_empty())
+            .unwrap_or(false);
+        let kind = match raw_type.as_str() {
+            "table" | "tables" => "table",
+            "column" | "columns" | "field" | "fields" => "column",
+            "choice" | "select" | "radio" | "choices" => "choice",
+            "text" | "input" | "string" => "text",
+            _ if has_model_options => "choice",
+            _ => "text",
+        };
+        let multiple = raw.get("multiple").and_then(Value::as_bool).unwrap_or(false);
+        let mut table = raw
+            .get("table")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|text| !text.is_empty())
+            .map(str::to_string);
+        if let Some(current) = &table {
+            if !table_names.is_empty() {
+                if let Some(canon) = ci_pick(&table_names, current) {
+                    table = Some(canon);
+                }
+            }
+        }
+        if kind == "column" && table.is_none() {
+            if req.tables.len() == 1 {
+                table = ci_pick(&table_names, &req.tables[0]).or_else(|| Some(req.tables[0].clone()));
+            } else if mentioned.len() == 1 {
+                table = Some(mentioned[0].clone());
+            }
+        }
+        let mut column_infos: Vec<(String, String)> = Vec::new();
+        let all_options: Vec<String> = match kind {
+            "table" => table_names.clone(),
+            "column" => {
+                if let (Some(name), Some(target)) = (table.as_deref(), engine_target.as_ref()) {
+                    let columns_target = target.clone();
+                    let table_name = name.to_string();
+                    let engine = state.engine();
+                    if let Ok(list) =
+                        crate::api::blocking(move || engine.list_columns_fresh(&columns_target, &table_name)).await
+                    {
+                        column_infos = list
+                            .into_iter()
+                            .map(|column| (column.name, column.type_name.unwrap_or_default()))
+                            .collect();
+                    }
+                }
+                column_infos.iter().map(|(name, _)| name.clone()).collect()
+            }
+            _ => Vec::new(),
+        };
+        let model_options = raw.get("options").cloned().unwrap_or(Value::Null);
+        let question_lower = format!("{} {}", label, hint.as_deref().unwrap_or("")).to_ascii_lowercase();
+        let options = match kind {
+            // 非表/列的问题（choice / text）也保留模型给的候选，前端统一「点选候选或自行输入」
+            "table" => {
+                let mut opts = if table_names.is_empty() {
+                    clean_options(&model_options, None)
+                } else {
+                    clean_options(&model_options, Some(&table_names))
+                };
+                let extras: Vec<String> = mentioned.iter().cloned().chain(table_names.iter().cloned()).collect();
+                top_up_options(&mut opts, &extras, CLARIFY_MIN_OPTIONS);
+                opts
+            }
+            "column" => {
+                let mut opts = if all_options.is_empty() {
+                    clean_options(&model_options, None)
+                } else {
+                    clean_options(&model_options, Some(&all_options))
+                };
+                if !column_infos.is_empty() {
+                    let terms = relevance_terms(&question_lower);
+                    let comments = match (table.as_deref(), conn.as_deref()) {
+                        (Some(table_name), Some(conn_id)) => {
+                            crate::api::meta::table_comments_map(state, conn_id, &database, table_name).await
+                        }
+                        _ => std::collections::HashMap::new(),
+                    };
+                    let mut ranked: Vec<(i32, usize, String)> = column_infos
+                        .iter()
+                        .enumerate()
+                        .map(|(idx, (name, type_name))| {
+                            let comment = comments
+                                .get(&name.to_ascii_lowercase())
+                                .map(String::as_str)
+                                .unwrap_or("");
+                            let score = column_relevance(name, type_name, comment, &terms, &question_lower);
+                            (score, idx, name.clone())
+                        })
+                        .collect();
+                    ranked.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
+                    let names: Vec<String> = ranked.into_iter().map(|(_, _, name)| name).collect();
+                    top_up_options(&mut opts, &names, CLARIFY_MIN_OPTIONS);
+                } else if opts.len() < CLARIFY_MIN_OPTIONS {
+                    top_up_options(&mut opts, &all_options, CLARIFY_MIN_OPTIONS);
+                }
+                opts
+            }
+            _ => clean_options(&model_options, None),
+        };
+        let mut item = json!({
+            "key": key,
+            "label": label,
+            "type": kind,
+            "multiple": multiple,
+            "options": options,
+            "allOptions": all_options,
+            "allowCustom": true,
+        });
+        if let Some(hint) = hint {
+            item["hint"] = json!(hint);
+        }
+        if let Some(table) = table {
+            item["table"] = json!(table);
+        }
+        out.push(item);
+        if out.len() >= MAX_CLARIFY_ITEMS {
+            break;
+        }
+    }
+    out
+}
+
 /// 默认 system 人格（`common.default-system` + 简洁约束）。
 fn default_system() -> String {
     let base = prompts::text_of("common.default-system").unwrap_or_default();
@@ -411,26 +853,80 @@ pub async fn warmup(State(state): State<AppState>, Json(req): Json<AiRequest>) -
 // ------------------------------------------------------------------ SQL 生成与解释
 
 /// `POST /api/ai/nl2sql` —— 自然语言 → SQL（**带自校验**）。
+///
+/// 返回值里的 `write` 是「不是只读查询」的明确信号（与内核 `read_only` 同口径）：
+/// SQL 编辑器拿它决定执行前是否必须弹写操作二次确认 —— 只靠前端正则认关键字，
+/// 遇到 `WITH … DELETE` 这类写法会漏判。
 pub async fn nl2sql(State(state): State<AppState>, Json(req): Json<AiRequest>) -> XResult<Json<Value>> {
     let question = req.ask_text();
     if question.is_empty() {
         return Err(XError::bad_request("请输入要用自然语言描述的需求"));
     }
-    let system = "你是资深数据库工程师：把需求写成一条可直接执行的 SQL。\
-                  只输出 SQL（不解释、不用代码块）；表名与字段只能用结构里真实存在的，不要臆造。";
+    let today = chrono::Local::now().format("%Y-%m-%d").to_string();
+    let system = format!(
+        "你是资深数据库工程师：把自然语言需求写成一条可直接执行的 SQL。\
+只输出 SQL 本身（不解释、不用代码块、不加注释）；表名与字段只能用下方结构里真实存在的，不要臆造。\
+今天是 {today}：遇到「今天/昨天/今年/去年/本月/上月/最近 N 天」等相对时间，直接按今天换算成具体日期条件，不要让用户选年份。\
+上下文里有表名、表注释、列名、列类型、列注释、默认值和样例行，**先据此判断再动手**：\
+只要表、字段或口径能结合列名/列注释/类型/样例合理确认（例如列注释含“销售额/金额”的金额字段、注释含“日期”的时间字段），就直接用它们写 SQL，不要追问。\
+要求查询就写 SELECT；要求新增、修改、删除数据或改表结构（增删改）就写对应的 INSERT / UPDATE / DELETE / DDL，但 UPDATE / DELETE 必须带 WHERE 条件（除非用户明确要求整表操作）。\
+只写一条语句，不要用分号拼接多条。\
+只有**实在无法判断**时才追问（不要写 SQL）：例如无法确定用哪张表、多个表/字段都同样可能且上下文没有依据、需求缺少关键业务口径。\
+追问时只输出一个 JSON 对象（不要代码块、不要解释），形如 \
+{{\"clarify\":[{{\"key\":\"table\",\"label\":\"要查询哪张表？\",\"type\":\"table\",\"options\":[\"表名1\",\"表名2\"]}},\
+{{\"key\":\"date_col\",\"label\":\"按哪个日期字段统计？\",\"type\":\"column\",\"table\":\"表名1\",\"options\":[\"字段1\",\"字段2\"]}},\
+{{\"key\":\"scope\",\"label\":\"销售额按哪个口径统计？\",\"type\":\"choice\",\"options\":[\"实收金额\",\"应收金额\",\"含税金额\"]}}]}}。\
+追问规则：\
+1) type 只能是 table / column / choice / text；每个问题只问一件事，多个不确定点拆成多个 clarify 项。\
+2) 每个问题都必须给出 options 候选，优先给 3~5 个（最多 5 个）：table/column 的 options 必须与上下文里的真实表名/列名逐字一致，并挑语义最相关的；choice/text 按需求与常识给出常见候选（用户可自行输入）。\
+3) 字段问题在 table 里写清所属表名，并把 date / amount 等拆成单独问题；表还没确定时只问 table，不要同时追问字段。\
+4) 用户提示里已给出表名（如 etl_wide_sale表）视为已指定该表；补充信息里「用户已确认」的内容视为最终口径，直接采用，不要重复追问。"
+    );
     let user = format!("### 需求\n{question}");
-    let raw = ask_inline(&state, &req, system, user, true).await?;
-    let sql = extract_sql(&raw);
-    if sql.is_empty() {
-        return Err(XError::internal("模型没有给出 SQL"));
+    let raw = ask_inline(&state, &req, &system, user, true).await?;
+    let mut sql = extract_sql(&raw);
+    if !looks_like_sql(&sql) {
+        if let Some(found) = sql_from_lines(&raw) {
+            sql = found;
+        }
     }
+    // 模型没有写 SQL 而是回了说明（缺字段/需要补充信息等）：原样回给用户看，
+    // 不能当 SQL 填进编辑器 —— 更不能被当成写语句弹二次确认
+    if !looks_like_sql(&sql) {
+        // 先看是不是约定好的澄清 JSON（信息不足时让用户点选/输入表名、字段、口径）
+        if let Some(raw_items) = parse_clarify_items(&raw) {
+            let items = build_clarify_items(&state, &req, raw_items).await;
+            if !items.is_empty() {
+                let labels: Vec<String> = items
+                    .iter()
+                    .filter_map(|item| item.get("label").and_then(Value::as_str))
+                    .map(str::to_string)
+                    .collect();
+                return Ok(Json(json!({
+                    "success": false,
+                    "sql": "",
+                    "write": false,
+                    "message": labels.join("；"),
+                    "clarify": items,
+                })));
+            }
+        }
+        let message = raw.trim().to_string();
+        return Ok(Json(json!({
+            "success": false,
+            "sql": "",
+            "write": false,
+            "message": if message.is_empty() { "模型没有给出 SQL".to_string() } else { message },
+        })));
+    }
+    let write = !crate::api::ai::read_only(&sql);
 
     // 自校验：只读语句才做 EXPLAIN（写语句 EXPLAIN 会真的改数据或直接报错）
     let mut verified = false;
     let mut warning: Option<String> = None;
     if let Some(conn) = req.connection_id.clone().filter(|value| !value.trim().is_empty()) {
         let database = req.database.clone().unwrap_or_default();
-        if !crate::api::ai::read_only(&sql) {
+        if write {
             warning = Some("生成的语句不是只读查询，未做执行计划校验".to_string());
         } else {
             match explain_sql(&state, &conn, &database, &sql).await {
@@ -446,6 +942,7 @@ pub async fn nl2sql(State(state): State<AppState>, Json(req): Json<AiRequest>) -
     Ok(Json(json!({
         "success": true,
         "sql": sql,
+        "write": write,
         "verified": verified,
         "warning": warning,
     })))
@@ -828,4 +1325,85 @@ pub async fn filter(State(state): State<AppState>, Json(req): Json<AiRequest>) -
         .trim_matches('`')
         .to_string();
     Ok(Json(json!({ "success": true, "content": condition })))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn 真正的_sql_语句被认出来() {
+        for sql in [
+            "SELECT COUNT(*) FROM t",
+            "  select * from t;",
+            "-- 注释\nUPDATE t SET a = 1 WHERE id = 2",
+            "/* 块注释 */ DELETE FROM t WHERE id = 1",
+            "(SELECT 1) UNION ALL (SELECT 2)",
+            "```sql\nSELECT 1\n```",
+        ] {
+            let cleaned = extract_sql(sql);
+            assert!(looks_like_sql(&cleaned), "{sql} => {cleaned}");
+        }
+    }
+
+    #[test]
+    fn 模型回的说明不能被当成_sql() {
+        // 真实遇到：模型说缺字段信息，这段中文被当成写语句弹了二次确认
+        let raw = "无法生成 SQL：当前提供的库结构只有表名和注释，没有任何列结构信息。\n\
+                   请补充以下信息后我再写 SQL：\n\
+                   1. 具体表名；\n2. 销售额字段名；\n3. 日期字段名。";
+        assert!(!looks_like_sql(&extract_sql(raw)));
+        assert!(!looks_like_sql(
+            "SQL：请补充表名和字段名，SELECT 需要这些信息"
+        ));
+        assert!(sql_from_lines(raw).is_none());
+    }
+
+    #[test]
+    fn sql_前面带说明时能从行里捞出来() {
+        let raw = "以下是查询语句：\nSELECT COUNT(*) FROM t\nWHERE id = 1";
+        let got = sql_from_lines(raw).expect("应能捞出 SQL");
+        assert!(got.starts_with("SELECT COUNT(*)"));
+    }
+
+    #[test]
+    fn 澄清_json_能被解析并且只保留真实候选() {
+        let raw = r#"{"clarify":[{"key":"table","label":"要查询哪张表？","type":"table","options":["etl_wide_sale","made_up_table"]}]}"#;
+        let items = parse_clarify_items(raw).expect("应解析出 clarify");
+        assert_eq!(items.len(), 1);
+        let tables = vec!["etl_wide_sale".to_string(), "ods_sales".to_string()];
+        let opts = clean_options(&items[0]["options"], Some(&tables));
+        assert_eq!(opts, vec!["etl_wide_sale".to_string()]);
+        assert!(parse_clarify_items("SELECT 1").is_none());
+        assert!(parse_clarify_items(r#"{"rows":[]}"#).is_none());
+    }
+
+    #[test]
+    fn 字段澄清能按语义补足五个候选() {
+        let question = "哪个字段是销售额？";
+        let terms = relevance_terms(question);
+        assert!(terms.iter().any(|term| term == "销售"));
+
+        let cols = [
+            ("XF_TERMINALDATE", "date", "终端日期"),
+            ("STATUS", "varchar", "状态"),
+            ("XF_NETAMOUNT", "decimal", "销售净额"),
+            ("XF_TXDATE", "date", "交易日期"),
+            ("REMARK", "varchar", ""),
+        ];
+        let mut ranked: Vec<(i32, &str)> = cols
+            .iter()
+            .map(|(name, type_name, comment)| {
+                (column_relevance(name, type_name, comment, &terms, question), *name)
+            })
+            .collect();
+        ranked.sort_by(|a, b| b.0.cmp(&a.0));
+        assert_eq!(ranked[0].1, "XF_NETAMOUNT");
+
+        let mut opts = Vec::new();
+        let names: Vec<String> = ranked.iter().map(|(_, name)| name.to_string()).collect();
+        top_up_options(&mut opts, &names, CLARIFY_MIN_OPTIONS);
+        assert_eq!(opts.len(), 5);
+        assert_eq!(opts[0], "XF_NETAMOUNT");
+    }
 }

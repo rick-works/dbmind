@@ -185,6 +185,8 @@
       <div class="editor-body" @contextmenu.prevent="onEditorContextMenu">
         <!-- 「生成 SQL」列加载中：盖一层提示并置灰编辑器（readOnly 见 editorOptions） -->
         <div v-if="sqlLoading" class="sql-loading-mask">{{ $t('sqlq.sqlLoading') }}</div>
+        <!-- 编辑器里写的是中文描述：正在让模型转成 SQL（同样置灰，防边转边改） -->
+        <div v-else-if="nlConverting" class="sql-loading-mask">{{ $t('sqlq.nl2sqlLoading') }}</div>
         <!-- 语句面包屑：多段脚本时列出每条语句，点击选中并定位；悬停 ▶ 只执行那一条。
              **永远一行**：放不下不换行，两端出 ‹ › 箭头横向滚动（用户要求）。 -->
         <div class="stmt-bar" v-if="stmtBreadcrumbs.length">
@@ -633,6 +635,15 @@
   </el-dialog>
   <!-- 模板变量管理：变量名/默认值/备注，存 dbmind.db（编辑器 : 补全 + 执行弹窗预填都读它） -->
   <TplVarDialog v-model="tplVarOpen" @saved="scheduleTplVarDecos" />
+  <!-- AI 生成 SQL 时信息不足（不确定用哪张表/哪个字段/口径）：弹窗让用户点选或输入，再继续生成 -->
+  <NlClarifyDialog
+    :visible="nlClarify.visible"
+    :items="nlClarify.items"
+    :origin="nlClarify.origin"
+    :submitting="nlClarify.submitting"
+    @submit="onNlClarifySubmit"
+    @cancel="onNlClarifyCancel"
+  />
   <!-- 查询结果数据透视：复用当前结果网格做分组汇总 / 计数 / 下钻，纯前端不消耗后端 -->
   <DataPivotDialog v-model="pivotVisible" :columns="pivotColumns" :rows="pivotRows" />
   <!-- 行详情：双击 / 右键行号查看整行字段明细 -->
@@ -664,7 +675,8 @@ import { loadShortcuts } from '../../utils/shortcuts'
 import { errMsg } from '../../utils/errMsg'
 import { guardConnWrite, loadProtectProd } from '../../utils/connGuard'
 import { renderMarkdown, extractCodeBlocks } from '../../utils/markdown'
-import { splitSqlStatements, splitSqlStatementRanges } from '../../utils/sqlSplit'
+import { splitSqlStatements, splitSqlStatementRanges, stripLeadingComments } from '../../utils/sqlSplit'
+import { isNaturalLanguageInput, looksLikeSql, withNlComment, wrapCommentText, blockComment } from '../../utils/sqlNl'
 import { applyTableSort, stripTailSemicolon } from '../../utils/sqlTopLevel'
 import { singleTableOf } from '../../utils/sqlTarget'
 import { useExcelSelection } from '../../utils/excelSelection'
@@ -685,9 +697,10 @@ import {
 } from '@element-plus/icons-vue'
 import AiMark from '../../common/AiMark.vue'
 import TplVarDialog from './TplVarDialog.vue'
+import NlClarifyDialog from './NlClarifyDialog.vue'
 import { findTplVar, readTplVars, saveTplVars, ensureSqlVarStore, readVarValues, saveVarValues, isRawSqlValue } from '../../utils/sqlTplVars'
 import { replaceVars, classifyColType, varContextOf } from '../../utils/sqlLiteral'
-import { executeSql, executeSqlCount, executeSqlBatch, executeNoSql, cancelSql, aiExplain, aiOptimize, aiFix, aiDiagnose, aiChat, listDatabases, listCatalogs, noSqlDatabases, listSchemas, listTables, listProcedures, listTriggers, listConnections, listColumns, getColumnComments, getAiConfig, txControl } from '../../api'
+import { executeSql, executeSqlCount, executeSqlBatch, executeNoSql, cancelSql, aiExplain, aiOptimize, aiFix, aiDiagnose, aiChat, aiNl2sql, listDatabases, listCatalogs, noSqlDatabases, listSchemas, listTables, listProcedures, listTriggers, listConnections, listColumns, getColumnComments, getAiConfig, txControl } from '../../api'
 import { isNoSql as isNoSqlType, schemaLevelOf, hideDbLevelOf, byType, dbDisplayOf, quoteStyleOf } from '../../types'
 import DbLogo from '../../common/DbLogo.vue'
 // AI 用量脚注：与右侧 AI 助手对话共用（同一个数字只有一种长相）
@@ -819,6 +832,8 @@ const activeResultIdx = ref(0)
 const showResultTabs = computed(() => resultItems.value.length > 1)
 const running = ref(false)
 const loading = ref(false)
+// 中文自然语言 → SQL 的模型调用进行中：盖遮罩、编辑器置灰，期间不接受第二次执行
+const nlConverting = ref(false)
 const resultVisible = ref(false)
 const editorRatio = ref(1)
 // 首次出结果时编辑器/结果区的默认分割：各占一半（可通过分隔条拖动或双击调整）
@@ -3942,7 +3957,8 @@ const editorOptions = computed(() => ({
   automaticLayout: true,
   // 「生成 SQL」列加载中：编辑器**置灰不可编辑**（用户要求），列到了由父级
   // 更新 initialSql 并把 sqlLoading 翻回 false —— 这里的 computed 会随之恢复可编辑
-  readOnly: props.sqlLoading,
+  // 中文转 SQL 的模型调用期间同样置灰：避免转换回来覆盖用户正在敲的内容
+  readOnly: props.sqlLoading || nlConverting.value,
   // 左侧 glyphMargin：语句「▶ 执行」标记与报错红 ▶ 都画在这里（同一标记位，错误行染红）
   glyphMargin: true,
   // 空编辑器的引导提示（contrib/placeholderText）：一眼知道这里写什么、怎么执行
@@ -4978,7 +4994,7 @@ const isWriteNoSql = (text) => WRITE_NOSQL_RE.test(String(text || ''))
 // DELETE → 直接包一层 COUNT；UPDATE → 截取 WHERE 段包 COUNT（字符串里再出现 where 的
 // 概率很低，估算口径，弹窗里标明「预估」）。无 WHERE 条件时特别提示全表影响。
 const writeCountSql = (stmt) => {
-  const s = stmt.replace(/;\s*$/, '')
+  const s = stripLeadingComments(stmt).replace(/;\s*$/, '')
   let m = s.match(/^delete\s+from\s+(`[^`]+`|"[^"]+"|\[[^\]]+\]|[\w.]+)\s*(where[\s\S]*)?$/i)
   if (m) return `select count(*) as cnt from ${m[1]} ${m[2] || ''}`.trim()
   m = s.match(/^update\s+(`[^`]+`|"[^"]+"|\[[^\]]+\]|[\w.]+)\s+set\s+[\s\S]*$/i)
@@ -4992,10 +5008,12 @@ const writeCountSql = (stmt) => {
 }
 /** 语句类型（摘要里用）：只取首关键字，白名单之外一律算「其它写操作」 */
 const writeKindOf = (stmt) => {
-  const m = String(stmt || '').trim().replace(/^\(\s*/, '')
+  const m = stripLeadingComments(stmt).trim().replace(/^\(\s*/, '')
     .match(/^(update|delete|insert|replace|merge|truncate|drop|alter|create|rename|grant|revoke|call|exec|execute|load)\b/i)
   return m ? m[1].toUpperCase() : 'OTHER'
 }
+
+const escHtml = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
 
 /**
  * 写操作确认（**只在「安全确认」开启时调用**，关系型）。
@@ -5007,9 +5025,12 @@ const writeKindOf = (stmt) => {
  * 2. 原来弹窗里贴 SQL 原文（截断 90 字符）—— 一条 UPDATE 动辄几百字符，塞进对话框只看得到
  *    半句，反而看不清重点。现在只讲**是什么操作、会动多少行、有没有不带条件的**。
  *
+ * opts.ai = 这次语句是 AI 从中文描述转出来的（`opts.origin` 原始描述）：用户还没见过这条 SQL，
+ * 弹窗里把描述与生成语句都摆出来，确认后才会执行。
+ *
  * 返回 true=继续执行；false=用户取消。
  */
-const confirmWriteBeforeRun = async (execSql, connId, db) => {
+const confirmWriteBeforeRun = async (execSql, connId, db, opts = {}) => {
   const stmts = splitSqlStatements(execSql)
   if (!stmts.length) return true
   const kinds = new Map()
@@ -5049,9 +5070,18 @@ const confirmWriteBeforeRun = async (execSql, connId, db) => {
   if (destructive) warns.push(t('sqlq.writePreviewDestructive'))
 
   const block = (text, bg, color) => `<div style="margin-top:10px;padding:8px 10px;border-radius:6px;background:${bg};color:${color};line-height:1.7">${text}</div>`
+  const ai = !!(opts && opts.ai)
+  // AI 生成的语句：把原始中文描述与生成 SQL 原样摆出来（转义后再进 HTML），
+  // 让用户在确认前真正看见这条写语句 —— 而不是只看到「1 条 UPDATE」。
+  const preBox = (text, mono) => `<div style="margin-top:6px;padding:8px 10px;border-radius:6px;background:#f5f7fa;color:#303133;line-height:1.6;white-space:pre-wrap;word-break:break-word;max-height:240px;overflow:auto;${mono ? 'font-family:Consolas,Menlo,monospace;font-size:12px;' : ''}">${escHtml(text)}</div>`
+  const aiBlocks = ai ? [
+    opts.origin ? `<div style="margin-top:10px;font-size:12px;color:#909399">${escHtml(t('sqlq.writePreviewAiOrigin'))}</div>${preBox(opts.origin, false)}` : '',
+    `<div style="margin-top:10px;font-size:12px;color:#909399">${escHtml(t('sqlq.writePreviewAiSql'))}</div>${preBox(execSql, true)}`
+  ].join('') : ''
   const html = [
     '<div style="text-align:left;line-height:1.75">',
-    `<div>${t('sqlq.writePreviewLead', { n: stmts.length, summary })}</div>`,
+    `<div>${t(ai ? 'sqlq.writePreviewAiLead' : 'sqlq.writePreviewLead', { n: stmts.length, summary })}</div>`,
+    aiBlocks,
     lines.length ? block(lines.join('<br>'), '#f5f7fa', '#606266') : '',
     ...warns.map((w) => block(`⚠ ${w}`, '#fef0f0', '#e34d4d')),
     `<div style="margin-top:12px;font-size:12px;color:#909399">${t('sqlq.writePreviewNote')}</div>`,
@@ -5059,9 +5089,10 @@ const confirmWriteBeforeRun = async (execSql, connId, db) => {
   ].join('')
 
   try {
-    await ElMessageBox.confirm(html, t('sqlq.writePreviewTitle'), {
+    await ElMessageBox.confirm(html, ai ? t('sqlq.writePreviewAiTitle') : t('sqlq.writePreviewTitle'), {
       type: 'warning',
       dangerouslyUseHTMLString: true,
+      customClass: 'sqlq-wide-box',
       confirmButtonText: t('sqlq.writePreviewRun'),
       cancelButtonText: t('common.cancel'),
       closeOnClickModal: false,
@@ -5199,15 +5230,320 @@ const onVarCancel = () => {
   pendingDefaults = null
 }
 
+// ===== 中文描述直接转 SQL（NL→SQL）=====
+// 编辑器里写的不是 SQL 而是中文描述时（判定见 utils/sqlNl.isNaturalLanguageInput），
+// 点「执行 / Ctrl+Enter」先用大模型转成 SQL：生成结果回填编辑器（替换掉中文描述，可看、可改），
+// 再走下面**同一条执行链路** —— 只读/生产闸门、模板变量、写操作确认、执行历史全部照旧。
+// 增删改语句在这里额外**无条件**弹一次写操作确认（哪怕设置里关了「安全确认」）：
+// 用户写的是中文，动手前必须先看见 AI 生成的那条写 SQL。
+let nlSeq = 0
+
+/** 本次「执行」要先转 SQL 的自然语言目标：选中优先（与执行选区同口径）→ 光标所在语句 → 整篇。
+ *
+ *  范围里可能只有一段中文描述，也可能是「已有 SQL + 多条中文描述」的混合脚本：
+ *  - 整段就是中文描述：整段作为一个目标替换（保持原来的选区/语句/整篇替换语义，`whole: true`）；
+ *  - 混合/多语句：逐段挑出中文描述的语句分别转换，已有 SQL 语句原样保留。
+ *  返回的目标按原偏移从前往后排列；外层在逐段编辑时同步平移后续偏移。 */
+const nlPlan = () => {
+  const ed = editorInstance
+  const model = ed && ed.getModel ? ed.getModel() : null
+  if (!ed || !model) {
+    const full = sql.value.trim()
+    if (!full || !isNaturalLanguageInput(full)) return null
+    return { scope: 'all', scopeStart: 0, scopeEnd: full.length, whole: true, targets: [{ text: full, mode: 'all' }] }
+  }
+  let scope = 'all'
+  let raw = ''
+  let base = 0
+  let replaceMode = 'all'
+  let stmtHit = null
+  if (!forceRunAll) {
+    const sel = ed.getSelection()
+    if (sel && !sel.isEmpty()) {
+      const selected = model.getValueInRange(sel)
+      if (selected.trim()) {
+        scope = 'sel'
+        raw = selected
+        base = model.getOffsetAt(sel.getStartPosition())
+        replaceMode = 'sel'
+      }
+    }
+    if (!raw) {
+      const cur = statementAtCursor()
+      if (cur && String(cur.text || '').trim()) {
+        scope = 'stmt'
+        raw = cur.text
+        base = cur.start
+        replaceMode = 'stmt'
+        stmtHit = cur
+      }
+    }
+  }
+  if (!raw) {
+    raw = model.getValue() || ''
+    base = 0
+    scope = 'all'
+    replaceMode = 'all'
+  }
+  const trimmed = raw.trim()
+  if (!trimmed) return null
+  // 多条语句：逐段处理 —— 中文描述的段各自转 SQL，已有 SQL 原样保留
+  // （即使整段以中文开头，只要用分号分成了多条语句，也应按条分别生成）
+  const ranges = splitSqlStatementRanges(raw)
+  if (ranges.length > 1) {
+    const targets = ranges
+      .filter((r) => isNaturalLanguageInput(r.text))
+      .map((r) => ({
+        text: r.text,
+        mode: 'range',
+        range: { start: base + r.start, end: base + r.end }
+      }))
+    if (!targets.length) return null
+    return { scope, scopeStart: base, scopeEnd: base + raw.length, whole: false, targets }
+  }
+  if (!isNaturalLanguageInput(trimmed)) return null
+  const target = replaceMode === 'stmt' && stmtHit
+    ? { text: trimmed, mode: 'stmt', range: stmtHit }
+    : replaceMode === 'sel'
+      ? { text: trimmed, mode: 'sel' }
+      : { text: trimmed, mode: 'all' }
+  return { scope, scopeStart: base, scopeEnd: base + raw.length, whole: true, targets: [target] }
+}
+
+/** 模型没能生成 SQL：把原因和「建议这样提问」排成清晰的块注释写进编辑器，原句留在下面可直接改 */
+const buildNlFailText = (reason, origin) => {
+  const lines = [
+    t('sqlq.nl2sqlFailHeading'),
+    t('sqlq.nl2sqlFailLead'),
+    '',
+    t('sqlq.nl2sqlFailReasonLabel'),
+    ...wrapCommentText(reason, 64).map((l) => (l ? '  ' + l : '')),
+    '',
+    t('sqlq.nl2sqlFailTipsLabel'),
+    '  ' + t('sqlq.nl2sqlFailTip1'),
+    '  ' + t('sqlq.nl2sqlFailTip2'),
+    '  ' + t('sqlq.nl2sqlFailTip3'),
+    '  ' + t('sqlq.nl2sqlFailTip4')
+  ]
+  return `${blockComment(lines)}\n${origin}`
+}
+
+/** 模型没法确定要用的表/字段/口径时：弹窗（候选胶囊 + 可搜索/自定义下拉）收集补充信息 */
+const nlClarify = ref({ visible: false, items: [], origin: '', submitting: false })
+let nlClarifyResolve = null
+const askNlClarify = (items, origin) => new Promise((resolve) => {
+  nlClarifyResolve = resolve
+  nlClarify.value = { visible: true, items, origin, submitting: false }
+})
+const onNlClarifySubmit = (payload) => {
+  const resolve = nlClarifyResolve
+  nlClarifyResolve = null
+  nlClarify.value.visible = false
+  if (resolve) resolve(payload)
+}
+const onNlClarifyCancel = () => {
+  const resolve = nlClarifyResolve
+  nlClarifyResolve = null
+  nlClarify.value.visible = false
+  if (resolve) resolve(null)
+}
+/** 把用户的补充答案拼进原始描述：保留原句 + 逐条列出已确认的信息 */
+const buildNlClarifyPrompt = (desc, answered) => {
+  if (!answered.length) return desc
+  const lines = answered.map((x) => `- ${x.label}：${x.value}`)
+  return `${desc}\n\n补充信息（用户已确认）：\n${lines.join('\n')}`
+}
+
+/** 调 /api/ai/nl2sql：
+ *  成功 → { sql, write }；信息不足需追问 → { clarify, message }；模型没写 SQL 只给说明 → { nosql: true, message }；
+ *  请求失败已提示 → null */
+const convertNlToSql = async (text, opts = {}) => {
+  const seq = ++nlSeq
+  nlConverting.value = true
+  try {
+    const payload = {
+      prompt: text,
+      connectionId: selectedConnId.value || props.conn?.id,
+      database: dbScope.value || undefined,
+      modelId: selectedAiModelId.value || undefined
+    }
+    if (Array.isArray(opts.tables) && opts.tables.length) payload.tables = opts.tables
+    const res = await aiNl2sql(payload)
+    if (seq !== nlSeq) return null
+    const generated = String(res?.sql || '').trim()
+    if (res && res.success && generated) {
+      // 后端已校验过；这里再兜一层：不是 SQL 的说明文字绝不进执行链路
+      if (!looksLikeSql(generated)) return { nosql: true, message: res.message || generated }
+      return { sql: generated, write: res.write === true }
+    }
+    const clarify = Array.isArray(res?.clarify) ? res.clarify.filter((x) => x && x.key) : []
+    if (clarify.length) return { clarify, message: res?.message || '' }
+    const why = res?.message || (generated && !looksLikeSql(generated) ? generated : '')
+    if (why) return { nosql: true, message: why }
+    ElMessage.error(t('sqlq.nl2sqlFailed'))
+    return null
+  } catch (e) {
+    if (seq === nlSeq) ElMessage.error(e?.message || e?.toString?.() || t('sqlq.nl2sqlFailed'))
+    return null
+  } finally {
+    if (seq === nlSeq) nlConverting.value = false
+  }
+}
+
+/** 把编辑器里的中文描述替换成生成的 SQL：走编辑器编辑保留 Ctrl+Z 撤销；光标落到 SQL 末尾 */
+const replaceNlText = (target, newSql) => {
+  const ed = editorInstance
+  const model = ed && ed.getModel ? ed.getModel() : null
+  if (!ed || !model) { sql.value = newSql; return }
+  let range = model.getFullModelRange()
+  if (target.mode === 'sel') {
+    const sel = ed.getSelection()
+    if (sel && !sel.isEmpty() && model.getValueInRange(sel).trim() === target.text) range = sel
+  } else if (target.mode === 'range' && target.range && typeof target.range.start === 'number') {
+    // 上一轮已替换过（例如补充信息后把原句更新成最新版）：按上次写入的偏移继续替换同一段
+    const p1 = model.getPositionAt(target.range.start)
+    const p2 = model.getPositionAt(target.range.end)
+    range = model.getFullModelRange().setStartPosition(p1.lineNumber, p1.column).setEndPosition(p2.lineNumber, p2.column)
+  } else if (target.mode === 'stmt' && target.range && typeof target.range.start === 'number') {
+    const p1 = model.getPositionAt(target.range.start)
+    const p2 = model.getPositionAt(target.range.end)
+    range = model.getFullModelRange().setStartPosition(p1.lineNumber, p1.column).setEndPosition(p2.lineNumber, p2.column)
+  } else if ((model.getValue() || '').trim() !== target.text) {
+    range = model.getFullModelRange()
+  }
+  const startOffset = model.getOffsetAt(range.getStartPosition())
+  const lenBefore = model.getValueLength()
+  const oldEnd = model.getOffsetAt(range.getEndPosition())
+  ed.pushUndoStop()
+  ed.executeEdits('dbmind-nl2sql', [{ range, text: newSql, forceMoveMarkers: true }])
+  ed.pushUndoStop()
+  sql.value = model.getValue()
+  // 编辑器可能把换行规范成 CRLF：用编辑前后的模型长度差算真实写入长度，
+  // 直接拿 newSql.length 会少算换行，下一次替换只覆盖一段，旧文本尾巴会残留
+  const newEnd = oldEnd + (model.getValueLength() - lenBefore)
+  // 记住刚写入的这一段：后续同一次「执行」里再回填（补充信息更新 / 最终 SQL）仍替换同一段
+  target.mode = 'range'
+  target.range = { start: startOffset, end: newEnd }
+  target.text = newSql
+  const endPos = model.getPositionAt(Math.min(newEnd, model.getValueLength()))
+  ed.setPosition(endPos)
+  ed.revealLineInCenter(endPos.lineNumber)
+  ed.focus()
+}
+
+/** 把单个中文描述目标转成 SQL 并回填编辑器；成功返回 `{ origin, sql, write }`，取消/失败返回 null */
+const convertNlTarget = async (target) => {
+  // 编辑器里可能带着上一轮的建议注释：只把用户描述（去掉注释）发给模型
+  const desc = stripLeadingComments(target.text).trim() || target.text
+  const answered = []
+  const focusTables = []
+  let latestPrompt = desc
+  let conv = null
+  for (let round = 0; round < 3; round++) {
+    conv = await convertNlToSql(latestPrompt, { tables: focusTables })
+    if (!conv) return null
+    if (!conv.clarify) break
+    if (round === 2) {
+      // 连续追问两轮仍写不出：落到编辑器注释，不再无限追问
+      replaceNlText(target, buildNlFailText(conv.message || t('sqlq.nl2sqlClarifyMax'), latestPrompt))
+      ElMessage.warning(t('sqlq.nl2sqlNoSqlToast'))
+      return null
+    }
+    const picked = await askNlClarify(conv.clarify, latestPrompt)
+    if (!picked) return null
+    for (const item of conv.clarify) {
+      const value = picked.answers ? picked.answers[item.key] : null
+      if (value == null || value === '' || (Array.isArray(value) && !value.length)) continue
+      const label = item.label || item.key
+      const valueText = Array.isArray(value) ? value.join(t('sqlq.writePreviewSep')) : String(value)
+      const hit = answered.find((x) => x.label === label)
+      if (hit) hit.value = valueText
+      else answered.push({ label, value: valueText })
+    }
+    for (const tb of (picked.tables || [])) {
+      if (!focusTables.some((x) => String(x).toLowerCase() === String(tb).toLowerCase())) focusTables.push(tb)
+    }
+    // 选完就先把编辑器里的原问题更新成最新版（含已确认的补充信息），
+    // 后续若取消或再追问，用户看到的始终是最新描述
+    latestPrompt = buildNlClarifyPrompt(desc, answered)
+    replaceNlText(target, latestPrompt)
+  }
+  if (!conv) return null
+  if (conv.nosql) {
+    replaceNlText(target, buildNlFailText(conv.message, latestPrompt))
+    ElMessage.warning(t('sqlq.nl2sqlNoSqlToast'))
+    return null
+  }
+  // 生成的 SQL 先按「格式化」按钮同一套规则排版再回填；格式化失败就用原文
+  let formattedSql = conv.sql
+  try {
+    const fmt = smartFormatSqlEx(conv.sql, getEditorSettings(), fmtDialect.value)
+    if (fmt && fmt.text && fmt.text.trim()) formattedSql = fmt.text
+  } catch (e) { /* 保持原文 */ }
+  formattedSql = formattedSql.trim()
+  // AI 生成的 SQL 自动补分号：多条描述混排时每段边界明确，也方便用户继续追加语句
+  if (formattedSql && !/;\s*$/.test(formattedSql)) formattedSql += ';'
+  // 最新版问题（原句 + 补充信息）留成 SQL 上方的块注释；执行仍用纯 SQL，注释不影响执行
+  replaceNlText(target, withNlComment(latestPrompt, formattedSql))
+  return { origin: latestPrompt, sql: formattedSql, write: conv.write === true }
+}
+
 // overrideSql：本次要执行的 SQL（排序下推 / 翻页沿用排序时由外部给），不给就走编辑器
 const runSql = async (page = 1, size = pageSize.value, batchable = true, overrideSql = '') => {
   // 未选数据源：温和提示后直接返回 —— 别让 props.conn 的空指针异常跑进错误面板
   if (!(selectedConnId.value || props.conn?.id)) { ElMessage.info(t('sqlq.pickConnFirst')); return }
-  if (running.value) return
+  if (running.value || nlConverting.value) return
+
   if (!overrideSql && !requireSql()) return
   // 首次执行先过一道「目标段」校验：多段脚本 + 无选区 + 光标不在任何语句上 ⇒ 拒绝
   // （排序重跑/翻页用的是外部给的 SQL，不参与这条校验）
   if (page === 1 && !overrideSql && !ensureRunTarget()) return
+
+  // 中文描述 → SQL：只在「首次执行、非外部指定 SQL、非单语句 ▶」时判断；选定范围内已有 SQL
+  // 原样保留，只把中文描述的语句逐段转 SQL（多条混排也各自转换）。模型信息不足时弹窗让用户
+  // 选表/字段/补口径（最多追问 2 轮）；仍写不出 SQL 就把原因 + 提问建议以注释写进编辑器，
+  // 原句留在下面让用户改（不弹窗、不执行）。
+  let nlInput = ''
+  let nlSql = ''
+  let nlWriteHint = false
+  if (page === 1 && !overrideSql && !stmtRunSql) {
+    const plan = nlPlan()
+    if (plan && plan.targets.length) {
+      if (isNoSql.value) { ElMessage.info(t('sqlq.nl2sqlUnsupported')); return }
+      // AI 没配置时与其它 AI 按钮一致：弹「去设置」而不是静默失败
+      if (!(await ensureAiConfigured())) return
+      const ed = editorInstance
+      const model = ed && ed.getModel ? ed.getModel() : null
+      const origins = []
+      let singleSql = ''
+      let delta = 0
+      // 多段目标按原顺序逐个转换：前面段落下标变了，后面的偏移同步平移
+      for (const target of plan.targets) {
+        if (target.range) {
+          target.range.start += delta
+          target.range.end += delta
+        }
+        const lenBefore = model ? model.getValueLength() : 0
+        const res = await convertNlTarget(target)
+        if (!res) return
+        if (model) delta += model.getValueLength() - lenBefore
+        origins.push(res.origin)
+        if (res.write) nlWriteHint = true
+        singleSql = res.sql
+      }
+      nlInput = origins.join('\n\n')
+      if (plan.targets.length === 1 && plan.whole) {
+        nlSql = singleSql
+      } else if (model) {
+        // 混合脚本：回填后的整段（选区/整篇）就是本次要执行的 SQL
+        nlSql = model.getValue().slice(plan.scopeStart, plan.scopeEnd + delta).trim()
+      } else {
+        nlSql = singleSql
+      }
+      ElMessage.success(t('sqlq.nl2sqlDone'))
+    }
+  }
+  const nlConverted = !!nlInput
   // 有未提交的单元格修改：翻页/重跑会使行号失效 —— 确认放弃才继续
   if (pendingEdits.value.length) {
     try {
@@ -5219,7 +5555,7 @@ const runSql = async (page = 1, size = pageSize.value, batchable = true, overrid
     } catch { return }
     discardEdits()
   }
-  let execSql = overrideSql || getExecutableSql(page !== 1)
+  let execSql = nlSql || overrideSql || getExecutableSql(page !== 1)
   if (!execSql) return
   // 模板变量：一次性值已在手（确认弹窗后重入）就替换；否则变量库有默认值的直接套用，
   // 缺的才弹窗收参（确认后自动存入变量库，下次同变量不再弹）
@@ -5259,7 +5595,9 @@ const runSql = async (page = 1, size = pageSize.value, batchable = true, overrid
   // 只读连接 / 生产库保护：写语句（含 NoSQL 的 Mongo/Redis 写命令）在**点击那一刻**就拦下
   // （与「提交修改」、用户管理同一个闸门、同一款右上角通知）。只读一律拦；标注生产的连接
   // 在「生产库保护」开启时拦（保护关掉就放行 —— 开关在 设置 → 安全与会话）。
-  if (isNoSql.value ? isWriteNoSql(execSql) : isWriteSql(execSql)) {
+  // 中文描述转出的语句以后端 same 口径的 write 标记为准（`WITH … DELETE` 这类前端正则认不出）。
+  const isExecWrite = isNoSql.value ? isWriteNoSql(execSql) : (isWriteSql(execSql) || (nlConverted && nlWriteHint))
+  if (isExecWrite) {
     await loadProtectProd()
     if (!guardConnWrite(connForGuard.value, t('sqlq.writeAct'))) return
   }
@@ -5301,9 +5639,14 @@ const runSql = async (page = 1, size = pageSize.value, batchable = true, overrid
       // 写操作确认：**跟随「设置 → 安全与会话 → 安全确认」**（`confirmDanger`）。
       // 以前这里无条件弹，两个安全开关全关也照弹 —— 用户看到的就是"设置没生效"。
       // 危险语句（DELETE/DROP/TRUNCATE）原来还会再弹一次，现在合并进这一个确认里。
-      if (getQuerySettings().confirmDanger && isWriteSql(execSql)) {
-        const go = await confirmWriteBeforeRun(execSql, connId, db)
-        if (!go) return
+      // 例外：中文描述转出来的写语句**一律确认**（不管设置开关）—— 用户写的是中文描述，
+      // 还没见过 AI 生成的这条 SQL；弹窗里会把原始描述与生成语句一起摆出来。
+      if (isExecWrite && (nlConverted || getQuerySettings().confirmDanger)) {
+        const go = await confirmWriteBeforeRun(execSql, connId, db, nlConverted ? { ai: true, origin: nlInput } : undefined)
+        if (!go) {
+          if (nlConverted) ElMessage.info(t('sqlq.nl2sqlKept'))
+          return
+        }
       }
       // 多段 SQL：批量执行（同连接顺序执行），每段结果以 tab 展示；
       // 分页翻页或单条语句仍走 executeSql，保留原分页能力
@@ -6756,6 +7099,14 @@ onBeforeUnmount(() => {
 }
 /* 单行语句：上下边线落在同一行，四角都要圆 */
 .monaco-editor .sqlq-stmt-box.sqlq-stmt-box-first.sqlq-stmt-box-last { border-radius: 5px; }
+
+/* 写操作确认弹窗（AI 生成 / 手工编写）：生成 SQL 动辄多行，默认 420px 会把语句挤成
+   窄条竖着滚，加宽到 700px（窄屏仍收在 92vw 内）；正文区高度放宽到 68vh。 */
+.el-message-box.sqlq-wide-box {
+  --el-messagebox-width: 700px;
+  max-width: min(700px, 92vw);
+}
+.sqlq-wide-box .el-message-box__message p { max-height: 68vh; }
 
 /* 结果表右键菜单（teleport 到 body，需全局样式） */
 .grid-ctx-menu {
