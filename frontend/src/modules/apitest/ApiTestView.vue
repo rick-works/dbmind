@@ -1,6 +1,11 @@
 <template>
   <div class="apitest-view">
-    <header class="api-top">
+    <header class="api-top de-chrome" :class="topbarClass"
+            @mousedown="onTopbarMouseDown"
+            @mousemove="onTopbarMouseMove"
+            @mouseup="onTopbarMouseUp"
+            @mouseleave="onTopbarMouseUp"
+            @dblclick="onTopbarDblClick">
       <WorkspaceNav
         active="api"
         :show-side-toggle="true"
@@ -62,6 +67,7 @@
       </div>
 
       <GlobalTopActions :ai-active="false" @ai="goAi" @settings="settingsOpen = true" />
+      <WindowControls />
     </header>
 
     <div class="api-body">
@@ -187,6 +193,8 @@ import {
 import WorkspaceNav from '../platform/WorkspaceNav.vue'
 import WelcomeBoard from '../platform/WelcomeBoard.vue'
 import GlobalTopActions from '../../common/GlobalTopActions.vue'
+import WindowControls from '../../common/WindowControls.vue'
+import { useDesktopChrome } from '../../utils/desktopChrome'
 import ApiSidebar from './ApiSidebar.vue'
 import ApiEditor from './ApiEditor.vue'
 import EnvironmentDialog from './EnvironmentDialog.vue'
@@ -200,6 +208,7 @@ import {
 const SettingsView = defineAsyncComponent(() => import('../settings/SettingsView.vue'))
 
 const router = useRouter()
+const { topbarClass, onTopbarMouseDown, onTopbarMouseMove, onTopbarMouseUp, onTopbarDblClick } = useDesktopChrome()
 const sidebarRef = ref(null)
 const sideHidden = ref(false)
 const sideWidth = ref(360)

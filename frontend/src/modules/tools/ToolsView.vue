@@ -1,6 +1,11 @@
 <template>
   <div class="tools-view">
-    <header class="tools-top">
+    <header class="tools-top de-chrome" :class="topbarClass"
+            @mousedown="onTopbarMouseDown"
+            @mousemove="onTopbarMouseMove"
+            @mouseup="onTopbarMouseUp"
+            @mouseleave="onTopbarMouseUp"
+            @dblclick="onTopbarDblClick">
       <WorkspaceNav
         active="tools"
         :show-side-toggle="true"
@@ -12,6 +17,7 @@
       />
       <span class="tools-top-label">{{ activeTool ? loc(activeTool.name) : tt('tools.sidebarTitle') }}</span>
       <GlobalTopActions :ai-active="false" @ai="goAi" @settings="settingsOpen = true" />
+      <WindowControls />
     </header>
 
     <div class="tools-body">
@@ -102,6 +108,8 @@ import { useRouter } from 'vue-router'
 import { Fold, ArrowRight, Search } from '@element-plus/icons-vue'
 import WorkspaceNav from '../platform/WorkspaceNav.vue'
 import GlobalTopActions from '../../common/GlobalTopActions.vue'
+import WindowControls from '../../common/WindowControls.vue'
+import { useDesktopChrome } from '../../utils/desktopChrome'
 import { tt } from './toolsText'
 import { readBackendSetting, writeBackendSettingNow } from '../../utils/backendPrefs'
 import { TOOLS, TOOL_CATEGORIES, TOOL_BY_ID, loc } from './toolRegistry'
@@ -128,6 +136,7 @@ import './tools.css'
 
 const SettingsView = defineAsyncComponent(() => import('../settings/SettingsView.vue'))
 const router = useRouter()
+const { topbarClass, onTopbarMouseDown, onTopbarMouseMove, onTopbarMouseUp, onTopbarDblClick } = useDesktopChrome()
 
 const COMP_MAP = {
   transform: TransformTool,

@@ -1,6 +1,11 @@
 <template>
   <div class="platform-view">
-    <header class="plat-top">
+    <header class="plat-top de-chrome" :class="topbarClass"
+            @mousedown="onTopbarMouseDown"
+            @mousemove="onTopbarMouseMove"
+            @mouseup="onTopbarMouseUp"
+            @mouseleave="onTopbarMouseUp"
+            @dblclick="onTopbarDblClick">
       <WorkspaceNav
         :active="active"
         :show-side-toggle="showSidebar"
@@ -62,6 +67,7 @@
       </template>
 
       <GlobalTopActions :ai-active="aiOpen && active === 'ops'" @ai="toggleAi" @settings="openSettings('')" />
+      <WindowControls />
     </header>
 
     <div class="plat-body">
@@ -247,6 +253,8 @@ import {
   Folder, FolderAdd
 } from '@element-plus/icons-vue'
 import GlobalTopActions from '../../common/GlobalTopActions.vue'
+import WindowControls from '../../common/WindowControls.vue'
+import { useDesktopChrome } from '../../utils/desktopChrome'
 import AiMark from '../../common/AiMark.vue'
 import WorkspaceNav from './WorkspaceNav.vue'
 import HomeSidebar from './HomeSidebar.vue'
@@ -269,6 +277,7 @@ const SettingsView = defineAsyncComponent(() => import('../settings/SettingsView
 
 const router = useRouter()
 const route = useRoute()
+const { topbarClass, onTopbarMouseDown, onTopbarMouseMove, onTopbarMouseUp, onTopbarDblClick } = useDesktopChrome()
 
 const initialTab = String(route.query.tab || '')
 // 设置已改为弹窗（不再占工作区）：旧链接 ?tab=settings 仍兼容，挂载后直接打开设置弹窗

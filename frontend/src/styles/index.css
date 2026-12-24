@@ -2044,6 +2044,21 @@ html[data-theme="light"] .el-loading-mask {
 .top-lang-btn.top-lang-btn:hover { color: var(--dc-text-strong); }
 /* 顶栏导航要占满宽度，右侧那组才能真正贴到最右（原来 .top-nav 只有内容宽，margin-left:auto 无从发力） */
 .top-nav.top-nav { flex: 1 1 auto; min-width: 0; }
+/* ============ 桌面壳顶栏共用适配（五个工作区：Platform / Main / ApiTest / Tools / Notes）============
+   类名 `.de-chrome` 写在各工作区的 <header> 上，窗口状态类由 utils/desktopChrome.js 的 topbarClass 下发；
+   窗口按钮本身是 common/WindowControls.vue。各工作区自己的 .plat-top / .api-top / .tools-top /
+   .notes-top / .topbar 是 scoped 且加载更晚，高度与内边距必须用 !important 才能统一盖住：
+   · Windows / Linux：decorations(false)，顶栏右侧留 0，贴边放三个自绘按钮；
+   · macOS：TitleBarStyle::Overlay + 隐藏标题 —— 顶栏必须 28px 高、左边 84px 给系统红绿黄；
+     全屏时系统收走红绿灯，加 .is-mac-fs 把左留白撤掉（否则左上角空一块）。 */
+.de-chrome.is-desktop { padding-right: 0 !important; }
+.de-chrome.is-mac { height: 28px !important; padding-left: 84px !important; }
+.de-chrome.is-mac.is-mac-fs { padding-left: 10px !important; }
+/* 28px 条带里原来 33px 高的按钮会上下溢出，统一收紧一档（与 MainView 的 .topbar.is-mac 口径一致） */
+.de-chrome.is-mac .ws-nav-item { padding: 3px 10px; min-height: 24px; }
+.de-chrome.is-mac .top-nav-item { padding: 3px 10px; }
+.de-chrome.is-mac .ga-right { gap: 8px; }
+.de-chrome.is-mac .ga-btn { width: 24px; height: 24px; }
 /* 顶栏「更多」下拉（teleport 到 body）：图标 + 名称一行，当前停留的入口高亮 */
 .dc-top-menu { min-width: 168px; }
 .dc-top-menu .el-dropdown-menu__item {

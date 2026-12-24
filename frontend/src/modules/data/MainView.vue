@@ -5,7 +5,7 @@
          移动超过阈值才真正开始拖 —— 这样双击最大化不会被拖动抢走。
          两条"捷径"都刻意不用：data-tauri-drag-region 要靠壳注入的脚本兜底（行为不在自己手里），
          -webkit-app-region 是 Chromium 私有拖动特性、会和上面那套互相打架。 -->
-    <header class="topbar" :class="{ 'is-desktop': isDesktop, 'is-mac': isMacShell, 'is-mac-fs': macFullscreen }"
+    <header class="topbar de-chrome" :class="topbarClass"
             @mousedown="onTopbarMouseDown"
             @mousemove="onTopbarMouseMove"
             @mouseup="onTopbarMouseUp"
@@ -140,23 +140,8 @@
         </span>
       </nav>
 
-      <!-- 窗口按钮：仅桌面端自绘（macOS 保留系统红绿灯，不重复渲染）。
-           图形用内联 SVG，描边跟随主题色，无需图标组件 -->
-      <div v-if="isDesktop && !isMacShell" class="win-acts">
-        <button class="win-act" type="button" :title="$t('win.minimize')" @click="winMinimize">
-          <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 6h7" /></svg>
-        </button>
-        <button class="win-act" type="button" :title="winMaximized ? $t('win.restore') : $t('win.maximize')" @click="winToggleMax">
-          <svg v-if="winMaximized" viewBox="0 0 12 12" aria-hidden="true">
-            <path d="M4 4V2.5h5.5V8H8" />
-            <rect x="2" y="4.5" width="5.5" height="5.5" rx="0.5" />
-          </svg>
-          <svg v-else viewBox="0 0 12 12" aria-hidden="true"><rect x="2.5" y="2.5" width="7" height="7" rx="0.5" /></svg>
-        </button>
-        <button class="win-act is-close" type="button" :title="$t('win.close')" @click="winClose">
-          <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.8 2.8l6.4 6.4M9.2 2.8l-6.4 6.4" /></svg>
-        </button>
-      </div>
+      <!-- 窗口按钮：全部工作区共用 common/WindowControls.vue（桌面端自绘，macOS 保留系统红绿灯） -->
+      <WindowControls />
     </header>
 
     <!-- 数据库工作区：左侧连接树 + 中间工作区 + 右侧 AI 面板；功能菜单在顶栏（见上） -->
@@ -1213,7 +1198,8 @@ import { ElMessage, ElMessageBox, ElLoading } from 'element-plus'
 import { renderMarkdown } from '../../utils/markdown'
 import { errMsg } from '../../utils/errMsg'
 import { PREDEF_ENVS, ENV_ORDER_BASE, envLabel, envColor, envShort, envTitle } from '../../utils/envs'
-import { desktopShell } from '../../utils/desktopShell'
+import { useDesktopChrome, registerCloseGuard, isDesktop } from '../../utils/desktopChrome'
+import WindowControls from '../../common/WindowControls.vue'
 import { readSchemaCache, writeSchemaCache, removeSchemaCache, removeSchemaCachesOfDb, invalidateSchemaCache } from '../../utils/schemaCache'
 import { rememberConnNames, connNameOf } from '../../utils/connNames'
 import { connErrorRaw } from '../../utils/connErrors'
@@ -2028,35 +2014,20 @@ const openKnowledge = (kbId) => {
 const pluginsOpen = ref(false)
 const openPlugins = () => { pluginsOpen.value = true }
 // ===== 桌面壳：系统标题栏已由壳关闭，顶部这条顶栏同时充当标题栏 =====
-// 桥的具体形态在 utils/desktopShell.js：它同时认 Tauri（现在的壳）与上游 Electron（历史壳）。
-// 浏览器里两者都不存在 → available=false：不渲染窗口按钮，也不做任何拖动处理。
-const winApi = desktopShell
-const isDesktop = winApi.available
-/** macOS 保留系统红绿灯按钮，不再自绘一组，避免出现两套窗口按钮 */
-const isMacShell = isDesktop && winApi.platform === 'darwin'
-const winMaximized = ref(false)
-let offWinMax = null
+// 窗口按钮 / 拖动 / 关闭询问统一走 utils/desktopChrome.js（全部工作区共用，改一处全生效）。
+// 这里只注册数据库工作区自己的关闭前检查：后台任务 / 未保存脚本 / 未提交事务。
+const { topbarClass, onTopbarMouseDown, onTopbarMouseMove, onTopbarMouseUp, onTopbarDblClick } = useDesktopChrome()
+
 /**
- * macOS 是否处于全屏。全屏时系统会把那三个红绿灯连同标题栏条带一起收走，而顶栏里
- * 给它们让位的 84px 左内缩还留着 —— 于是左上角空一块（用户反馈"全屏之后左上角很空"）。
- * 所以这里跟着窗口状态走，全屏时给顶栏加 .is-mac-fs 把那段留白撤掉。
- */
-const macFullscreen = ref(false)
-let offMacFs = null
-const winMinimize = () => winApi && winApi.minimize()
-const winToggleMax = () => winApi && winApi.toggleMaximize()
-/**
- * 关闭窗口（右上角 ×）：有未保存的脚本页签时先问一遍。
+ * 关闭前检查：返回 `true` 放行关闭、`false` 取消关闭。
  *
- * 口径与「关闭页签」（closeTab）**完全一致** —— 保存 / 不保存 / 取消 三态、同一套按钮文案，
- * 只是这里把**所有**未保存的页签一次性列出来问，而不是逐个弹（关窗口时弹 N 次没人受得了）。
+ * 未保存脚本口径与「关闭页签」（closeTab）**完全一致** —— 保存 / 不保存 / 取消 三态、
+ * 同一套按钮文案，只是这里把**所有**未保存的页签一次性列出来问，而不是逐个弹。
  *
- * 局限（已知，写在注释里免得以后误以为万能）：只覆盖**脚本页签**（它们通过 dirty-change
- * 上报了 tab.dirty）；表格页里的数据改动（TableDataView 的"有未保存的修改"）目前没上报，
- * 检测不到。另外 Alt+F4 / 任务栏关闭会绕过这里（那是系统级的关闭请求）。
+ * 局限（已知）：只覆盖**脚本页签**（它们通过 dirty-change 上报了 tab.dirty）；
+ * 表格页里的数据改动（TableDataView 的"有未保存的修改"）目前没上报，检测不到。
  */
-const winClose = async () => {
-  if (!winApi || !winApi.available) return
+const checkBeforeClose = async () => {
   // 后台任务检查（先于未保存脚本）：有同步任务在后台跑，直接关窗它们**不会中断**
   //（任务在后端进程里），但用户多半以为关窗=停止 —— 说清楚再走。
   // 最多等 1.2 秒：这只是"尽量提醒"，后端卡一下不能把关窗也一起卡住（实测点 × 要等好几秒）
@@ -2086,7 +2057,7 @@ const winClose = async () => {
           closeOnClickModal: false
         })
     } catch {
-      return // 取消关闭 → 窗口留着，任务继续
+      return false // 取消关闭 → 窗口留着，任务继续
     }
   }
   const dirtyTabs = tabs.value.filter(t => t.type === 'sql' && t.dirty)
@@ -2110,7 +2081,7 @@ const winClose = async () => {
       // cancel = 点「不保存」→ 弃用改动；close = 点 X / ESC → 取消关闭
       action = e === 'cancel' ? 'discard' : 'cancel'
     }
-    if (action === 'cancel') return
+    if (action === 'cancel') return false
     if (action === 'save') {
       // 逐个走页签那套保存（saveForClose 内部管命名与覆盖）；任何一个没保存成就别关，
       // 并把该页签切到前台 —— 否则用户只会看到"窗口没关"，却不知道是哪个脚本卡住了
@@ -2119,7 +2090,7 @@ const winClose = async () => {
         try { ok = sqlViewRefs[t.id] ? await sqlViewRefs[t.id].saveForClose() : true } catch { ok = false }
         if (ok === false) {
           activeTab.value = t.id
-          return
+          return false
         }
       }
     }
@@ -2135,98 +2106,23 @@ const winClose = async () => {
         cancelButtonText: t('common.cancel'),
         closeOnClickModal: false
       })
-    } catch { return }
+    } catch { return false }
   }
-  winApi.close()
+  return true
 }
 
-/**
- * 关闭窗口前，壳会把这次关闭拦下来问一句：退出应用，还是最小化到托盘。
- *
- * 壳（`crates/devx-desktop/src/main.rs`）拦的是 `WindowEvent::CloseRequested` ——
- * 右上角 ×、Alt+F4、任务栏右键关闭、macOS 红点**都走那里**，所以这里一处就能覆盖全部关闭途径
- * （只在页面上拦自绘的那个 ×，其余途径会绕过询问直接退）。
- *
- * 对话框用应用自己的，而不是系统弹窗：与界面同一套观感，也才能跟着语言走。
- *   「最小化到托盘」（也是回车默认）→ 藏进托盘，托盘图标左键或菜单可随时叫回来
- *   「关闭」                        → 真的退出（照旧会走 RunEvent::Exit 清场）
- *   × / ESC                         → 取消，窗口保持原样
- * 回车默认落在"最小化到托盘"这一侧：它是**可逆**的那个选择，误按不会丢工作现场。
- */
-const askBeforeClose = async () => {
-  try {
-    await ElMessageBox.confirm(t('ds.closeAskMsg'), t('ds.closeAskTitle'), {
-      confirmButtonText: t('ds.closeTray'),
-      cancelButtonText: t('ds.closeApp'),
-      distinguishCancelAndClose: true, // 区分「取消按钮」与「右上角 ×」：前者=关闭，后者=什么都不做
-      type: 'warning',
-      closeOnClickModal: false
-    })
-    await winApi.respondClose('tray')            // 点了「最小化到托盘」
-  } catch (action) {
-    if (action === 'cancel') await winApi.respondClose('close')   // 点了「关闭」
-    else await winApi.respondClose('cancel')                      // × / ESC：保持原样
-  }
-}
-// 订阅关闭请求。放在 setup 里即可：MainView 是根视图（不会卸载），一次订阅覆盖整个生命周期。
-// 注意这一步不能漏 —— 壳拦下关闭后只在页面回话时才真正关，没订上就等于窗口关不掉。
-onMounted(() => { winApi.onCloseRequested(askBeforeClose) })
+// 注册给桌面壳适配层：右上角 × 与 Alt+F4 / 红点 / 任务栏关闭都先过这一关；
+// MainView 在 keep-alive 里常驻，其它工作区（首页/服务器/接口测试/工具/笔记）关闭时同样生效。
+let offCloseGuard = null
+if (isDesktop) offCloseGuard = registerCloseGuard(checkBeforeClose)
 
-/** 双击顶栏空白处 = 最大化 / 还原（无边框窗口系统不再代劳；落在导航/按钮上时不动窗口） */
-const onTopbarDblClick = (e) => {
-  if (!isDesktop || isMacShell) return
-  // 只排除**真正可点的那些**（导航项、窗口按钮）。
-  // 曾经写成 `.top-nav, .win-acts` —— 自检显示顶栏中心点命中的正是 `.top-nav` 本身
-  // （它比想象中宽得多），于是整条中间区域都被当成"可点项"跳过，双击与拖动双双失效。
-  if (e.target instanceof Element && e.target.closest('.top-nav-item, .win-act')) return
-  winToggleMax()
-}
-
-/**
- * 拖动顶栏的三段式：按下只记起点 → 移动超过阈值才真正开始拖 → 松手复位。
- *
- * 为什么不能"一按下就 startDragging"：那样系统会立刻接管鼠标，浏览器**再也合成不出
- * `dblclick`**，双击最大化就没了（实测如此）。原生标题栏也是"按下并移动"才算拖动，
- * 单击与双击因此都不受影响 —— 这里照同一个口径来。
- * 4px 阈值足够过滤手抖，又快到不会让人觉得"拖不动"。
- */
-const topbarDrag = { x: 0, y: 0, armed: false, active: false }
-const onTopbarMouseDown = (e) => {
-  if (!isDesktop || isMacShell) return
-  if (e.button !== 0) return          // 只认左键；右键留给上下文菜单
-  if (e.target instanceof Element && e.target.closest('.top-nav-item, .win-act')) return
-  topbarDrag.x = e.clientX
-  topbarDrag.y = e.clientY
-  topbarDrag.armed = true
-  topbarDrag.active = false
-}
-const onTopbarMouseMove = (e) => {
-  if (!topbarDrag.armed || topbarDrag.active) return
-  if (Math.abs(e.clientX - topbarDrag.x) < 4 && Math.abs(e.clientY - topbarDrag.y) < 4) return
-  topbarDrag.active = true
-  winApi.startDragging()
-}
-const onTopbarMouseUp = () => { topbarDrag.armed = false }
-/**
- * 按住顶栏空白处 = 拖动窗口。
- *
- * 为什么不用 Tauri 的 `data-tauri-drag-region` 单打独斗：那套靠壳注入的脚本判断
- * `e.target` 上有没有该属性 —— 我们的页面是**远程 URL**，注入脚本的行为不在自己手里。
- * 这里直接调壳的 `startDragging()`：与窗口按钮同一条通路（已验证可用），行不行一眼可知。
- *
- * ⚠️ 这个函数曾经"凭空消失"过一次（模板还在引用它，script 里却没有），
- * 表现就是**拖动完全没反应**、且不报任何可见错误。改动这一带时请顺手确认它还在。
- */
 onMounted(() => {
-  if (winApi && !isMacShell) offWinMax = winApi.onMaximizeChange((v) => { winMaximized.value = v })
-  // macOS：顶栏给红绿灯留了 84px 左内缩，全屏时它们会被系统收走，那段留白跟着撤
-  if (winApi && isMacShell) offMacFs = winApi.onFullscreenChange((v) => { macFullscreen.value = v })
   // 欢迎页的「最近查询」：首次进来就取一次（失败无所谓，那块会显示一句说明）
   loadHistory()
   // 纯分组从后端设置加载（并顺带完成 localStorage 旧数据的一次性迁移）
   loadPureFolders(); loadPinnedFolders().then(() => buildTree())
 })
-onBeforeUnmount(() => { if (offWinMax) offWinMax(); if (offMacFs) offMacFs() })
+onBeforeUnmount(() => { if (offCloseGuard) offCloseGuard() })
 
 const aiOpen = ref(true)
 /**

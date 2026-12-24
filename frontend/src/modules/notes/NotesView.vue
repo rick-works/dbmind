@@ -1,6 +1,11 @@
 <template>
   <div class="notes-view">
-    <header class="notes-top">
+    <header class="notes-top de-chrome" :class="topbarClass"
+            @mousedown="onTopbarMouseDown"
+            @mousemove="onTopbarMouseMove"
+            @mouseup="onTopbarMouseUp"
+            @mouseleave="onTopbarMouseUp"
+            @dblclick="onTopbarDblClick">
       <WorkspaceNav
         active="notes"
         :show-side-toggle="true"
@@ -12,6 +17,7 @@
       />
       <span class="notes-top-label">{{ filterTitle }}</span>
       <GlobalTopActions :ai-active="false" @ai="goAi" @settings="settingsOpen = true" />
+      <WindowControls />
     </header>
 
     <div class="notes-body">
@@ -41,6 +47,8 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import WorkspaceNav from '../platform/WorkspaceNav.vue'
 import GlobalTopActions from '../../common/GlobalTopActions.vue'
+import WindowControls from '../../common/WindowControls.vue'
+import { useDesktopChrome } from '../../utils/desktopChrome'
 import NotesSidebar from './NotesSidebar.vue'
 import NotesList from './NotesList.vue'
 import NotesEditor from './NotesEditor.vue'
@@ -53,6 +61,7 @@ import './notes.css'
 const SettingsView = defineAsyncComponent(() => import('../settings/SettingsView.vue'))
 const route = useRoute()
 const router = useRouter()
+const { topbarClass, onTopbarMouseDown, onTopbarMouseMove, onTopbarMouseUp, onTopbarDblClick } = useDesktopChrome()
 
 const settingsOpen = ref(false)
 const settingsTab = ref('')
