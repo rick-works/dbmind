@@ -6,7 +6,7 @@
 
 [![release](https://img.shields.io/badge/release-v2.6.0-0a7cff)](https://gitee.com/rick-works/dbmind/releases)
 
-**给数据库装上「大脑」** —— DBmind（Database + Mind）是 AI 原生的**数据库与运维工作台**：
+**给数据库装上「大脑」** —— DBmind（Database + Mind）是**一站式 AI 开发与运维工作平台**：
 一个客户端管好你的每一个数据库，顺手把**服务器运维、接口测试、常用工具和笔记**也收进同一个工作区；AI 帮你解释、优化、修好每一条 SQL。
 
 本地运行、数据不出内网。Rust 内核 + Vue 3 前端 + Java 宿主（JDBC 驱动桥），提供 Web / 桌面 / CLI / MCP 四种使用形态。

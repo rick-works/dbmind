@@ -6,7 +6,7 @@
 
 [![release](https://img.shields.io/badge/release-v2.6.0-0a7cff)](https://gitee.com/rick-works/dbmind/releases)
 
-**Give your database a brain** — DBmind (Database + Mind) is an AI-native **database & ops workbench**: one client for every database in your stack, plus **server ops, API testing, everyday tools and notes** in the same workspace; AI that explains, optimizes and fixes your SQL.
+**Give your database a brain** — DBmind (Database + Mind) is an **all-in-one AI Dev & Ops platform**: one client for every database in your stack, plus **server ops, API testing, everyday tools and notes** in the same workspace; AI that explains, optimizes and fixes your SQL.
 
 Runs locally, your data never leaves your network. Rust core + Vue 3 frontend + Java agent bridge (JDBC drivers), available as Web / Desktop / CLI / MCP.
 
