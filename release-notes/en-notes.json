@@ -1,5 +1,11 @@
 {
   "_readme": "应用「关于」页的英文要点，与 release-notes/<版本>.md 里的中文逐条对应（条数应一致）。由 scripts/release/sync-release-notes.mjs 同步进 en-US.js；新增版本时在这里补一段即可。",
+  "v3.0.0": [
+    "Renamed to DevX: the product is now DevX (Dev + X), an all-in-one AI dev & ops platform, with a new minimal X mark. Installers, executables (devx.exe / devx-web.exe / devx-mcp.exe / devx-desktop.exe), the data folder (~/.devx) and environment variables (DEVX_*) all carry the new name.",
+    "Existing installs upgrade automatically and keep their data: on the first launch after an in-place or online upgrade, everything under the old ~/.dbmind folder - connections and saved passwords, notes and images, plugins, drivers, prompts, backups and tokens - is moved to ~/.devx; a custom data folder chosen in the old version keeps being used, so there is nothing to reconfigure.",
+    "Brand-new website: the homepage is rebuilt around the six modules - databases, server operations, API testing, AI assistant, everyday tools and notes - with a refreshed screenshot carousel captured from the DevX UI; docs and README are updated, including the full 27 data-source list.",
+    "New installer names: Windows ships DevX_3.0.0_x64-setup.exe / .msi / devx-3.0.0-portable.zip, macOS ships DevX_3.0.0_*.dmg, and Linux ships DevX_3.0.0_amd64.deb and DevX_3.0.0_amd64.AppImage; the built-in update check upgrades straight to this release."
+  ],
   "v2.6.0": [
     "A new workspace shell: six top entries - Home / Servers / Database / API Test / Tools / Notes. It turns the database client into an all-in-one workbench: Home lists hosts and database connections, while the Database workspace keeps the SQL editor, table designer and every data feature.",
     "Server operations: SSH hosts with groups, environment tags and multi-host tabs; an overview with CPU / memory / disk / load and trends; a built-in terminal (xterm, with jump hosts plus timeout / keepalive / compression), SFTP file management and process / service / port / log views. The AI ops assistant can answer read-only questions or plan and run commands, asking approval before anything risky.",

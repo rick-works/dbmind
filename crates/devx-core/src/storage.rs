@@ -147,6 +147,7 @@ impl Store {
 
     /// 打开默认库（`~/.devx/devx.db`）。
     pub fn open_default() -> Result<Self> {
+        paths::migrate_legacy_home();
         Self::open(&paths::default_store_path())
     }
 

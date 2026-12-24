@@ -4,7 +4,7 @@
 
 🌐 **官网**：<https://www.dbmind.top/> · 🏠 **仓库**：<https://gitee.com/rick-works/devx>（GitHub 镜像：<https://github.com/rick-works/devx>）
 
-[![release](https://img.shields.io/badge/release-v2.6.0-0a7cff)](https://gitee.com/rick-works/devx/releases)
+[![release](https://img.shields.io/badge/release-v3.0.0-0a7cff)](https://gitee.com/rick-works/devx/releases)
 
 **DevX（Dev + X）是「一站式 AI 开发与运维工作平台」**：
 把开发与运维日常需要的工具收进同一个本地工作台 —— 数据库管理、服务器运维、接口测试、常用工具与 Markdown 笔记，AI 全程加持；查数、写 SQL、排查故障、生成并执行变更都在一个入口里完成。
