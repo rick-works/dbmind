@@ -6,7 +6,7 @@
 
 [![release](https://img.shields.io/badge/release-v2.6.0-0a7cff)](https://gitee.com/rick-works/devx/releases)
 
-**Give your database a brain** — DevX (Dev + X) is an **all-in-one AI Dev & Ops platform**: one client for every database in your stack, plus **server ops, API testing, everyday tools and notes** in the same workspace; AI that explains, optimizes and fixes your SQL.
+**DevX (Dev + X) is an all-in-one AI Dev & Ops platform**: one local workbench for databases, server ops, API testing, everyday tools and Markdown notes, with AI throughout — ask data, write SQL, troubleshoot and ship changes from one entry point.
 
 Runs locally, your data never leaves your network. Rust core + Vue 3 frontend + Java agent bridge (JDBC drivers), available as Web / Desktop / CLI / MCP.
 
@@ -23,7 +23,7 @@ Runs locally, your data never leaves your network. Rust core + Vue 3 frontend + 
 | **🧠 AI teammate** | "Autonomous check" works the database itself: inspects table structures, suggests missing indexes, reads sync / backup status and dry-runs read-only queries — every change becomes a **change request** you approve (high-risk ones ask twice, and an applied one can be undone). Long-term memory keeps your conventions, conversations are saved and resumable, and each answer footnotes its token cost |
 | **🧩 Skill plugins** | Extend the AI with **declarative skill packages** — a manifest plus prompts, **never executables** (installing a bundle that contains `.exe` / `.js` / `.jar` is refused). Install from the official catalog in one click or from a local zip, enable / disable per plugin, upgrade in place. A skill lives **inside the conversation**: pick it in Skills and every following turn keeps its persona and checklist |
 | Field masking | Replace sensitive columns by table + column with an **MD5 / SHA-256 digest or an AES-256 ciphertext** (`f3a9c2…`) — one rule set, four switches: **what is sent to the model** (context sample rows and the agent's read-only results), **what the MCP server returns to external clients**, **how the result grid renders** (display only), and **exported files** (CSV / Excel / JSON / SQL carry the masked values); wildcards like `*_phone` and a one-click "common sensitive columns" seed are included, and your data is never modified |
-| Multi-datasource | **26 engines, one client** — relational (MySQL, MariaDB, GreatSQL, TiDB, OceanBase, PostgreSQL, KingbaseES, HighGo, openGauss, Vastbase, Oracle, SQL Server, IBM Db2, DM), analytical / OLAP (ClickHouse, Doris, StarRocks, Databend, RisingWave), embedded & file (SQLite, DuckDB, H2, Derby) and NoSQL (Redis, MongoDB, Elasticsearch). Drivers download on demand; the per-engine capability matrix is under [Supported engines](#supported-engines) |
+| Multi-datasource | **27 engines, one client** — relational (MySQL, MariaDB, GreatSQL, TiDB, OceanBase, PostgreSQL, KingbaseES, HighGo, openGauss, Vastbase, Oracle, SQL Server, IBM Db2, DM), analytical / OLAP (ClickHouse, Doris, StarRocks, Databend, RisingWave, SAP HANA), embedded & file (SQLite, DuckDB, H2, Derby) and NoSQL (Redis, MongoDB, Elasticsearch). Drivers download on demand; the per-engine capability matrix is under [Supported engines](#supported-engines) |
 | SQL editor | Monaco-based: completion, formatting (named `:params` kept intact), multi-statement runs with per-statement timing, history, snippets (right-click → Save / Insert, stored locally and kept across sessions), template variables (a global `:name` library managed via a toolbar dialog — the editor completes on `:`, saved defaults apply without prompting, missing ones ask once and auto-save; function values like `NOW()` are written as-is), stop execution mid-flight. 13 command shortcuts (run `Ctrl+Enter`, format `Shift+Alt+F`, comment `Ctrl+/`, copy as `IN` list `Ctrl+Shift+X`…), all rebindable — see [Keyboard shortcuts](#keyboard-shortcuts) |
 | Transaction mode | Writes are not auto-committed: edit → verify → commit or roll back. Bound to the editor's session on every JDBC engine; switching the mode off rolls back first, and SQLite (no session transactions) hides the button instead of failing on click |
 | In-grid editing | Double-click a cell → buffered changes → batched UPDATE (inside the transaction if enabled); snapshot guards void stale buffers after re-paging rather than editing the wrong row. Row cap defaults to unlimited (settable 100–100000), statement timeout 300 s (1–600) |
@@ -47,7 +47,7 @@ Runs locally, your data never leaves your network. Rust core + Vue 3 frontend + 
 | Group | Engines |
 |---|---|
 | Relational · 14 | MySQL, MariaDB, GreatSQL, TiDB, OceanBase, PostgreSQL, KingbaseES, HighGo, openGauss, Vastbase, Oracle, SQL Server, IBM Db2, DM (Dameng) |
-| Analytical · 5 | ClickHouse, Doris, StarRocks, Databend, RisingWave — grouped aside as OLAP in the connection picker |
+| Analytical · 6 | ClickHouse, Doris, StarRocks, Databend, RisingWave, SAP HANA — grouped aside as OLAP in the connection picker |
 | Embedded / file · 4 | SQLite, DuckDB, H2, Derby — local files or in-process; no server |
 | NoSQL · 3 | Redis, MongoDB, Elasticsearch |
 

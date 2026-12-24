@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>DevX — 一站式 AI 开发与运维工作平台 · 给数据库装上「大脑」</title>
+<title>DevX — 一站式 AI 开发与运维工作平台</title>
 <script>
 /* 主题：在样式表生效前先落 data-theme，避免刷新时闪一下深色 */
 (function () {
@@ -14,13 +14,13 @@
 })();
 </script>
 <link rel="icon" type="image/png" href="favicon.png">
-<meta name="description" content="DevX 是一站式 AI 开发与运维工作平台：从数据库出发，延伸到服务器运维、接口测试、47 个常用工具与 Markdown 笔记，六个工作区一个客户端；AI 全程加持，支持智能问数、上下文用量与自动压缩、自主排查；本地运行，数据不出内网。" />
+<meta name="description" content="DevX 是一站式 AI 开发与运维工作平台：把数据库管理、服务器运维、接口测试、常用工具与笔记收进同一个本地工作台，AI 全程加持。本地运行，数据不出内网。" />
 <!-- 分享预览：之前只有 description，贴到微信 / Slack / X 上都只有一行文字没有配图 -->
 <meta property="og:type" content="website" />
 <meta property="og:site_name" content="DevX" />
 <meta property="og:url" content="https://www.dbmind.top/" />
 <meta property="og:title" content="DevX — 一站式 AI 开发与运维工作平台" />
-<meta property="og:description" content="一站式 AI 开发与运维工作平台：数据库、服务器运维、接口测试、47 个常用工具与 Markdown 笔记，六个工作区一个工作台；AI 解释 / 优化 / 修错 SQL，技能插件随心扩展，本地运行，数据不出内网。" />
+<meta property="og:description" content="一站式 AI 开发与运维工作平台：一个本地工作台覆盖开发与运维日常，AI 全程加持，数据不出内网。" />
 <meta property="og:image" content="https://www.dbmind.top/images/shot-home-dark.png" />
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="theme-color" content="#16171b" />
@@ -1285,6 +1285,18 @@
     .lp-ws-thumb img, .lp-ws-card, .lp-db-card { transition: none; }
   }
 
+  /* 精简后的首页：六张纯文字功能卡 */
+  .lp-simple-sec { padding-top: clamp(34px, 4vw, 52px); }
+  .lp-simple-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+  .lp-simple-card { display: flex; flex-direction: column; padding: 22px 22px 18px; background: var(--card); border: 1px solid var(--border); border-radius: 16px; transition: border-color .15s, transform .15s; }
+  .lp-simple-card:hover { border-color: rgba(79, 140, 255, .45); transform: translateY(-2px); }
+  .lp-simple-ico { font-size: 22px; line-height: 1; margin-bottom: 12px; }
+  .lp-simple-card h3 { font-size: 16.5px; font-weight: 750; margin-bottom: 8px; }
+  .lp-simple-card p { flex: 1; color: var(--dim); font-size: 13.6px; line-height: 1.75; }
+  .lp-simple-card .doc-link { margin-top: 14px; font-size: 13px; }
+  .lp-simple-more { display: flex; justify-content: center; margin-top: 24px; }
+  @media (max-width: 860px) { .lp-simple-grid { grid-template-columns: 1fr 1fr; } }
+  @media (max-width: 600px) { .lp-simple-grid { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body>
@@ -1297,11 +1309,9 @@
            以前窄屏直接 display:none 掉链接、又没有替代入口，手机上根本没法跳到任何区块。 -->
       <div class="nav-menu" id="navMenu">
         <a href="#" data-i18n="nav.home">首页</a>
-        <a href="#features" data-i18n="nav.features">工作区</a>
-        <a href="#ai" data-i18n="nav.ai">AI 同事</a>
-        <a href="#security" data-i18n="nav.security">安全</a>
-        <a href="#plugins" data-i18n="nav.plugins">插件</a>
+        <a href="#features" data-i18n="nav.features">功能</a>
         <a href="#docs" data-i18n="nav.docs">文档</a>
+        <a href="#plugins" data-i18n="nav.plugins">插件</a>
         <a href="#releases" data-i18n="nav.releases">版本</a>
         <a class="nav-cta" href="#download" data-i18n="nav.download">免费下载</a>
       </div>
@@ -1323,11 +1333,11 @@
   <div class="orb b"></div>
   <div class="wrap">
     <span class="lp-eyebrow reveal" data-i18n="hero.eyebrow">DevX v2.6 · 一站式 AI 开发与运维工作平台</span>
-    <h1 class="reveal" data-i18n-html="hero.title">给数据库装上<span class="grad">「大脑」</span><br/>从数据库到服务器<br class="m-br" /><span class="grad2">一站式全搞定</span></h1>
-    <p class="hero-sub reveal" data-i18n-html="hero.sub">一站式 AI 开发与运维工作平台 —— 数据库、服务器运维、接口测试、47 个常用工具与 Markdown 笔记，<b>六个工作区，一个工作台</b>。本地运行，数据不出内网；AI 全程加持，先验证再落地。</p>
+    <h1 class="reveal" data-i18n-html="hero.title">一站式 <span class="grad">AI 开发</span><br/>与 <span class="grad2">运维工作平台</span></h1>
+    <p class="hero-sub reveal" data-i18n-html="hero.sub">DevX（Dev + X）把开发与运维日常需要的工具收进同一个工作台，AI 全程加持。本地运行，数据不出内网。</p>
     <div class="cta-row reveal">
       <a class="btn btn-primary lp-btn-lg" href="https://gitee.com/rick-works/devx/releases" target="_blank" rel="noopener" data-i18n="hero.download">免费下载</a>
-      <a class="btn btn-ghost lp-btn-lg" href="#features" data-i18n="hero.more">探索六个工作区 ↓</a>
+      <a class="btn btn-ghost lp-btn-lg" href="#docs" data-i18n="hero.docs">查看文档</a>
     </div>
     <div class="lp-hero-meta reveal">
       <span data-i18n="hero.meta1">本地运行 · 数据不出内网</span>
@@ -1337,151 +1347,7 @@
   </div>
 </header>
 
-<div class="lp-gallery">
-  <div class="wrap">
-    <div class="lp-stage reveal">
-      <div class="lp-stage-bar">
-        <span class="lp-traffic" aria-hidden="true"><i></i><i></i><i></i></span>
-        <div class="lp-ws-tabs" role="tablist" aria-label="工作区预览">
-          <button type="button" class="lp-ws-tab" data-ws="home" data-shot="1" data-i18n="ws.home">首页</button>
-          <button type="button" class="lp-ws-tab" data-ws="server" data-shot="3" data-i18n="ws.server">服务器</button>
-          <button type="button" class="lp-ws-tab" data-ws="db" data-shot="7" data-i18n="ws.db">数据库</button>
-          <button type="button" class="lp-ws-tab" data-ws="api" data-shot="5" data-i18n="ws.api">接口测试</button>
-          <button type="button" class="lp-ws-tab" data-ws="tools" data-shot="10" data-i18n="ws.tools">常用工具</button>
-          <button type="button" class="lp-ws-tab" data-ws="notes" data-shot="11" data-i18n="ws.notes">笔记</button>
-        </div>
-        <span class="lp-stage-badge" data-i18n="stage.badge">v2.6.0 · 本地运行</span>
-      </div>
-      <div class="shots" id="shotsBox">
-        <div class="shots-viewport">
-          <div class="shots-track" id="shotsTrack">
-            <figure class="shot shot-video" id="shotVideo">
-              <img src="images/promo-poster.jpg" alt="DevX 产品宣传片：26 种数据库引擎，一个客户端">
-              <button class="shot-play" type="button" aria-label="播放 DevX 产品宣传片，2 分 15 秒">
-                <span class="shot-play-ic" aria-hidden="true"></span>
-                <span class="shot-play-tx">产品宣传片<em>2 分 15 秒</em></span>
-              </button>
-              <figcaption>产品宣传片 · 2 分 15 秒 · 点击播放</figcaption>
-            </figure>
-            <figure class="shot"><img src="images/shot-home-dark.png" alt="首页：主机与数据库连接一目了然，一键新建主机、数据库连接或打开设置（深色主题）"><figcaption data-i18n="shot.1">首页 · 深色主题</figcaption></figure>
-            <figure class="shot"><img src="images/shot-home-light.png" alt="首页：主机与数据库连接一目了然，一键新建主机、数据库连接或打开设置（浅色主题）" loading="lazy"><figcaption data-i18n="shot.2">首页 · 浅色主题</figcaption></figure>
-            <figure class="shot"><img src="images/shot-ops-dark.png" alt="服务器运维：主机概览展示 CPU、内存、磁盘、负载与趋势，右侧 AI 运维助手随时待命（深色主题）" loading="lazy"><figcaption data-i18n="shot.3">服务器运维 · 主机概览 · 深色主题</figcaption></figure>
-            <figure class="shot"><img src="images/shot-ops-terminal-dark.png" alt="服务器运维：内置终端、SFTP 文件、进程、服务、端口与日志，AI 运维助手支持只读问答与自动执行（深色主题）" loading="lazy"><figcaption data-i18n="shot.4">服务器运维 · 终端与 AI 助手 · 深色主题</figcaption></figure>
-            <figure class="shot"><img src="images/shot-api-dark.png" alt="接口测试：请求参数、断言与 JSON 响应同屏展示，支持集合、环境变量与历史（深色主题）" loading="lazy"><figcaption data-i18n="shot.5">接口测试 · 请求与响应 · 深色主题</figcaption></figure>
-            <figure class="shot"><img src="images/shot-api-light.png" alt="接口测试：请求参数、断言与 JSON 响应同屏展示（浅色主题）" loading="lazy"><figcaption data-i18n="shot.6">接口测试 · 浅色主题</figcaption></figure>
-            <figure class="shot"><img src="images/shot-sql-dark.png" alt="SQL 编辑器：补全、格式化、分块执行，结果与行数耗时并列（深色主题）" loading="lazy"><figcaption data-i18n="shot.7">SQL 编辑器与结果 · 深色主题</figcaption></figure>
-            <figure class="shot"><img src="images/shot-ai-dark.png" alt="AI 助手：结合表结构回答问题，给出 SQL、索引建议与上下文用量（深色主题）" loading="lazy"><figcaption data-i18n="shot.8">AI 助手 · 上下文与建议 · 深色主题</figcaption></figure>
-            <figure class="shot"><img src="images/shot-table-dark.png" alt="表数据浏览：高级搜索、列类型提示、分页与导出（深色主题）" loading="lazy"><figcaption data-i18n="shot.9">表数据浏览 · 深色主题</figcaption></figure>
-            <figure class="shot"><img src="images/shot-tools-dark.png" alt="常用工具：JSON 格式化、校验与压缩，结果实时对照（深色主题）" loading="lazy"><figcaption data-i18n="shot.10">常用工具 · JSON 格式化 · 深色主题</figcaption></figure>
-            <figure class="shot"><img src="images/shot-notes-dark.png" alt="笔记工作区：笔记本、标签、收藏与 Markdown 预览，内容落在本地数据库（深色主题）" loading="lazy"><figcaption data-i18n="shot.11">笔记 · Markdown 预览 · 深色主题</figcaption></figure>
-            <figure class="shot"><img src="images/shot-notes-light.png" alt="笔记工作区：笔记本、标签、收藏与 Markdown 预览（浅色主题）" loading="lazy"><figcaption data-i18n="shot.12">笔记 · 浅色主题</figcaption></figure>
-            <figure class="shot"><img src="images/shot-settings-dark.png" alt="设置中心：22 个分组页签，覆盖外观、编辑器、服务器终端、AI、安全与驱动管理（深色主题）" loading="lazy"><figcaption data-i18n="shot.13">设置中心 · 深色主题</figcaption></figure>
-          </div>
-        </div>
-        <button class="shot-nav prev" id="shotPrev" aria-label="上一张">&#8249;</button>
-        <button class="shot-nav next" id="shotNext" aria-label="下一张">&#8250;</button>
-        <div class="shot-dots" id="shotDots"></div>
-      </div>
-    </div>
-  </div>
-</div>
 <script>
-(function () {
-  var track = document.getElementById('shotsTrack');
-  if (!track) return;
-  var dots = document.getElementById('shotDots');
-  var box = document.getElementById('shotsBox');
-  var n = track.children.length, cur = 0, timer = null;
-  var wsTabs = [].slice.call(document.querySelectorAll('.lp-ws-tab'));
-  var WS_OF = { 1: 'home', 2: 'home', 3: 'server', 4: 'server', 5: 'api', 6: 'api', 7: 'db', 8: 'db', 9: 'db', 10: 'tools', 11: 'notes', 12: 'notes' };
-  for (var i = 0; i < n; i++) {
-    var b = document.createElement('button');
-    b.setAttribute('aria-label', '第' + (i + 1) + '张');
-    (function (idx) { b.onclick = function () { go(idx); restart(); }; })(i);
-    dots.appendChild(b);
-  }
-  function go (i) {
-    cur = (i + n) % n;
-    track.style.transform = 'translateX(-' + cur * 100 + '%)';
-    [].forEach.call(dots.children, function (d, k) { d.classList.toggle('on', k === cur); });
-    var ws = WS_OF[cur] || '';
-    wsTabs.forEach(function (t) { t.classList.toggle('on', t.getAttribute('data-ws') === ws); });
-  }
-  var DWELL_VIDEO = 10000, DWELL_SHOT = 3800;
-  function next () { go(cur + 1); }
-  function dwellOf (i) {
-    var el = track.children[i];
-    return el && el.classList.contains('shot-video') ? DWELL_VIDEO : DWELL_SHOT;
-  }
-  function restart () {
-    if (timer) clearTimeout(timer);
-    timer = setTimeout(function () { next(); restart(); }, dwellOf(cur));
-  }
-  wsTabs.forEach(function (t) {
-    t.addEventListener('click', function () {
-      var idx = Number(t.getAttribute('data-shot') || 0);
-      go(idx);
-      restart();
-    });
-  });
-  document.getElementById('shotPrev').onclick = function () { go(cur - 1); restart(); };
-  document.getElementById('shotNext').onclick = function () { go(cur + 1); restart(); };
-  box.addEventListener('mouseenter', function () { if (timer) { clearTimeout(timer); timer = null; } });
-  box.addEventListener('mouseleave', restart);
-  var sx = null;
-  box.addEventListener('touchstart', function (e) { sx = e.touches[0].clientX; }, { passive: true });
-  box.addEventListener('touchend', function (e) {
-    if (sx == null) return;
-    var dx = e.changedTouches[0].clientX - sx;
-    if (Math.abs(dx) > 40) go(cur + (dx < 0 ? 1 : -1));
-    sx = null; restart();
-  }, { passive: true });
-  // 点击看大图：全屏遮罩，Esc / 点击任意处关闭
-  var viewer = document.createElement('div');
-  viewer.className = 'shot-viewer';
-  viewer.innerHTML = '<img alt="截图大图">';
-  document.body.appendChild(viewer);
-  var vimg = viewer.querySelector('img');
-  // 宣传片：封面那一屏点开全屏播放。video 用 preload="none"，点了才取流；关掉就 pause。
-  var vv = document.createElement('div');
-  vv.className = 'video-viewer';
-  vv.innerHTML = '<button class="vv-close" type="button" aria-label="关闭">✕</button>'
-    + '<video controls playsinline preload="none" poster="images/promo-poster.jpg">'
-    + '<source src="video/devx-promo-1080p.mp4" type="video/mp4"></video>';
-  document.body.appendChild(vv);
-  var vEl = vv.querySelector('video');
-  function closeVideo () {
-    vv.classList.remove('open');
-    vEl.pause();
-    restart();
-  }
-  vv.addEventListener('click', function (e) {
-    if (e.target === vv || (e.target.classList && e.target.classList.contains('vv-close'))) closeVideo();
-  });
-  track.addEventListener('click', function (e) {
-    if (e.target.closest('.shot-video')) {
-      if (timer) { clearTimeout(timer); timer = null; }
-      vv.classList.add('open');
-      var pr = vEl.play();
-      if (pr && pr.catch) pr.catch(function () {});
-      return;
-    }
-    var img = e.target.closest('.shot img');
-    if (!img) return;
-    vimg.src = img.src;
-    viewer.classList.add('open');
-  });
-  viewer.onclick = function () { viewer.classList.remove('open'); };
-  document.addEventListener('keydown', function (e) {
-    if (e.key !== 'Escape') return;
-    if (vv.classList.contains('open')) closeVideo();
-    else if (viewer.classList.contains('open')) viewer.classList.remove('open');
-  });
-  function boot () { go(0); restart(); }
-  if (document.readyState === 'complete') boot();
-  else window.addEventListener('load', boot);
-})();
-
 /* 深色 / 浅色切换：只改 html[data-theme]，样式全在 CSS 里；选择记在 localStorage */
 (function () {
   var root = document.documentElement;
@@ -1501,311 +1367,53 @@
 })();
 </script>
 
-<section class="lp-stat-sec">
-  <div class="wrap">
-    <div class="stats lp-stats reveal">
-      <div class="stat lp-stat"><div class="n">6</div><div class="t" data-i18n="stat.ws">一体化工作区</div></div>
-      <div class="stat lp-stat"><div class="n">26</div><div class="t" data-i18n="stat.1">数据源驱动开箱即用</div></div>
-      <div class="stat lp-stat"><div class="n">47</div><div class="t" data-i18n="stat.tools">本地常用工具</div></div>
-      <div class="stat lp-stat"><div class="n">0</div><div class="t" data-i18n="stat.relay">数据中转服务器</div></div>
-    </div>
-  </div>
-</section>
-
-<section id="features" class="lp-section lp-workspaces">
+<section id="features" class="lp-section lp-simple-sec">
   <div class="wrap">
     <div class="lp-head reveal">
-      <span class="lp-kicker">SIX WORKSPACES · ONE WORKBENCH</span>
-      <h2 data-i18n="feat.title">六个工作区，一个工作台</h2>
-      <p data-i18n="feat.sub">从全局总览到专业工具，顶栏一键切换、状态保留；内容与偏好全部落本地库，换端口或重启都不丢。</p>
+      <span class="lp-kicker">OVERVIEW</span>
+      <h2 data-i18n="feat.title">一站式 AI 开发与运维工作平台</h2>
+      <p data-i18n="feat.sub">把日常开发与运维需要的工具收进同一个工作台，AI 全程加持；每个模块的完整说明都在文档里。</p>
     </div>
-    <div class="lp-ws-grid">
-      <article class="lp-ws-card" style="--ws:#60a5fa">
-        <a class="lp-ws-thumb" href="images/shot-home-dark.png" target="_blank" rel="noopener">
-          <img src="images/shot-home-dark.png" alt="首页工作区：主机与数据库连接一张清单" loading="lazy" decoding="async">
-          <span class="lp-ws-tag">OVERVIEW</span>
-        </a>
-        <div class="lp-ws-body">
-          <h3 data-i18n="ws.home.t">首页 · 全局总览</h3>
-          <p data-i18n="ws.home.d">主机与数据库连接放进同一张清单；实时状态、最近查询与待确认步骤一眼看清，新手也能从三个快捷入口开始。</p>
-          <div class="lp-ws-chips">
-            <span data-i18n="ws.home.c1">主机与连接同屏</span>
-            <span data-i18n="ws.home.c2">最近查询</span>
-            <span data-i18n="ws.home.c3">快捷入口</span>
-          </div>
-          <a class="doc-link" href="#d-workspace" data-i18n="common.seeDocs">查看文档 →</a>
-        </div>
+    <div class="lp-simple-grid">
+      <article class="lp-simple-card reveal">
+        <span class="lp-simple-ico">🗄️</span>
+        <h3 data-i18n="feat.c1.t">数据库</h3>
+        <p data-i18n="feat.c1.d">多种数据源共用一个客户端，SQL 编辑、对象管理、数据编辑、对比传输与监控都在这里。</p>
+        <a class="doc-link" href="#d-overview" data-i18n="common.seeDocs">查看文档 →</a>
       </article>
-      <article class="lp-ws-card" style="--ws:#34d399">
-        <a class="lp-ws-thumb" href="images/shot-ops-dark.png" target="_blank" rel="noopener">
-          <img src="images/shot-ops-dark.png" alt="服务器运维工作区：主机概览与 AI 运维助手" loading="lazy" decoding="async">
-          <span class="lp-ws-tag">SSH · RDP · SFTP</span>
-        </a>
-        <div class="lp-ws-body">
-          <h3 data-i18n="ws.server.t">服务器 · 像在本地一样运维</h3>
-          <p data-i18n="ws.server.d">SSH / RDP 主机分组与环境标签、多机页签；主机概览、内置终端、SFTP 文件、进程 / 服务 / 端口 / 日志，还有 AI 运维助手。</p>
-          <div class="lp-ws-chips">
-            <span data-i18n="ws.server.c1">概览与趋势</span>
-            <span data-i18n="ws.server.c2">终端与 SFTP</span>
-            <span data-i18n="ws.server.c3">AI 自动执行</span>
-          </div>
-          <a class="doc-link" href="#d-ops" data-i18n="common.seeDocs">查看文档 →</a>
-        </div>
+      <article class="lp-simple-card reveal">
+        <span class="lp-simple-ico">🖥️</span>
+        <h3 data-i18n="feat.c2.t">服务器运维</h3>
+        <p data-i18n="feat.c2.d">SSH / RDP 主机、内置终端、SFTP 文件、进程服务与 AI 运维助手。</p>
+        <a class="doc-link" href="#d-ops" data-i18n="common.seeDocs">查看文档 →</a>
       </article>
-      <article class="lp-ws-card" style="--ws:#f59e0b">
-        <a class="lp-ws-thumb" href="images/shot-sql-dark.png" target="_blank" rel="noopener">
-          <img src="images/shot-sql-dark.png" alt="数据库工作区：SQL 编辑器与结果集" loading="lazy" decoding="async">
-          <span class="lp-ws-tag">SQL · 26 ENGINES</span>
-        </a>
-        <div class="lp-ws-body">
-          <h3 data-i18n="ws.db.t">数据库 · 专业能力一个不少</h3>
-          <p data-i18n="ws.db.d">26 种数据源一个客户端：Monaco SQL 编辑器、事务与结果集编辑、表结构设计、用户权限、监控、对比传输与备份还原。</p>
-          <div class="lp-ws-chips">
-            <span data-i18n="ws.db.c1">26 种数据源</span>
-            <span data-i18n="ws.db.c2">事务与结果集编辑</span>
-            <span data-i18n="ws.db.c3">对比与传输</span>
-          </div>
-          <a class="doc-link" href="#d-overview" data-i18n="common.seeDocs">查看文档 →</a>
-        </div>
+      <article class="lp-simple-card reveal">
+        <span class="lp-simple-ico">🔌</span>
+        <h3 data-i18n="feat.c3.t">接口测试</h3>
+        <p data-i18n="feat.c3.d">请求发送、集合与环境、断言提取、批量运行、并发压测与抓包代理。</p>
+        <a class="doc-link" href="#d-api" data-i18n="common.seeDocs">查看文档 →</a>
       </article>
-      <article class="lp-ws-card" style="--ws:#a78bfa">
-        <a class="lp-ws-thumb" href="images/shot-api-dark.png" target="_blank" rel="noopener">
-          <img src="images/shot-api-dark.png" alt="接口测试工作区：请求、断言与响应" loading="lazy" decoding="async">
-          <span class="lp-ws-tag">HTTP · CAPTURE · LOAD</span>
-        </a>
-        <div class="lp-ws-body">
-          <h3 data-i18n="ws.api.t">接口测试 · 请求到压测一站配齐</h3>
-          <p data-i18n="ws.api.d">后端代理发送免 CORS；集合、环境变量、历史、断言与变量提取、cURL 导入、批量运行、并发压测、抓包代理（可抓 HTTPS、导出 HAR）。</p>
-          <div class="lp-ws-chips">
-            <span data-i18n="ws.api.c1">集合与环境</span>
-            <span data-i18n="ws.api.c2">断言与提取</span>
-            <span data-i18n="ws.api.c3">压测与抓包</span>
-          </div>
-          <a class="doc-link" href="#d-api" data-i18n="common.seeDocs">查看文档 →</a>
-        </div>
+      <article class="lp-simple-card reveal">
+        <span class="lp-simple-ico">🤖</span>
+        <h3 data-i18n="feat.c4.t">AI 助手</h3>
+        <p data-i18n="feat.c4.d">智能问数、SQL 解释优化与修错、自主排查，以及需要你批准的变更单。</p>
+        <a class="doc-link" href="#d-ai" data-i18n="common.seeDocs">查看文档 →</a>
       </article>
-      <article class="lp-ws-card" style="--ws:#38bdf8">
-        <a class="lp-ws-thumb" href="images/shot-tools-dark.png" target="_blank" rel="noopener">
-          <img src="images/shot-tools-dark.png" alt="常用工具工作区：JSON 格式化与校验" loading="lazy" decoding="async">
-          <span class="lp-ws-tag">47 TOOLS · LOCAL</span>
-        </a>
-        <div class="lp-ws-body">
-          <h3 data-i18n="ws.tools.t">常用工具 · 47 个本地计算器</h3>
-          <p data-i18n="ws.tools.d">JSON、编码加密、格式化文本、转换、网络开发五类 47 个工具，搜索即用，全部本地计算，不联网、不上传文本。</p>
-          <div class="lp-ws-chips">
-            <span data-i18n="ws.tools.c1">JSON 11</span>
-            <span data-i18n="ws.tools.c2">编码加密 11</span>
-            <span data-i18n="ws.tools.c3">网络开发 7</span>
-          </div>
-          <a class="doc-link" href="#d-tools" data-i18n="common.seeDocs">查看文档 →</a>
-        </div>
+      <article class="lp-simple-card reveal">
+        <span class="lp-simple-ico">🧰</span>
+        <h3 data-i18n="feat.c5.t">常用工具</h3>
+        <p data-i18n="feat.c5.d">JSON、编码加密、格式化文本、转换与网络开发工具，全部本地计算。</p>
+        <a class="doc-link" href="#d-tools" data-i18n="common.seeDocs">查看文档 →</a>
       </article>
-      <article class="lp-ws-card" style="--ws:#f472b6">
-        <a class="lp-ws-thumb" href="images/shot-notes-dark.png" target="_blank" rel="noopener">
-          <img src="images/shot-notes-dark.png" alt="笔记工作区：笔记本、标签与 Markdown 预览" loading="lazy" decoding="async">
-          <span class="lp-ws-tag">MARKDOWN · LOCAL DB</span>
-        </a>
-        <div class="lp-ws-body">
-          <h3 data-i18n="ws.notes.t">笔记 · 仿印象笔记的 Markdown 库</h3>
-          <p data-i18n="ws.notes.d">笔记本、标签、收藏、置顶、回收站与全文搜索；Markdown 编辑 / 分栏 / 预览三模式，导入导出；正文与图片落本地库。</p>
-          <div class="lp-ws-chips">
-            <span data-i18n="ws.notes.c1">笔记本与标签</span>
-            <span data-i18n="ws.notes.c2">三模式编辑</span>
-            <span data-i18n="ws.notes.c3">导入导出</span>
-          </div>
-          <a class="doc-link" href="#d-notes" data-i18n="common.seeDocs">查看文档 →</a>
-        </div>
+      <article class="lp-simple-card reveal">
+        <span class="lp-simple-ico">📝</span>
+        <h3 data-i18n="feat.c6.t">笔记</h3>
+        <p data-i18n="feat.c6.d">Markdown 编辑与预览、笔记本与标签、全文搜索、导入导出，内容落本地库。</p>
+        <a class="doc-link" href="#d-notes" data-i18n="common.seeDocs">查看文档 →</a>
       </article>
     </div>
-  </div>
-</section>
-
-<section id="ai" class="lp-section lp-ai-sec">
-  <div class="wrap">
-    <div class="lp-head reveal">
-      <span class="lp-kicker">AI NATIVE</span>
-      <h2 data-i18n="ai.title">AI 不是一个聊天框，是工作台里的同事</h2>
-      <p data-i18n="ai.sub">从解释优化 SQL、智能问数，到自主排查和服务器自动运维；上下文用量看得见，到 80% 自动压成摘要继续聊，每一次风险操作都要你点头。</p>
-    </div>
-    <div class="lp-ai-grid">
-      <div class="lp-ai-visual reveal">
-        <figure class="lp-shot-frame">
-          <img src="images/shot-ai-dark.png" alt="AI 助手：上下文用量、回答与建议" loading="lazy" decoding="async">
-          <figcaption data-i18n="ai.shot">AI 助手 · 上下文用量与建议</figcaption>
-        </figure>
-        <div class="lp-float lp-f1">
-          <span class="lp-ring" aria-hidden="true"></span>
-          <div><b data-i18n="ai.float1.t">上下文用量 68%</b><small data-i18n="ai.float1.d">到 80% 自动压成摘要</small></div>
-        </div>
-        <div class="lp-float lp-f2"><span class="lp-dot-g" aria-hidden="true"></span><b data-i18n="ai.float2">深度思考 · 过程可见</b></div>
-        <div class="lp-float lp-f3"><span class="lp-dot-g" aria-hidden="true"></span><b data-i18n="ai.float3">高风险操作 · 先批准</b></div>
-      </div>
-      <div class="lp-ai-list">
-        <div class="lp-ai-item reveal"><span class="lp-ai-ico">💬</span><div><h3 data-i18n="ai.1t">智能问数</h3><p data-i18n="ai.1d">一句中文直接问数：自动选表、写 SQL、真跑一遍，给出数字、图表与结论，追问延续上下文。</p></div></div>
-        <div class="lp-ai-item reveal"><span class="lp-ai-ico">⚡</span><div><h3 data-i18n="ai.2t">SQL 六大动作</h3><p data-i18n="ai.2d">选中 SQL 一键解释 / 优化 / 改写 / 修错 / 诊断；执行计划先看、试跑再落地，不消耗 AI 调用。</p></div></div>
-        <div class="lp-ai-item reveal"><span class="lp-ai-ico">🧭</span><div><h3 data-i18n="ai.3t">上下文可见，自动压缩</h3><p data-i18n="ai.3d">用量环与明细随时可查；到窗口 80% 自动把更早对话压成摘要并随会话持久化，换端续聊不用重来。</p></div></div>
-        <div class="lp-ai-item reveal"><span class="lp-ai-ico">🧠</span><div><h3 data-i18n="ai.4t">深度思考与编辑重问</h3><p data-i18n="ai.4d">思考过程分段可见、结论保持可读；消息可编辑后重问、一键复制，追问不走偏。</p></div></div>
-        <div class="lp-ai-item reveal"><span class="lp-ai-ico">🖥️</span><div><h3 data-i18n="ai.5t">AI 运维助手</h3><p data-i18n="ai.5d">服务器工作区内置 Ask 只读排查与 Agent 自动执行，高风险命令先停下来等你允许或拒绝。</p></div></div>
-        <div class="lp-ai-item reveal"><span class="lp-ai-ico">🧩</span><div><h3 data-i18n="ai.6t">自主排查、技能与预算</h3><p data-i18n="ai.6d">自主排查产出变更单，批准才执行、执行可撤销；插件技能即装即用；月度 Token 预算与用量脚注全程可见。</p></div></div>
-      </div>
-    </div>
-    <div class="lp-ai-links reveal">
-      <a class="doc-link" href="#d-ai" data-i18n="ai.link1">AI 助手文档 →</a>
-      <a class="doc-link" href="#d-ai-data" data-i18n="ai.link2">AI 数据边界 →</a>
-      <a class="doc-link" href="#d-ask" data-i18n="ai.link3">智能问数 →</a>
-      <a class="doc-link" href="#d-plugins" data-i18n="ai.link4">插件与技能 →</a>
-    </div>
-  </div>
-</section>
-
-<section id="database" class="lp-section lp-db-sec">
-  <div class="wrap">
-    <div class="lp-head reveal">
-      <span class="lp-kicker">DATABASE WORKSPACE</span>
-      <h2 data-i18n="db.title">数据库工作区：专业能力，一个不少</h2>
-      <p data-i18n="db.sub">数据库是 DevX 的起点，不是终点。26 种引擎共用一套操作习惯，事务安全、对象设计、对比传输、监控与权限都在这里。</p>
-    </div>
-    <div class="sources reveal">
-      <div class="sources-label" data-i18n="sources.label">— 开箱即用的数据源 · 持续增加 —</div>
-      <div class="sources-rows">
-        <div class="marquee-row">
-          <div class="marquee-track">
-            <div class="m-group">
-              <span class="chip">MySQL</span><span class="chip">MariaDB</span><span class="chip">GreatSQL</span>
-              <span class="chip">TiDB</span><span class="chip">OceanBase</span><span class="chip">PostgreSQL</span>
-              <span class="chip" data-i18n="chip.kingbase">人大金仓</span><span class="chip">openGauss</span>
-              <span class="chip">瀚高 HighGo</span><span class="chip">海量 Vastbase</span>
-              <span class="chip">Oracle</span><span class="chip">SQL Server</span><span class="chip">DB2</span>
-              <span class="chip" data-i18n="chip.dm">达梦 DM</span>
-            </div>
-          </div>
-        </div>
-        <div class="marquee-row is-rev">
-          <div class="marquee-track">
-            <div class="m-group">
-              <span class="chip">ClickHouse</span><span class="chip">Apache Doris</span><span class="chip">StarRocks</span>
-              <span class="chip">Databend</span><span class="chip">RisingWave</span>
-              <span class="chip">SQLite</span><span class="chip">DuckDB</span><span class="chip">H2</span><span class="chip">Derby</span>
-              <span class="chip">Redis</span><span class="chip">MongoDB</span><span class="chip">Elasticsearch</span>
-              <span class="chip" data-i18n="chip.more">更多接入中…</span>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-    <div class="lp-db-bento">
-      <article class="lp-db-main reveal">
-        <figure class="lp-db-shot">
-          <img src="images/shot-sql-dark.png" alt="SQL 编辑器、结果集与执行计时" loading="lazy" decoding="async">
-        </figure>
-        <div class="lp-db-copy">
-          <h3 data-i18n="db.main.t">编辑器、事务与结果集编辑一体</h3>
-          <p data-i18n="db.main.d">Monaco 内核补全、格式化与分块计时；写语句不自动提交，改完自查、随时回滚；双击单元格改值自动生成 WHERE，快照守卫绝不改错行；千万级结果集虚拟滚动秒开。</p>
-          <div class="lp-db-metrics">
-            <div><b>18×</b><span data-i18n="db.stat1">结果集压缩</span></div>
-            <div><b>&lt;1s</b><span data-i18n="db.stat2">千万级首屏</span></div>
-            <div><b data-i18n="db.stat3b">100万+</b><span data-i18n="db.stat3">行 / 分钟</span></div>
-          </div>
-          <a class="doc-link" href="#d-editor" data-i18n="common.seeDocs">查看文档 →</a>
-        </div>
-      </article>
-      <div class="lp-db-side">
-        <article class="lp-db-card reveal">
-          <div class="lp-db-card-head"><span class="lp-side-ico">🧱</span><h3 data-i18n="db.side1.t">表结构与对象设计</h3></div>
-          <p data-i18n="db.side1.d">字段 / 索引 / 注释直接改，执行前预览完整 ALTER；表、视图、触发器先出 DDL 再执行。</p>
-          <a class="doc-link" href="#d-designer" data-i18n="common.seeDocs">查看文档 →</a>
-        </article>
-        <article class="lp-db-card reveal">
-          <div class="lp-db-card-head"><span class="lp-side-ico">🧑‍💼</span><h3 data-i18n="db.side2.t">用户、权限与监控</h3></div>
-          <p data-i18n="db.side2.d">分层勾选权限并预览 GRANT / REVOKE 差量；会话、锁与库级指标监控，可疑会话就地终止。</p>
-          <a class="doc-link" href="#d-monitor" data-i18n="common.seeDocs">查看文档 →</a>
-        </article>
-        <article class="lp-db-card reveal">
-          <div class="lp-db-card-head"><span class="lp-side-ico">🔀</span><h3 data-i18n="db.side3.t">对比、同步与传输</h3></div>
-          <p data-i18n="db.side3.d">结构 / 数据逐项对比，同实例直拷、跨实例并行压缩，导入导出不设行数上限。</p>
-          <a class="doc-link" href="#d-compare" data-i18n="common.seeDocs">查看文档 →</a>
-        </article>
-        <article class="lp-db-card reveal">
-          <div class="lp-db-card-head"><span class="lp-side-ico">🗺️</span><h3 data-i18n="db.side4.t">ER 图、透视与质量</h3></div>
-          <p data-i18n="db.side4.d">规则推断关系图一键导出，框选透视下钻，数据质量规则扫描并导出报告。</p>
-          <a class="doc-link" href="#d-er" data-i18n="common.seeDocs">查看文档 →</a>
-        </article>
-      </div>
-    </div>
-
-    <div class="lp-flow-band reveal">
-      <div class="lp-flow-head">
-        <span class="lp-kicker">SAFE CHANGE LOOP</span>
-        <h3 data-i18n="flow.title">改数据的安全闭环</h3>
-        <p data-i18n="flow.sub">四个动作，把「手抖删库」挡在门外</p>
-      </div>
-      <div class="flow">
-        <div class="step"><h3 data-i18n="flow.1t">开启事务</h3><p data-i18n="flow.1d">写语句不再自动提交，编辑器独占这条会话，改了随时反悔。</p></div>
-        <div class="step"><h3 data-i18n="flow.2t">改 &amp; 自查</h3><p data-i18n="flow.2d">双击单元格直接改，或跑 UPDATE；同一会话立即能看到结果。</p></div>
-        <div class="step"><h3 data-i18n="flow.3t">回滚 或 提交</h3><p data-i18n="flow.3d">不满意一键回滚，什么都没发生；确认后提交，其他会话才可见。</p></div>
-        <div class="step"><h3 data-i18n="flow.4t">全程留痕</h3><p data-i18n="flow.4d">每个事务动作进审计历史；关闭页签前还会提醒未提交的事务。</p></div>
-      </div>
-    </div>
-
-    <div class="more-label reveal" data-i18n="feat.moreLabel">还有这些能力，都在文档里</div>
-    <div class="more-strip reveal">
-      <a class="more-item" href="#d-designer"><span class="mi">🧱</span><b data-i18n="more.designer">表结构编辑</b><span data-i18n="more.designer.d">执行前预览完整 ALTER</span></a>
-      <a class="more-item" href="#d-users"><span class="mi">🧑‍💼</span><b data-i18n="more.users">用户与权限</b><span data-i18n="more.users.d">精确预览 GRANT 差量</span></a>
-      <a class="more-item" href="#d-monitor"><span class="mi">📈</span><b data-i18n="more.monitor">服务监控</b><span data-i18n="more.monitor.d">可疑会话就地终止</span></a>
-      <a class="more-item" href="#d-er"><span class="mi">🗺️</span><b data-i18n="more.er">ER 关系图</b><span data-i18n="more.er.d">自动推断一键导出</span></a>
-      <a class="more-item" href="#d-compare"><span class="mi">🔀</span><b data-i18n="more.compare">对比与传输</b><span data-i18n="more.compare.d">跨环境搬数据不拼脚本</span></a>
-      <a class="more-item" href="#d-pivot"><span class="mi">📊</span><b data-i18n="more.pivot">透视与导出</b><span data-i18n="more.pivot.d">CSV / Excel / JSON</span></a>
-      <a class="more-item" href="#d-drivers"><span class="mi">🔌</span><b data-i18n="more.drivers">驱动与运维</b><span data-i18n="more.drivers.d">备份还原 · 测试数据</span></a>
-      <a class="more-item" href="#d-quality"><span class="mi">✅</span><b data-i18n="more.quality">数据质量</b><span data-i18n="more.quality.d">规则扫描 · 报告导出</span></a>
-    </div>
-  </div>
-</section>
-
-<section id="security" class="lp-section lp-security">
-  <div class="wrap">
-    <div class="lp-head reveal">
-      <span class="lp-kicker">TRUST &amp; SECURITY</span>
-      <h2 data-i18n="trust.title">默认安全，边界写在明面上</h2>
-      <p data-i18n="trust.sub">生产库保护、字段脱敏与 AI 数据边界都是默认防线；不靠口头承诺，每一条都能在界面里看到、关掉或调整。</p>
-    </div>
-    <div class="lp-trust-grid">
-      <article class="lp-trust-card reveal">
-        <div class="lp-trust-top"><span class="lp-trust-ico">🛡️</span><span class="lp-prod-chip">PROD</span></div>
-        <h3 data-i18n="trust.prod.t">生产库保护</h3>
-        <p data-i18n="trust.prod.d">连接标记 PROD 后，执行脚本、改结构、编辑数据、导入同步还原默认一律拦下，查询不受影响；写操作二次确认、全程审计。</p>
-        <ul class="lp-check">
-          <li data-i18n="trust.prod.l1">标签、页签、下拉全程外显</li>
-          <li data-i18n="trust.prod.l2">高危写操作二次确认</li>
-          <li data-i18n="trust.prod.l3">单语句超时与返回行数上限</li>
-        </ul>
-      </article>
-      <article class="lp-trust-card reveal">
-        <div class="lp-trust-top"><span class="lp-trust-ico">🫥</span><span class="lp-prod-chip lp-pill-mask" data-i18n="trust.mask.chip">MASK</span></div>
-        <h3 data-i18n="trust.mask.t">字段脱敏，一份规则四个出口</h3>
-        <p data-i18n="trust.mask.d">按「表 + 列」把敏感字段换成 MD5 / SHA-256 摘要或 AES-256 密文，库里的数据一个字节都不动。</p>
-        <ul class="lp-check">
-          <li data-i18n="trust.mask.l1">发给 AI 的上下文样例与只读结果</li>
-          <li data-i18n="trust.mask.l2">MCP 返回给外部客户端的数据</li>
-          <li data-i18n="trust.mask.l3">结果表格显示与导出文件</li>
-        </ul>
-      </article>
-      <article class="lp-trust-card reveal">
-        <div class="lp-trust-top"><span class="lp-trust-ico">🔐</span><span class="lp-prod-chip lp-pill-ai" data-i18n="trust.ai.chip">AI · 0 中转</span></div>
-        <h3 data-i18n="trust.ai.t">AI 数据边界</h3>
-        <p data-i18n="trust.ai.d">没有中转服务器，请求从本机直连你配置的模型端点；只发问题、涉及的表结构和每表 1 行样例值（截到 24 字符），整表与结果集永不出门。</p>
-        <ul class="lp-check">
-          <li data-i18n="trust.ai.l1">本地模型模式一键锁定内网</li>
-          <li data-i18n="trust.ai.l2">发送前可预览本次 token 构成</li>
-          <li data-i18n="trust.ai.l3">逐项清单写在文档里，随时可查</li>
-        </ul>
-        <a class="doc-link" href="#d-ai-data" data-i18n="trust.ai.link">逐项看清单 →</a>
-      </article>
-    </div>
-    <div class="lp-trust-strip reveal">
-      <span class="lp-trust-pill" data-i18n="trust.b1">本地运行</span>
-      <span class="lp-trust-pill" data-i18n="trust.b2">无遥测、无崩溃上报</span>
-      <span class="lp-trust-pill" data-i18n="trust.b3">密码与密钥只存本机</span>
-      <span class="lp-trust-pill" data-i18n="trust.b4">操作与事务全程审计</span>
+    <div class="lp-simple-more reveal">
+      <a class="btn btn-ghost" href="#docs" data-i18n="feat.docs">查看完整文档 →</a>
     </div>
   </div>
 </section>
@@ -5055,8 +4663,9 @@
         <div class="docs-lang-note" id="docsLangNote" hidden>The documentation is currently available in Chinese only.</div>
         <h2 id="d-what">什么是 DevX？</h2>
 <figure class="doc-shot"><a href="images/shot-home-dark.png" target="_blank" rel="noopener"><img src="images/shot-home-dark.png" alt="首页：左侧主机与数据库连接，右侧欢迎与快捷入口" loading="lazy" decoding="async"></a><figcaption>首页：主机与数据库连接一张清单，从这里进入服务器、数据库、接口测试、工具与笔记</figcaption></figure>
-        <p><b>DevX = Dev + X</b>：给数据库装上「大脑」的<b>一站式 AI 开发与运维工作平台</b>。它从数据库出发，延伸到 <b>服务器运维、接口测试、常用工具与 Markdown 笔记</b> —— 六个工作区放在同一个客户端里，AI 贯穿其中，开箱即用，并且持续扩展：未来新增的能力同样长在同一个入口里。</p>
-        <p>DevX 不绑定某一种数据库：MySQL、PostgreSQL、Oracle、SQL Server、ClickHouse、Redis、MongoDB、达梦、人大金仓、TiDB、OceanBase、openGauss 等 26 种数据源共用一套操作习惯 —— 学一次，到处用。</p>
+        <p><b>DevX = Dev + X</b>：<b>一站式 AI 开发与运维工作平台</b>。DevX 把开发与运维日常需要的工具收进同一个本地工作台 —— 数据库管理、服务器运维、接口测试、常用工具与 Markdown 笔记都在一个入口里；AI 贯穿始终：查数、写 SQL、排查故障、生成变更单并执行，每一步都看得见、可确认。</p>
+        <p>DevX 不绑定某一种数据库，也不只服务某一个环节：它从数据库出发，持续覆盖开发与运维的日常场景，并且不断扩展 —— 以后新增的能力同样长在同一个入口里。本地运行、数据不出内网、开箱即用。</p>
+        <p>目前支持 <b>27 种数据源</b>（关系型 14、分析型 / OLAP 6、嵌入式 / 文件 4、NoSQL 3），共用一套操作习惯 —— 学一次，到处用。</p>
         <div class="tip"><b>数据边界</b>：本地运行、默认不联网；AI 默认关闭，只在你配好模型之后才工作 —— 它到底带走了什么，逐项写在 <a class="dlink" href="#d-ai-data">AI 会把什么发给模型</a>，不是一句「我们重视隐私」。</div>
 
         <h2 id="d-overview">核心特性一览</h2>
@@ -5077,7 +4686,7 @@
           <div class="fcard"><b>🗺️ ER 关系图</b><span>命名约定 + 真外键推断关系，拖拽缩放，导出 PNG / SVG。</span></div>
           <div class="fcard"><b>📈 监控与运维</b><span>会话 / 锁 / 指标，终止会话；备份还原、生成测试数据、全局对象搜索。</span></div>
           <div class="fcard"><b>🧩 插件与技能</b><span>官网插件一键装：SQL 审查、报错诊断、表设计体检……纯声明式（清单 + 提示词），在 AI 对话里选中即生效。</span></div>
-          <div class="fcard"><b>🔌 26 种数据源</b><span>关系型 14、OLAP 5、嵌入式 4、NoSQL 3，含 TiDB / OceanBase / openGauss / StarRocks 等兼容库。</span></div>
+          <div class="fcard"><b>🔌 27 种数据源</b><span>关系型 14、OLAP 6、嵌入式 4、NoSQL 3，含 SAP HANA / TiDB / OceanBase / openGauss / StarRocks 等兼容库。</span></div>
         </div>
 
         <h2 id="d-workspace">工作区导航与首页</h2>
@@ -5134,10 +4743,10 @@
         </ul>
 
         <h2 id="d-sources">支持的数据源</h2>
-        <p>26 种数据源共用一套操作习惯：同一个编辑器、同一张结果表格、同一套事务按钮与对象树 —— 换库不用换脑子。JDBC 驱动按需下载，首次连接对应类型时自动取，内网可指向私有镜像。</p>
+        <p>27 种数据源共用一套操作习惯：同一个编辑器、同一张结果表格、同一套事务按钮与对象树 —— 换库不用换脑子。JDBC 驱动按需下载，首次连接对应类型时自动取，内网可指向私有镜像。</p>
         <div class="feature-grid">
           <div class="fcard"><b>关系型 · 14 种</b><span>MySQL、MariaDB、GreatSQL、TiDB、OceanBase、PostgreSQL、人大金仓 KingbaseES、瀚高 HighGo、openGauss、海量 Vastbase、Oracle、SQL Server、IBM Db2、达梦 DM</span></div>
-          <div class="fcard"><b>分析型 · 5 种</b><span>ClickHouse、Apache Doris、StarRocks、Databend、RisingWave —— 连接分组里单独标为 OLAP，库 / 表 / 分区语义按各自引擎处理，不和关系型混在一起</span></div>
+          <div class="fcard"><b>分析型 · 6 种</b><span>ClickHouse、Apache Doris、StarRocks、Databend、RisingWave、SAP HANA —— 连接分组里单独标为 OLAP，库 / 表 / 分区语义按各自引擎处理，不和关系型混在一起</span></div>
           <div class="fcard"><b>嵌入式 / 文件 · 4 种</b><span>SQLite、DuckDB、H2、Derby —— 打开本地文件或进程内运行，不需要服务端</span></div>
           <div class="fcard"><b>NoSQL · 3 种</b><span>Redis、MongoDB、Elasticsearch —— 连接、库 / 集合、文档浏览与监控按原生语义走</span></div>
         </div>
@@ -5628,7 +5237,7 @@ WHERE dt = :dt AND org = :org;</code></pre>
 <footer>
   <div class="wrap foot-inner">
     <div class="foot-left">
-      <span data-i18n="foot.copyright">© 2026 DevX · 给数据库装上「大脑」</span>
+      <span data-i18n="foot.copyright">© 2026 DevX · 一站式 AI 开发与运维工作平台</span>
       <span class="foot-tag" data-i18n="foot.tagline">一站式 AI 开发与运维工作平台 · 本地运行，数据不出内网</span>
     </div>
     <div class="foot-links">
@@ -5645,63 +5254,50 @@ WHERE dt = :dt AND org = :org;</code></pre>
 /* 中英切换：英文词典 + 中文原文缓存（切回中文不依赖词典，直接还原 dataset.zh） */
 (function () {
   var EN = {
-  "nav.home": "Home",
-  "nav.features": "Features",
-  "nav.security": "Security",
-  "nav.plugins": "Plugins",
-  "nav.releases": "Releases",
-  "nav.docs": "Docs",
-  "plg.title": "Plugins",
-  "plg.loading": "Loading the plugin index…",
-  "hero.title": "Give your database a <span class=\"grad\">brain</span><br/>From databases to servers<br class=\"m-br\" /><span class=\"grad2\">one platform does it all</span>",
-  "hero.download": "Free download",
-  "hero.more": "See what it does ↓",
-  "sources.label": "— Built-in sources · growing —",
-  "chip.kingbase": "KingbaseES",
-  "chip.dm": "DM (Dameng)",
-  "chip.more": "More coming…",
-  "stat.1": "Data sources, ready out of the box",
-  "feat.title": "From databases to servers, one workbench does it all",
-  "feat.sub": "Five new workspaces plus upgraded AI and database power — every detail is in the docs",
   "common.seeDocs": "Read the docs →",
-  "feat.moreLabel": "And more, all documented",
-  "more.designer": "Table designer",
-  "more.designer.d": "preview the full ALTER",
-  "more.users": "Users & privileges",
-  "more.users.d": "exact GRANT diff preview",
-  "more.monitor": "Monitoring",
-  "more.monitor.d": "kill a suspicious session in place",
-  "more.er": "ER diagram",
-  "more.er.d": "inferred and exported in one click",
-  "more.compare": "Compare & transfer",
-  "more.compare.d": "move data across environments without scripts",
-  "more.pivot": "Pivot & export",
-  "more.pivot.d": "CSV / Excel / JSON",
-  "more.quality": "Data quality",
-  "more.quality.d": "rule scan and report export",
-  "more.drivers": "Drivers & ops",
-  "more.drivers.d": "backup, restore, test data",
-  "flow.title": "A safe loop for changing data",
-  "flow.sub": "Four moves that keep a stray DELETE out of production",
-  "flow.1t": "Start a transaction",
-  "flow.1d": "Writes stop auto-committing, the editor owns this session, and anything can be undone.",
-  "flow.2t": "Change & check",
-  "flow.2d": "Edit cells directly or run an UPDATE; the same session sees the result immediately.",
-  "flow.3t": "Roll back or commit",
-  "flow.3d": "Not happy? One click and nothing happened. Commit, and only then do other sessions see it.",
-  "flow.4t": "Every move logged",
-  "flow.4d": "Each transaction action lands in the audit history; closing a tab with an open transaction warns you first.",
-  "sponsor.title": "Buy the author a coffee",
-  "sponsor.sub": "DevX is free and open source and collects nothing — if it saves you time, a coffee is welcome",
-  "sponsor.wechat": "WeChat",
-  "sponsor.alipay": "Alipay",
-  "sponsor.note": "Add the note \"DevX\" when you scan — every bit of support is remembered ❤️",
-  "final.title": "Ready to bring development and operations into one platform?",
-  "final.sub": "Free · Windows / macOS / Linux · no sign-up, download and go",
+  "feat.c1.d": "Many data sources share one client: SQL editing, object management, data editing, compare & transfer, and monitoring.",
+  "feat.c1.t": "Databases",
+  "feat.c2.d": "SSH / RDP hosts, built-in terminal, SFTP files, processes and services, plus an AI ops assistant.",
+  "feat.c2.t": "Server ops",
+  "feat.c3.d": "Send requests, organise collections and environments, assert and extract, batch runs, load tests and capture proxy.",
+  "feat.c3.t": "API testing",
+  "feat.c4.d": "Ask Data, explain / optimize / fix SQL, autonomous checks, and change requests that wait for your approval.",
+  "feat.c4.t": "AI assistant",
+  "feat.c5.d": "JSON, encoding & crypto, text formatting, conversion and network helpers — all computed locally.",
+  "feat.c5.t": "Everyday tools",
+  "feat.c6.d": "Markdown editing and preview, notebooks and tags, full-text search, import and export — stored in the local database.",
+  "feat.c6.t": "Notes",
+  "feat.docs": "Read the full docs →",
+  "feat.sub": "Everyday development and operations tools in one workbench, with AI throughout. Every module is documented in full.",
+  "feat.title": "All-in-one AI Dev & Ops platform",
   "final.cta": "Go to download",
+  "final.docs": "Read the docs",
+  "final.sub": "Free · Windows / macOS / Linux · no sign-up, download and go",
+  "final.title": "Ready to bring development and operations into one platform?",
   "foot.copyright": "© 2026 DevX · a mind for your databases",
   "foot.tagline": "All-in-one AI Dev & Ops platform · runs locally, data stays on your network",
+  "hero.docs": "Read the docs",
+  "hero.download": "Free download",
+  "hero.eyebrow": "DevX v2.6 · All-in-one AI Dev & Ops Platform",
+  "hero.meta1": "Runs locally · data stays on your network",
+  "hero.meta2": "Windows · macOS · Linux",
+  "hero.meta3": "Desktop · Web · CLI · MCP",
+  "hero.sub": "DevX (Dev + X) brings everyday development and operations tools into one workbench, with AI throughout. Runs locally — your data stays on your network.",
+  "hero.title": "All-in-one <span class=\"grad\">AI Dev</span><br/>&amp; <span class=\"grad2\">Ops Platform</span>",
+  "nav.docs": "Docs",
+  "nav.download": "Free download",
+  "nav.features": "Features",
+  "nav.home": "Home",
+  "nav.plugins": "Plugins",
+  "nav.releases": "Releases",
+  "plg.loading": "Loading the plugin index…",
+  "plg.title": "Plugins",
+  "rel.more": "Show earlier versions",
   "shot.1": "Home · dark",
+  "shot.10": "Everyday tools · JSON formatter · dark",
+  "shot.11": "Notes · Markdown preview · dark",
+  "shot.12": "Notes · light",
+  "shot.13": "Settings center · dark",
   "shot.2": "Home · light",
   "shot.3": "Server ops · overview · dark",
   "shot.4": "Server ops · terminal & AI assistant · dark",
@@ -5710,131 +5306,18 @@ WHERE dt = :dt AND org = :org;</code></pre>
   "shot.7": "SQL editor & results · dark",
   "shot.8": "AI assistant · context & advice · dark",
   "shot.9": "Table data · dark",
-  "shot.10": "Everyday tools · JSON formatter · dark",
-  "shot.11": "Notes · Markdown preview · dark",
-  "shot.12": "Notes · light",
-  "shot.13": "Settings center · dark",
-  "shot.14": "Task center · dark",
-  "shot.15": "Task center · light",
-  "shot.16": "Drivers · dark",
-  "shot.17": "Drivers · light",
-  "shot.18": "AI models · dark",
-  "shot.19": "Scripts · dark",
-  "shot.20": "Connection menu · dark",
-  "shot.21": "Table menu · dark",
-  "shot.22": "Table menu · send to AI · dark",
-  "rel.more": "Show earlier versions",
-  "hero.sub": "One all-in-one AI Dev & Ops platform — databases, server ops, API testing, 47 everyday tools and Markdown notes, <b>six workspaces in one workbench</b>. Runs locally, your data never leaves your network; AI at every step, verified before it lands.",
-  "nav.ai": "AI teammate",
-  "nav.download": "Free download",
-  "hero.eyebrow": "DevX v2.6 · All-in-one AI Dev & Ops Platform",
-  "hero.meta1": "Runs locally · data stays on your network",
-  "hero.meta2": "Windows · macOS · Linux",
-  "hero.meta3": "Desktop · Web · CLI · MCP",
+  "sponsor.alipay": "Alipay",
+  "sponsor.note": "Add the note \"DevX\" when you scan — every bit of support is remembered ❤️",
+  "sponsor.sub": "DevX is free and open source and collects nothing — if it saves you time, a coffee is welcome",
+  "sponsor.title": "Buy the author a coffee",
+  "sponsor.wechat": "WeChat",
   "stage.badge": "v2.6.0 · runs locally",
-  "stat.ws": "6 integrated workspaces",
-  "stat.tools": "47 local everyday tools",
-  "stat.relay": "0 data relay servers",
-  "ws.home": "Home",
-  "ws.server": "Servers",
-  "ws.db": "Databases",
   "ws.api": "API Test",
-  "ws.tools": "Tools",
+  "ws.db": "Databases",
+  "ws.home": "Home",
   "ws.notes": "Notes",
-  "ws.home.t": "Home · the big picture",
-  "ws.home.d": "SSH hosts and database connections share one list; live status, recent queries and pending steps at a glance, with three shortcuts to get started.",
-  "ws.home.c1": "Hosts & connections on one screen",
-  "ws.home.c2": "Recent queries",
-  "ws.home.c3": "Quick actions",
-  "ws.server.t": "Servers · operate them like they're local",
-  "ws.server.d": "SSH / RDP hosts with groups and environment tags, multi-host tabs; overview, built-in terminal, SFTP files, processes / services / ports / logs, plus an AI ops assistant.",
-  "ws.server.c1": "Overview & trends",
-  "ws.server.c2": "Terminal & SFTP",
-  "ws.server.c3": "AI auto-execution",
-  "ws.db.t": "Databases · every pro feature, nothing missing",
-  "ws.db.d": "26 data sources in one client: Monaco SQL editor, transactions and in-grid editing, table design, users & privileges, monitoring, compare & transfer, backup & restore.",
-  "ws.db.c1": "26 data sources",
-  "ws.db.c2": "Transactions & grid editing",
-  "ws.db.c3": "Compare & transfer",
-  "ws.api.t": "API testing · from request to load test",
-  "ws.api.d": "Backend-proxied requests free of CORS; collections, environment variables, history, assertions and variable extraction, cURL import, batch runs, concurrent load tests, capture proxy (HTTPS via CA, HAR export).",
-  "ws.api.c1": "Collections & environments",
-  "ws.api.c2": "Assertions & extraction",
-  "ws.api.c3": "Load test & capture",
-  "ws.tools.t": "Tools · 47 local calculators",
-  "ws.tools.d": "Five groups and 47 tools — JSON, encoding & crypto, text formatting, conversion, network & dev; search and run, all computed locally with no network and nothing uploaded.",
-  "ws.tools.c1": "JSON 11",
-  "ws.tools.c2": "Encode & crypto 11",
-  "ws.tools.c3": "Network & dev 7",
-  "ws.notes.t": "Notes · a Markdown vault",
-  "ws.notes.d": "Notebooks, tags, favourites, pinning, trash and full-text search; edit / split / preview modes, import & export; bodies and images stay in the local database.",
-  "ws.notes.c1": "Notebooks & tags",
-  "ws.notes.c2": "Three edit modes",
-  "ws.notes.c3": "Import & export",
-  "ai.title": "AI is not a chat box — it's a teammate inside the workbench",
-  "ai.sub": "From explaining and optimizing SQL and Ask Data to autonomous checks and automated server ops; context usage is visible, earlier turns auto-compress into a summary at 80%, and every risky action waits for your approval.",
-  "ai.shot": "AI assistant · context usage and suggestions",
-  "ai.float1.t": "Context usage 68%",
-  "ai.float1.d": "At 80% it auto-compresses into a summary",
-  "ai.float2": "Deep thinking · steps visible",
-  "ai.float3": "High-risk actions · approve first",
-  "ai.1t": "💬 Ask Data",
-  "ai.1d": "Ask in plain language: tables are picked, SQL is written and actually run, returning numbers, charts and a conclusion; follow-ups keep the context.",
-  "ai.2t": "⚡ Six SQL actions",
-  "ai.2d": "Select SQL and explain / optimize / rewrite / fix / diagnose in one click; EXPLAIN first and dry-run before it lands, without spending an AI call.",
-  "ai.3t": "🧭 Visible context, auto-compression",
-  "ai.3d": "Usage ring and breakdown always available; at 80% of the window earlier turns are compressed into a summary persisted with the session, so you can resume anywhere.",
-  "ai.4t": "🧠 Deep thinking & edit-resend",
-  "ai.4d": "Thinking steps appear in readable stages while the conclusion stays clean; edit a message to ask again or copy an answer in one click.",
-  "ai.5t": "🖥️ AI ops assistant",
-  "ai.5d": "The server workspace includes read-only Ask checks and an Agent that executes automatically — high-risk commands pause for you to allow or reject.",
-  "ai.6t": "🧩 Autonomous checks, skills & budget",
-  "ai.6d": "Autonomous checks produce change requests — approved before running and reversible; skill plugins install in one click; monthly token budget and per-answer footnotes stay visible.",
-  "ai.link1": "AI assistant docs →",
-  "ai.link2": "AI data boundary →",
-  "ai.link3": "Ask Data →",
-  "ai.link4": "Plugins & skills →",
-  "db.title": "Database workspace: every pro feature, nothing missing",
-  "db.sub": "Databases are where DevX starts, not where it ends. 26 engines share one set of habits — transaction safety, object design, compare & transfer, monitoring and privileges all live here.",
-  "db.main.t": "Editor, transactions and in-grid editing in one",
-  "db.main.d": "Monaco completion, formatting and per-statement timing; writes never auto-commit, so you verify and roll back at will; double-click a cell to edit with an automatic WHERE and snapshot guards that never touch the wrong row; millions of rows scroll instantly.",
-  "db.stat1": "result compression",
-  "db.stat2": "first screen on millions of rows",
-  "db.stat3": "rows / minute",
-  "db.stat3b": "1M+",
-  "db.side1.t": "🧱 Table structure & object design",
-  "db.side1.d": "Edit columns / indexes / comments directly with a full ALTER preview first; tables, views and triggers show their DDL before execution.",
-  "db.side2.t": "🧑‍💼 Users, privileges & monitoring",
-  "db.side2.d": "Tick privileges by level and preview the GRANT / REVOKE delta; sessions, locks and database-level metrics monitored, suspicious sessions killed on the spot.",
-  "db.side3.t": "🔀 Compare, sync & transfer",
-  "db.side3.d": "Compare structure and data item by item, copy directly within an instance or across instances in parallel; import & export with no row limit.",
-  "db.side4.t": "🗺️ ER diagrams, pivot & quality",
-  "db.side4.d": "Infer relationships and export the diagram in one click; box-select to pivot and drill down; scan data quality rules and export a report.",
-  "trust.title": "Secure by default — boundaries on the table",
-  "trust.sub": "Production database protection, field masking and the AI data boundary are default lines of defence — not promises, each one visible, switchable or adjustable in the UI.",
-  "trust.prod.t": "Production database protection",
-  "trust.prod.d": "Once marked PROD, running scripts, altering structure, editing data and importing / syncing / restoring are blocked by default while queries work as usual; writes need a second confirmation and are fully audited.",
-  "trust.prod.l1": "Visible in tags, tabs and pickers everywhere",
-  "trust.prod.l2": "Second confirmation for risky writes",
-  "trust.prod.l3": "Per-statement timeout and row caps",
-  "trust.mask.chip": "🫥 MASK",
-  "trust.mask.t": "Field masking — one ruleset, four outlets",
-  "trust.mask.d": "Mask sensitive columns by table + column with an MD5 / SHA-256 digest or AES-256 ciphertext — not one byte of the database is touched.",
-  "trust.mask.l1": "Context samples and read-only results sent to the AI",
-  "trust.mask.l2": "Data returned by the MCP server",
-  "trust.mask.l3": "Result grid display and exported files",
-  "trust.ai.chip": "🔐 AI · 0 relay",
-  "trust.ai.t": "AI data boundary",
-  "trust.ai.d": "No relay server: requests go straight from your machine to the model endpoint you configure; only the question, the schema of touched tables and one sample row per table (cut at 24 chars) are sent. Whole tables and result sets never leave.",
-  "trust.ai.l1": "Local-model mode locks everything to your network",
-  "trust.ai.l2": "Preview the token breakdown before sending",
-  "trust.ai.l3": "Every item is listed in the docs for review",
-  "trust.ai.link": "See the full list →",
-  "trust.b1": "Runs locally",
-  "trust.b2": "No telemetry, no crash reports",
-  "trust.b3": "Passwords & keys stored only on this device",
-  "trust.b4": "Full audit of operations and transactions",
-  "final.docs": "Read the docs"
+  "ws.server": "Servers",
+  "ws.tools": "Tools"
 };
   var root = document.documentElement;
   var btn = document.getElementById('langToggle');
@@ -5928,10 +5411,10 @@ WHERE dt = :dt AND org = :org;</code></pre>
   })()
 
   // 导航高亮：滚动到哪个区块，对应导航项点亮（顶部时点亮「首页」）
-  // 值 = 导航项下标（首页0 功能1 工作流2 安全3 赞助4 版本5 文档6）
+  // 值 = 导航项下标（首页0 功能1 文档2 插件3 版本4）
   // 每个区块都要登记：漏登记的区块滚到它时不会点亮自己，而是**继续显示上一个区块的高亮** ——
   // 表现就是"点赞助、亮的却是安全"（此前 #sponsor 与 #releases 都漏了）。
-  const navMap = { features: 1, ai: 2, security: 3 }
+  const navMap = { features: 1 }
   const navItems = [...document.querySelectorAll('.nav-links a:not(.nav-cta)')]
   const setActive = (i) => navItems.forEach((a, j) => a.classList.toggle('active', j === i))
   setActive(0)
@@ -5991,7 +5474,7 @@ WHERE dt = :dt AND org = :org;</code></pre>
     document.body.classList.remove('plugin-only')
     document.body.classList.add('doc-only')
     syncNavBg()
-    setActive(5)
+    setActive(2)
     // instant：平滑滚动在内容高度骤减时会停留在中途，面板顶部被顶栏盖住
     window.scrollTo({ top: 0, behavior: 'instant' })
     // 清掉 URL 里的 hash：刷新一律回首页，不留文档视图状态
@@ -6009,7 +5492,7 @@ WHERE dt = :dt AND org = :org;</code></pre>
     document.body.classList.remove('doc-only')
     document.body.classList.remove('plugin-only')
     document.body.classList.add('version-only')
-    setActive(6)
+    setActive(4)
     window.scrollTo({ top: 0, behavior: 'instant' })
     history.replaceState(null, '', location.pathname + location.search)
     document.querySelectorAll('#releases .reveal').forEach(el => el.classList.add('on'))
@@ -6065,7 +5548,7 @@ WHERE dt = :dt AND org = :org;</code></pre>
     document.body.classList.remove('doc-only')
     document.body.classList.add('plugin-only')
     syncNavBg()
-    setActive(4)
+    setActive(3)
     window.scrollTo({ top: 0, behavior: 'instant' })
     history.replaceState(null, '', location.pathname + location.search)
     document.querySelectorAll('#plugins .reveal').forEach(el => el.classList.add('on'))
@@ -6111,22 +5594,22 @@ WHERE dt = :dt AND org = :org;</code></pre>
   }
   navItems[0].addEventListener('click', goHome)
   document.querySelector('.logo').addEventListener('click', goHome)
-  // 独占视图下点普通导航项（工作区 / AI / 安全 / 下载）：先退出独占视图，让默认锚点跳转滚到对应区块
+  // 独占视图下点普通导航项（功能 / 下载）：先退出独占视图，让默认锚点跳转滚到对应区块
   const exitExclusiveModes = () => {
     document.body.classList.remove('doc-only')
     document.body.classList.remove('plugin-only')
     leaveVersionMode(true)
   }
-  ;[1, 2, 3].forEach(i => navItems[i].addEventListener('click', exitExclusiveModes))
+  ;[1].forEach(i => navItems[i].addEventListener('click', exitExclusiveModes))
   document.querySelectorAll('.nav-links a.nav-cta').forEach(a => a.addEventListener('click', exitExclusiveModes))
   // 刷新一律回首页：不按 hash 直开文档/版本视图（进入视图时会清掉 URL hash）
   // 回到顶部时点亮「首页」（独占视图下保持各自点亮）
   window.addEventListener('scroll', () => {
     syncNavBg()
     if (window.scrollY < 300) {
-      if (document.body.classList.contains('doc-only')) setActive(5)
-      else if (document.body.classList.contains('version-only')) setActive(6)
-      else if (document.body.classList.contains('plugin-only')) setActive(4)
+      if (document.body.classList.contains('doc-only')) setActive(2)
+      else if (document.body.classList.contains('version-only')) setActive(4)
+      else if (document.body.classList.contains('plugin-only')) setActive(3)
       else setActive(0)
     }
   }, { passive: true })
