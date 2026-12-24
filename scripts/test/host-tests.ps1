@@ -3,7 +3,7 @@
 
   Why a separate layer:
     By default `cargo test` does NOT load agent hosts at all (see
-    `agent_hosts_visible` in crates/dbmind-core/src/agent.rs): no JVM is spawned,
+    `agent_hosts_visible` in crates/devx-core/src/agent.rs): no JVM is spawned,
     a full run takes ~0.2s, and results do not depend on what this machine
     happens to have built. The price of that default is that the
     "kernel <-> host" path has no unit coverage -- this layer pays it back.
@@ -21,14 +21,14 @@ $ErrorActionPreference = 'Continue'
 
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $stamp = Get-Date -Format 'yyyyMMddHHmmss'
-$work = Join-Path $env:TEMP "dbmind-host-tests-$stamp"
+$work = Join-Path $env:TEMP "devx-host-tests-$stamp"
 $homeDir = Join-Path $work 'home'
 New-Item -ItemType Directory -Path $homeDir -Force | Out-Null
 
 # A throwaway HOME: this layer installs the H2 JDBC driver, and we want neither
 # to touch the real one nor to depend on whatever is already installed there.
-$env:DBMIND_HOME = $homeDir
-$env:DBMIND_TEST_AGENTS = '1'
+$env:DEVX_HOME = $homeDir
+$env:DEVX_TEST_AGENTS = '1'
 
 $script:passed = 0
 $script:failed = 0
@@ -48,7 +48,7 @@ function Check {
 Write-Host ""
 Write-Host "=== host layer: preconditions ===" -ForegroundColor Cyan
 
-$cli = Join-Path $root 'target\debug\dbmind.exe'
+$cli = Join-Path $root 'target\debug\devx.exe'
 Check 'cli binary exists' (Test-Path $cli) "missing $cli -- run 'cargo build' first"
 if (-not (Test-Path $cli)) {
     Write-Host ""
@@ -56,18 +56,18 @@ if (-not (Test-Path $cli)) {
     exit 1
 }
 
-$agents = @(Get-ChildItem (Join-Path $root 'agents') -Recurse -File -Filter 'dbmind-agent-*.jar' -ErrorAction SilentlyContinue |
+$agents = @(Get-ChildItem (Join-Path $root 'agents') -Recurse -File -Filter 'devx-agent-*.jar' -ErrorAction SilentlyContinue |
     Where-Object { $_.Name -notlike 'original-*' })
-Check "agent hosts are built (found $($agents.Count))" ($agents.Count -ge 4) 'run: mvn -B -q -DskipTests package -f agents/dbmind-agent-<module>/pom.xml (4 modules)'
+Check "agent hosts are built (found $($agents.Count))" ($agents.Count -ge 4) 'run: mvn -B -q -DskipTests package -f agents/devx-agent-<module>/pom.xml (4 modules)'
 
 $java = $null
-if ($env:DBMIND_JAVA) { $java = $env:DBMIND_JAVA }
+if ($env:DEVX_JAVA) { $java = $env:DEVX_JAVA }
 elseif ($env:JAVA_HOME) { $java = Join-Path $env:JAVA_HOME 'bin\java.exe' }
 else {
     $cmd = Get-Command java -ErrorAction SilentlyContinue
     if ($cmd) { $java = $cmd.Source }
 }
-Check 'java runtime is available' ($null -ne $java -and (Test-Path $java)) 'set DBMIND_JAVA or JAVA_HOME, or put java on PATH'
+Check 'java runtime is available' ($null -ne $java -and (Test-Path $java)) 'set DEVX_JAVA or JAVA_HOME, or put java on PATH'
 if ($java -and (Test-Path $java)) {
     # The agent hosts are compiled for Java 17. An older JVM on PATH exits with
     # UnsupportedClassVersionError, which would show up later as a puzzling
@@ -95,9 +95,9 @@ Check "H2 JDBC driver installed ($($h2jars.Count) jar)" ($h2jars.Count -ge 1) ($
 Write-Host ""
 Write-Host "=== host layer: start the library test servers ===" -ForegroundColor Cyan
 $stubs = @(
-    @{ Name = 'mongo'; Jar = 'deploy\mongo-test-server\target\dbmind-mongo-test-server.jar'; Port = 27117; Env = 'DBMIND_TEST_MONGO_PORT' },
-    @{ Name = 'es';    Jar = 'deploy\es-test-server\target\dbmind-es-test-server.jar';       Port = 9212;  Env = 'DBMIND_TEST_ES_PORT' },
-    @{ Name = 'redis'; Jar = 'deploy\redis-test-server\target\dbmind-redis-test-server.jar'; Port = 6319;  Env = 'DBMIND_TEST_REDIS_PORT' }
+    @{ Name = 'mongo'; Jar = 'deploy\mongo-test-server\target\devx-mongo-test-server.jar'; Port = 27117; Env = 'DEVX_TEST_MONGO_PORT' },
+    @{ Name = 'es';    Jar = 'deploy\es-test-server\target\devx-es-test-server.jar';       Port = 9212;  Env = 'DEVX_TEST_ES_PORT' },
+    @{ Name = 'redis'; Jar = 'deploy\redis-test-server\target\devx-redis-test-server.jar'; Port = 6319;  Env = 'DEVX_TEST_REDIS_PORT' }
 )
 $stubProcs = @()
 foreach ($stub in $stubs) {
@@ -126,7 +126,7 @@ foreach ($stub in $stubs) {
 # `--ignored` picks exactly the tests marked as host-layer ones (the default run
 # reports them in its summary as "ignored", so they are never silently missing).
 Write-Host ""
-Write-Host "=== host layer: cargo test -p dbmind-core -- --ignored ===" -ForegroundColor Cyan
+Write-Host "=== host layer: cargo test -p devx-core -- --ignored ===" -ForegroundColor Cyan
 
 $before = @(Get-Process java -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Id)
 
@@ -135,7 +135,7 @@ Push-Location $root
 # keeps `tests/real_redis.rs` out -- that one talks to a REAL Redis (not a stub)
 # and is opt-in via scripts/test/real-redis.ps1; it prints [SKIP] when its env
 # gate is off, so letting it run here would quietly inflate this layer's count.
-$output = (& cargo test -p dbmind-core --lib -- --ignored --nocapture 2>&1 | Out-String)
+$output = (& cargo test -p devx-core --lib -- --ignored --nocapture 2>&1 | Out-String)
 $exit = $LASTEXITCODE
 Pop-Location
 

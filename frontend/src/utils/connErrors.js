@@ -15,7 +15,7 @@ import { cleanErrText } from './errMsg'
  * 数据库 / 驱动的原话。
  *
  * 后端的 `message` 里通常还套着我们自己的几层包装，这里逐层剥掉：
- *   `[DBMIND-CONN-0003] `、`连接「x」自检失败`（老内核）、行首的 `连接失败：`。
+ *   `[DEVX-CONN-0003] `、`连接「x」自检失败`（老内核）、行首的 `连接失败：`。
  * 技术细节行（异常类名、`SQLState=… errorCode=…`）由 `cleanErrText` 过滤。
  * 剥完为空（罕见）就退回清理后的原文，绝不返回空串让弹窗变成白板。
  */
@@ -23,7 +23,7 @@ export const connErrorRaw = (message, detail = '') => {
   const cleaned = cleanErrText([String(message || ''), String(detail || '')].filter((s) => s.trim()).join('\n'))
   if (!cleaned) return ''
   return cleaned
-    .replace(/\[DBMIND-[A-Z]+-\d+\]\s*/g, '')
+    .replace(/\[DEVX-[A-Z]+-\d+\]\s*/g, '')
     .replace(/^(连接失败|连接被拒绝|连接已断开|Connection failed)\s*[：:]\s*/i, '')
     .trim() || cleaned
 }

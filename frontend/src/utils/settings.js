@@ -125,12 +125,12 @@ export const migrateEditor = (raw) => {
     raw._rowHeight26Migrated = true
     changed = true
   }
-  if (changed) { try { localStorage.setItem('dbmind_editor', JSON.stringify(raw)) } catch { /* 忽略写失败 */ } }
+  if (changed) { try { localStorage.setItem('devx_editor', JSON.stringify(raw)) } catch { /* 忽略写失败 */ } }
   return raw
 }
 
 export const getEditorSettings = () => {
-  const stored = readJSON('dbmind_editor')
+  const stored = readJSON('devx_editor')
   migrateEditor(stored)
   return { ...editorDefaults, ...stored }
 }
@@ -166,13 +166,13 @@ const migrateQuery = (raw) => {
   if (!raw || typeof raw !== 'object' || raw._pageSize1000Migrated) return raw
   if (raw.pageSize === 200) raw.pageSize = 1000
   raw._pageSize1000Migrated = true
-  try { localStorage.setItem('dbmind_query', JSON.stringify(raw)) } catch { /* 忽略写失败 */ }
+  try { localStorage.setItem('devx_query', JSON.stringify(raw)) } catch { /* 忽略写失败 */ }
   return raw
 }
-export const getQuerySettings = () => ({ ...queryDefaults, ...migrateQuery(readJSON('dbmind_query')) })
-export const getNotifySettings = () => ({ ...notifyDefaults, ...readJSON('dbmind_notify') })
+export const getQuerySettings = () => ({ ...queryDefaults, ...migrateQuery(readJSON('devx_query')) })
+export const getNotifySettings = () => ({ ...notifyDefaults, ...readJSON('devx_notify') })
 
-// ---------- UI 设置持久化（真身在 dbmind.db 的 app_settings 表） ----------
+// ---------- UI 设置持久化（真身在 devx.db 的 app_settings 表） ----------
 //
 // localStorage 从「真身」降级为**同步缓存**：改动先落本地（同步、界面即时生效），
 // 防抖 600ms 推后端；启动时 hydrateUIFromBackend() 从后端水合覆盖本地 ——
@@ -188,15 +188,15 @@ export const getNotifySettings = () => ({ ...notifyDefaults, ...readJSON('dbmind
     页大小上限已同步放宽到 100 万，否则会被静默夹回小页。 */
 export const PAGE_SIZE_OPTIONS = [20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000, 200000, 500000, 1000000]
 const UI_BACKEND_KEYS = {
-  'ui.editor': 'dbmind_editor',
-  'ui.query': 'dbmind_query',
-  'ui.notify': 'dbmind_notify',
-  'ui.theme': 'dbmind_theme',
-  'ui.locale': 'dbmind_locale',
-  'ui.shortcuts': 'dbmind_shortcuts',
-  'ui.topmenu': 'dbmind_topmenu',
-  'ui.appearance': 'dbmind_appearance',
-  'ui.opsTerminal': 'dbmind_ops_terminal'
+  'ui.editor': 'devx_editor',
+  'ui.query': 'devx_query',
+  'ui.notify': 'devx_notify',
+  'ui.theme': 'devx_theme',
+  'ui.locale': 'devx_locale',
+  'ui.shortcuts': 'devx_shortcuts',
+  'ui.topmenu': 'devx_topmenu',
+  'ui.appearance': 'devx_appearance',
+  'ui.opsTerminal': 'devx_ops_terminal'
 }
 const pushTimers = {}
 /**
@@ -204,14 +204,14 @@ const pushTimers = {}
  *
  * 以前这里 `.catch(() => {})`，本地 localStorage 一份、后端一份，两边都没写成时界面照样
  * 提示「已保存」—— 重启（或换机器）设置全部回默认，用户完全不知道为什么。
- * 现在落库失败会置这个值并派发 `dbmind-ui-persist-failed`，由 MainView 统一提示。
+ * 现在落库失败会置这个值并派发 `devx-ui-persist-failed`，由 MainView 统一提示。
  */
 export const uiPersistError = ref('')
 const notePersistFailed = (key, err) => {
   const detail = (err && (err.message || err.toString && err.toString())) || 'unknown'
   uiPersistError.value = `${key}: ${detail}`
   try {
-    window.dispatchEvent(new CustomEvent('dbmind-ui-persist-failed', { detail: uiPersistError.value }))
+    window.dispatchEvent(new CustomEvent('devx-ui-persist-failed', { detail: uiPersistError.value }))
   } catch { /* 非浏览器环境忽略 */ }
 }
 /** 落一层 UI 设置：`raw` 是**原样**写进 localStorage 的字符串（调用方自己序列化）。 */
@@ -221,7 +221,7 @@ export const persistUI = (lsKey, raw) => {
   const bk = Object.keys(UI_BACKEND_KEYS).find((k) => UI_BACKEND_KEYS[k] === lsKey)
   // 本地写失败先说（放在 `if (!bk) return` 之前：没有后端键的 UI 缓存同样会丢）。
   // 用 bk 而不是 lsKey 记：成功回调按 bk 前缀清除，两边必须同一个前缀，
-  // 否则持久化成功后警告永不消失（曾出现 dbmind_editor: 与 ui.editor: 对不上）。
+  // 否则持久化成功后警告永不消失（曾出现 devx_editor: 与 ui.editor: 对不上）。
   if (!localOk) notePersistFailed(bk || lsKey, new Error('localStorage write failed'))
   if (!bk) return
   clearTimeout(pushTimers[bk])
@@ -258,7 +258,7 @@ export const hydrateUIFromBackend = async () => {
   }
   // 通知各消费方「后端的值已经落进本地缓存」——它们在模块初始化时读的可能是
   // 水合前的旧缓存（如顶栏菜单配置在 MainView setup 里加载），此刻应重读一次
-  try { window.dispatchEvent(new Event('dbmind-ui-hydrated')) } catch { /* 非浏览器环境忽略 */ }
+  try { window.dispatchEvent(new Event('devx-ui-hydrated')) } catch { /* 非浏览器环境忽略 */ }
 }
 
 // 查询设置的**共享响应式快照**：NULL 显示样式在网格渲染里读这份 ref，

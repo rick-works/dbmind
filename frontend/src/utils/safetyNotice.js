@@ -16,14 +16,14 @@ import { t } from './i18n'
  *
  * 判据用后端那句话本身（固定中文，与界面语言无关），不依赖界面文案 ——
  * 前端拿到的 `error.message` 是拦截器从 `response.data.message` 改写来的，
- * 而安全错误的 payload 里 `errorCode` 是数字 0（见 dbmind-web 的 query_failure_json），
+ * 而安全错误的 payload 里 `errorCode` 是数字 0（见 devx-web 的 query_failure_json），
  * 靠码判不了，只能认这句话。
  */
 export const isSafetyBlock = (detail) => {
   const s = String(detail || '')
   if (!s) return false
   return (
-    /DBMIND-SAFETY-000[123]/.test(s) ||
+    /DEVX-SAFETY-000[123]/.test(s) ||
     s.includes('生产保护') ||
     s.includes('被标记为只读') ||
     s.includes('只读连接')

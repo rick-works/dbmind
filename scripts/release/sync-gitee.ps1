@@ -17,9 +17,9 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 Set-Location $root
 
-$giteeTok  = (Get-Content "$env:USERPROFILE\.dbmind\gitee-token"  -Raw -Encoding UTF8).Trim()
-$githubTok = (Get-Content "$env:USERPROFILE\.dbmind\github-token" -Raw -Encoding UTF8).Trim()
-$giteeUrl  = "https://oauth2:$giteeTok@gitee.com/rick-works/dbmind.git"
+$giteeTok  = (Get-Content "$env:USERPROFILE\.devx\gitee-token"  -Raw -Encoding UTF8).Trim()
+$githubTok = (Get-Content "$env:USERPROFILE\.devx\github-token" -Raw -Encoding UTF8).Trim()
+$giteeUrl  = "https://oauth2:$giteeTok@gitee.com/rick-works/devx.git"
 
 # ---------- ① 代码 + 全部 tag（增量，强推对齐） ----------
 Write-Host '==> [1/2] 代码 + tag -> Gitee'
@@ -31,8 +31,8 @@ if ($Tag) {
   Write-Host "==> [2/2] Release $Tag 附件 -> Gitee（增量 + 3 路并发 + >100MB 预跳过）"
   $env:GITEE_TOKEN = $giteeTok
   $env:GH_TOKEN    = $githubTok
-  # 本机 bash 里没有 jq，gitee-release.sh 依赖它（~/.dbmind/bin 下装了一份）
-  $env:PATH = "$env:USERPROFILE\.dbmind\bin;$env:PATH"
+  # 本机 bash 里没有 jq，gitee-release.sh 依赖它（~/.devx/bin 下装了一份）
+  $env:PATH = "$env:USERPROFILE\.devx\bin;$env:PATH"
   # gh 下载 GitHub 资产要走系统代理；NO_PROXY 让 gitee.com 的 curl/git 保持直连
   $set = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings'
   if ($set.ProxyEnable -eq 1 -and $set.ProxyServer) {

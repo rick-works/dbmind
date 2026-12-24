@@ -4,7 +4,7 @@ import { saveGenerated } from './useExportTask'
  * 连接配置的导入 / 导出（JSON 文件）—— 「新建数据源」弹窗底部按钮与左侧树右键菜单共用这一份。
  *
  * 三条口径：
- * 1. 文件格式 `{ format:'dbmind-connections', version:1, exportedAt, note, connections:[…] }`，
+ * 1. 文件格式 `{ format:'devx-connections', version:1, exportedAt, note, connections:[…] }`，
  *    导入端**也认裸数组**（别的工具/手写的 JSON 都能进）。
  * 2. **口令默认不导出，勾了也只给密文**：内核的连接详情从来不下发口令
  *    （`ConnectionConfig::password` 标了 skip_serializing）。勾了「导出密码（密文）」时走
@@ -14,7 +14,7 @@ import { saveGenerated } from './useExportTask'
  *    这样导出的文件可以直接再导入回去。
  */
 
-export const CONN_FILE_FORMAT = 'dbmind-connections'
+export const CONN_FILE_FORMAT = 'devx-connections'
 
 /** 导出时要丢掉的字段：服务端生成的、或只读回显的 */
 const SKIP_KEYS = ['id', 'hasPassword', 'hasSshPassword', 'createTime', 'updateTime', 'readOnly']
@@ -66,7 +66,7 @@ export function parseConnectionBundle(rawText) {
  * 内容仍然是 JSON（导入端按内容识别，改后缀不影响旧文件），但**不再挂在 .json 上**：
  * 一是 .json 一对多（用户分不清这是连接还是别的什么东西），二是 DBeaver 给 .dbp、
  * Navicat 给 .ncx，我们叫 .json 在"导入连接"里显得像没做完。取 `.dbm`：短、跟产品名对得上，
- * 也不像 `.dbmind` 那样把全名写进扩展名。
+ * 也不像 `.devx` 那样把全名写进扩展名。
  */
 export const CONN_FILE_EXT = 'dbm'
 

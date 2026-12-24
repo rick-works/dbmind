@@ -2,9 +2,9 @@
 
 [English](README.md) | 简体中文
 
-🌐 **官网**：<https://www.dbmind.top/> · 🏠 **仓库**：<https://gitee.com/rick-works/dbmind>（GitHub 镜像：<https://github.com/rick-works/dbmind>）
+🌐 **官网**：<https://www.dbmind.top/> · 🏠 **仓库**：<https://gitee.com/rick-works/devx>（GitHub 镜像：<https://github.com/rick-works/devx>）
 
-[![release](https://img.shields.io/badge/release-v2.6.0-0a7cff)](https://gitee.com/rick-works/dbmind/releases)
+[![release](https://img.shields.io/badge/release-v2.6.0-0a7cff)](https://gitee.com/rick-works/devx/releases)
 
 **给数据库装上「大脑」** —— DevX（Dev + X）是**一站式 AI 开发与运维工作平台**：
 一个客户端管好你的每一个数据库，顺手把**服务器运维、接口测试、常用工具和笔记**也收进同一个工作区；AI 帮你解释、优化、修好每一条 SQL。
@@ -19,7 +19,7 @@
 | **🖥️ 服务器运维** | SSH 主机分组、置顶与环境标签（DEV / TEST / PROD）、多机页签；概览看 CPU 核数型号与 1 / 5 / 15 分钟负载、内存与交换、各挂载磁盘、内核 / 系统 / 地址 / 运行时长，支持实时刷新与趋势；内置 xterm 终端（补全 / 历史 / 重连）、SFTP 文件（浏览 / 上传 / 下载 / 新建目录 / 重命名 / 删除 / 预览 / 进度取消）、进程（可终止）/ 服务 / 端口 / 日志；**AI 运维助手**支持只读问答与 Agent 自动执行（高风险操作需批准），带上下文用量与压缩；新建主机支持 Windows 的 RDP 方式 |
 | **🔌 接口测试** | 请求由后端代理发送，不受浏览器 CORS 限制；Params / Headers / JSON / XML / Raw / 表单 / 表单文件，Bearer / Basic / APIKey 认证；`{{baseUrl}}` 环境变量与动态变量；集合树、环境与历史；断言（状态码 / 耗时 / JSONPath / 响应头 / 正文）与变量提取写回环境；cURL 导入、批量运行、并发压测（QPS、成功数、P50 / P95 / P99、错误分布）；本地抓包代理（默认端口 8899，装 CA 可抓 HTTPS，回放为请求、导出 HAR） |
 | **🧰 常用工具** | **47 个工具，五类**：JSON 工具 11（格式化校验 / 转义 / 键排序 / 合并 / ↔ YAML / XML / CSV / URL 参数 / JSON Schema / 实体类）、编码加密 11（JWT / Base64 / 32 / 58 / URL / Unicode / Escape / HTML 实体 / 摩斯 / 哈希 / AES / 随机）、格式化文本 11（SQL / XML / CSS / HTML 格式化压缩、Cookie / HTTP Header / URL 参数解析、文本统计、文本对比、行处理、命名转换）、转换 7（时间戳 / 进制 / 十六进制文本 / 大小写 / 颜色 / 字节单位 / px-rem-em）、网络开发 7（URL 解析 / 正则 / Cron / IPv4 子网 / 二维码 / User-Agent / HTTP 状态码），全部本地计算、不联网 |
-| **📝 笔记工作区** | 笔记本 / 标签 / 收藏 / 置顶 / 回收站 / 全文搜索；Markdown 编辑、分栏、预览三模式与工具栏（标题 / 粗斜删 / 行内代码 / 引用 / 列表 / 任务 / 表格 / 分割线 / 链接 / 图片）；导入 Markdown / JSON 备份，导出 Markdown / HTML / 纯文本 / JSON；正文与图片存本地数据库（`notes.state`、`~/.dbmind/notes-assets/`），换端口不丢 |
+| **📝 笔记工作区** | 笔记本 / 标签 / 收藏 / 置顶 / 回收站 / 全文搜索；Markdown 编辑、分栏、预览三模式与工具栏（标题 / 粗斜删 / 行内代码 / 引用 / 列表 / 任务 / 表格 / 分割线 / 链接 / 图片）；导入 Markdown / JSON 备份，导出 Markdown / HTML / 纯文本 / JSON；正文与图片存本地数据库（`notes.state`、`~/.devx/notes-assets/`），换端口不丢 |
 | **🤖 AI 深度集成** | 解释 / 优化 / 改写 / 修错 / 诊断 / 对话六大动作；AI 的 SQL 先看执行计划、试跑验证；**上下文用量环与明细**看得见，**到 80% 自动把更早对话压成摘要**继续聊（摘要持久化，跨会话续接）；**深度思考**过程可见、消息可编辑重问与复制；月度 Token 预算提醒；MCP 服务器把整个工作台接进任意 AI 客户端（详见 [AI 能力](#ai不只是聊天)） |
 | **🧠 AI 同事** | 「自主排查」自己查库：巡检表结构、给索引建议、看同步与备份状态、只读试跑，把要改的动作做成**变更单**等你批准（高危二次确认、执行完可撤销）；长期记忆记住业务口径，对话记录可续可翻，每条回答脚注 token 消耗 |
 | **🧩 插件技能** | 用**声明式插件包**给 AI 加技能 —— 一份清单 + 提示词，**不含任何可执行文件**（包里出现 `.exe` / `.js` / `.jar` 直接拒绝安装）。从官网插件市场一键装、也能装本地 zip，逐个启停、就地升级；技能装好就**活在对话里**：在 Skills 里选中后，气泡标注是谁在答，后续每一轮都按它的人格与清单来 |
@@ -102,7 +102,7 @@
 - **上下文按预算取，不是把整个库塞进去** —— 大库不再塞几百个表名；问「这个库是干嘛的」这类库级问题，改成给全库清单（表名 + 表注释，395 张表约 2.7k tokens，而整库列结构要几十万）。实测同一条修复从 2345 降到 956 prompt tokens、对话从 2404 降到 1030；每条回答脚注花了多少 token，还有一份零成本账本告诉你「这次请求花在哪」
 - **AI 的答案先验证再用** —— AI 给出的 SQL 可一键查看**执行计划**、**试跑一次**（不消耗 AI 调用），确认无误才落库，hallucination 进不了你的数据库
 - **AI 通道默认只读** —— AI / MCP 通道的写操作默认阻断、需显式放开：再聪明的模型也绕不过安全策略
-- **MCP 服务器** —— 内置 `dbmind-mcp`（stdio）：把查询、元数据、结构浏览作为**工具**暴露给任意支持 MCP 的 AI 客户端（Claude Desktop 等），让 AI 直接「会查你的库」
+- **MCP 服务器** —— 内置 `devx-mcp`（stdio）：把查询、元数据、结构浏览作为**工具**暴露给任意支持 MCP 的 AI 客户端（Claude Desktop 等），让 AI 直接「会查你的库」
 - **模型自己定** —— 接口地址与密钥由你配置，对话内容只经过你指定的服务，不出内网
 
 ## AI 到底把什么发出去
@@ -129,13 +129,13 @@
 **不会发出去的**
 
 - **整表数据与查询结果** —— 只有上面那 1 行样例。唯一例外：用「自主排查」让它查库时，它执行的只读 SQL 会返回最多 100 行、并裁剪到 3200 字符进入对话上下文（它要「自己看数据」就得付这个代价，这一点写在明面上）
-- **连接密码 / SSH 口令 / API Key** —— 只存在本机 `~/.dbmind/dbmind.db`，接口读取时只回「已保存」、不回显
+- **连接密码 / SSH 口令 / API Key** —— 只存在本机 `~/.devx/devx.db`，接口读取时只回「已保存」、不回显
 - **遥测** —— 没有使用统计、没有崩溃上报、不请求 DevX 的任何服务器（「检查更新」只查版本号，与 AI 无关）
 - **别的连接、别的库** —— 上下文只来自你这次提问所用连接与库
 
 **觉得样例也不该发？那就收紧**
 
-- **仅本地模型**：设置里打开后，只要接口地址不是内网/本机就直接拒绝（并报出被拦的 host）。放行范围：`localhost` / 回环、IPv4 私有段（10 / 172.16–31 / 192.168 / 169.254）、IPv6 ULA（fc00::/7）、`.local/.internal/.lan/.corp/.intra` 后缀、以及 `DBMIND_AI_LOCAL_HOSTS` 里你自己加的域名。对话请求全部受这条约束——内网起的 Ollama / vLLM 照样能用，云端模型则彻底出不去
+- **仅本地模型**：设置里打开后，只要接口地址不是内网/本机就直接拒绝（并报出被拦的 host）。放行范围：`localhost` / 回环、IPv4 私有段（10 / 172.16–31 / 192.168 / 169.254）、IPv6 ULA（fc00::/7）、`.local/.internal/.lan/.corp/.intra` 后缀、以及 `DEVX_AI_LOCAL_HOSTS` 里你自己加的域名。对话请求全部受这条约束——内网起的 Ollama / vLLM 照样能用，云端模型则彻底出不去
 - **缩小表范围**：提问里点名表名就只给那几张；库级问题只给「表名 + 注释」，一行数据都不带
 - **开工前先看**：`POST /api/ai/preview` 一次模型都不调，返回这次要发多少 token、各段各占多少——界面上的「这次请求花在哪」就是它
 - **不配就不用**：不写记忆＝零记忆，不点「自主排查」＝不会执行任何查询
@@ -189,14 +189,14 @@
 ```
 ┌──────────────┐  ┌──────────────┐  ┌──────────┐  ┌──────────┐
 │  桌面版       │  │  浏览器版     │  │ CLI      │  │ MCP      │
-│ dbmind-      │  │ dbmind-web   │  │ dbmind   │  │ dbmind-  │
+│ devx-      │  │ devx-web   │  │ devx   │  │ devx-  │
 │ desktop.exe  │  │ .exe + 浏览器 │  │          │  │ mcp      │
 │ (Tauri 壳)   │  │ (axum 静态托管)│  │          │  │ (stdio)  │
 └──────┬───────┘  └──────┬───────┘  └────┬─────┘  └────┬─────┘
        └────────────┬────┴───────────────┴─────────────┘
                     ▼
         ┌───────────────────────────┐
-        │   dbmind-core（Rust 内核）  │   连接池 / 泳道会话 / 安全策略 /
+        │   devx-core（Rust 内核）  │   连接池 / 泳道会话 / 安全策略 /
         │   SQL 切句 · 元数据 · 存储  │   审计 · 计数 · 导出传输
         └──────┬─────────────┬──────┘
                ▼             ▼
@@ -208,7 +208,7 @@
      └──────────────┘  └──────────────────────┘
 ```
 
-- **内核**（`crates/dbmind-core`）：所有端共用同一内核，行为完全一致。含连接池与泳道会话（编辑器亲和、结构浏览共享）、只读/写操作安全策略、SQL 按方言切句、元数据缓存、元数据存储。
+- **内核**（`crates/devx-core`）：所有端共用同一内核，行为完全一致。含连接池与泳道会话（编辑器亲和、结构浏览共享）、只读/写操作安全策略、SQL 按方言切句、元数据缓存、元数据存储。
 - **Java 宿主**（`agents/`）：四大协议桥（JDBC / MongoDB / Redis / Elasticsearch）。内核按需拉起宿主进程，通过 stdin/stdout JSON 协议通信；驱动 jar 自动从 Maven 下载。
 - **前端**（`frontend/`）：Vue 3 + Monaco + Element Plus，单页应用；web 壳直接托管静态产物。
 
@@ -216,11 +216,11 @@
 
 ```
 ├── crates/
-│   ├── dbmind-core      内核（连接、执行、策略、存储、导出）
-│   ├── dbmind-web       Web 壳（axum API + 静态托管，端口 20361）
-│   ├── dbmind-desktop   桌面壳（Tauri，内嵌内核）
-│   ├── dbmind-cli       命令行（conn / driver / setting）
-│   └── dbmind-mcp       MCP 服务器（stdio，接 AI 客户端）
+│   ├── devx-core      内核（连接、执行、策略、存储、导出）
+│   ├── devx-web       Web 壳（axum API + 静态托管，端口 20361）
+│   ├── devx-desktop   桌面壳（Tauri，内嵌内核）
+│   ├── devx-cli       命令行（conn / driver / setting）
+│   └── devx-mcp       MCP 服务器（stdio，接 AI 客户端）
 ├── agents/              Java 宿主（jdbc / mongodb / redis / elasticsearch）
 ├── frontend/            Vue 3 前端
 ├── plugins/             声明式插件：connection-types（JDBC URL 模板 + 驱动清单）与 skills（清单 + 提示词）
@@ -238,7 +238,7 @@
 | Node.js + npm | 前端构建 | 18+ |
 | JDK + Maven | 构建 Java 宿主（SQLite 之外的数据源需要） | JDK 17+ / Maven 3.6.3+ |
 
-> 数据库驱动 jar 会按需从 Maven 自动下载到 `~/.dbmind/`，无需手动装。
+> 数据库驱动 jar 会按需从 Maven 自动下载到 `~/.devx/`，无需手动装。
 
 ## 快速开始（开发模式）
 
@@ -247,9 +247,9 @@
 powershell -ExecutionPolicy Bypass -File scripts\start.ps1
 
 # 或者手动分步：
-cargo build -p dbmind-web          # 编译 Web 壳
+cargo build -p devx-web          # 编译 Web 壳
 cd frontend; npm install; npm run build   # 前端产物
-cargo run -p dbmind-web -- --port 20361 --dist frontend\dist
+cargo run -p devx-web -- --port 20361 --dist frontend\dist
 ```
 
 - Web 版地址：`http://127.0.0.1:20361`
@@ -259,19 +259,19 @@ cargo run -p dbmind-web -- --port 20361 --dist frontend\dist
 
 ```powershell
 # 桌面版（Tauri 壳）
-cargo build --release -p dbmind-desktop
+cargo build --release -p devx-desktop
 
 # Web 壳
-cargo build --release -p dbmind-web
+cargo build --release -p devx-web
 
 # CLI
-cargo build --release -p dbmind-cli
+cargo build --release -p devx-cli
 
 # MCP 服务器
-cargo build --release -p dbmind-mcp
+cargo build --release -p devx-mcp
 
 # Java 宿主（4 个模块各跑一次）
-mvn -B -q -DskipTests package -f agents\dbmind-agent-jdbc\pom.xml
+mvn -B -q -DskipTests package -f agents\devx-agent-jdbc\pom.xml
 ```
 
 ## 打包发布
@@ -283,7 +283,7 @@ mvn -B -q -DskipTests package -f agents\dbmind-agent-jdbc\pom.xml
 ```powershell
 cargo build --release
 cd frontend; npm install; npm run build; cd ..
-foreach ($m in 'jdbc','mongodb','redis','elasticsearch') { mvn -B -q -DskipTests package -f "agents\dbmind-agent-$m\pom.xml" }
+foreach ($m in 'jdbc','mongodb','redis','elasticsearch') { mvn -B -q -DskipTests package -f "agents\devx-agent-$m\pom.xml" }
 powershell -File scripts\build\package.ps1 -SkipCargo -SkipAgents -SkipFrontend
 ```
 
@@ -314,12 +314,12 @@ macOS 对「从网上下载、且没有经过 Apple 公证」的 App 一定会�
 ```bash
 # ① curl（curl 不打这个标记）。把 <版本> 换成发布页上的最新版本号，例如 2.3.3
 #    国内走 Gitee（快）；Gitee 单附件上限 100MB，若该文件没同步到，把域名换回 github.com
-curl -LO https://gitee.com/rick-works/dbmind/releases/download/v<版本>/DevX_<版本>_aarch64.dmg
+curl -LO https://gitee.com/rick-works/devx/releases/download/v<版本>/DevX_<版本>_aarch64.dmg
 open DevX_<版本>_aarch64.dmg     # 挂载 → 拖进「应用程序」→ 双击，全程不弹
 #    （Intel 机器把文件名里的 aarch64 换成 x64）
 
 # ② Homebrew cask：--no-quarantine 会替你摘掉那个标记
-brew install --cask --no-quarantine rick-works/tap/dbmind
+brew install --cask --no-quarantine rick-works/tap/devx
 ```
 
 另外两点容易白折腾，写在这里省得再试：**签名不能去掉**（Apple 芯片上最少要 ad-hoc 签名，
@@ -368,7 +368,7 @@ brew install --cask --no-quarantine rick-works/tap/dbmind
 **Windows（云签名）**：开通 Azure Artifact Signing（约 $9.99/月），记下 endpoint / account / 证书配置文件（profile）三个名字；再建一个 Entra ID 应用注册并授予 *Artifact Signing Certificate Profile Signer* 角色，把它的 client id / tenant id / client secret 填进 `AZURE_*` 那几个 secret。工作流会自己装 `artifact-signing-cli` 并接到 Tauri 的 `signCommand` 上。
 
 ```powershell
-$repo = 'rick-works/dbmind'
+$repo = 'rick-works/devx'
 gh secret set APPLE_CERTIFICATE           --repo $repo --body (Get-Content apple.b64 -Raw -Encoding ASCII)
 gh secret set APPLE_CERTIFICATE_PASSWORD  --repo $repo   # 会提示输入
 gh secret set KEYCHAIN_PASSWORD           --repo $repo
@@ -390,25 +390,25 @@ gh secret list --repo $repo
 
 ## 使用
 
-四个端是**同一个内核的四个入口**：读写同一份本地数据（默认 `~/.dbmind`），连接与设置改一处四端都看得见，可以同时开着跑。Windows 安装版（msi / nsis）与免安装 zip 都把四个壳放在同一目录，共用一份 `jre/` 与 `agents/`：
+四个端是**同一个内核的四个入口**：读写同一份本地数据（默认 `~/.devx`），连接与设置改一处四端都看得见，可以同时开着跑。Windows 安装版（msi / nsis）与免安装 zip 都把四个壳放在同一目录，共用一份 `jre/` 与 `agents/`：
 
 ```
-dbmind-desktop.exe   桌面版
-dbmind-web.exe       浏览器版
-dbmind.exe           命令行（CLI）
-dbmind-mcp.exe       给 AI 客户端用的 MCP 服务器
+devx-desktop.exe   桌面版
+devx-web.exe       浏览器版
+devx.exe           命令行（CLI）
+devx-mcp.exe       给 AI 客户端用的 MCP 服务器
 jre/  agents/  web/  四端共用
 ```
 
 ### 桌面版
 
-双击 `dbmind-desktop.exe`（开始菜单也有入口）。内置内核，端口自动挑 20361 附近，不需要参数。
+双击 `devx-desktop.exe`（开始菜单也有入口）。内置内核，端口自动挑 20361 附近，不需要参数。
 
 ### 浏览器版（Web）
 
 ```powershell
 cd D:\app\DevX                      # 先进入安装目录，--dist 是相对路径
-.\dbmind-web.exe --port 8787 --dist web
+.\devx-web.exe --port 8787 --dist web
 ```
 
 然后浏览器打开 `http://127.0.0.1:8787`。
@@ -426,41 +426,41 @@ setx PATH "$env:PATH;D:\app\DevX"
 ```
 
 ```powershell
-dbmind status                                    # 存储位置、连接数、驱动进度、安全开关
-dbmind types                                     # 支持哪些类型（--kind 的取值）
-dbmind conn list                                 # 连接清单
-dbmind conn add --name 测试 --kind MYSQL --host 127.0.0.1 --port 3306 --database demo --user root --password **
-dbmind test --conn 测试                           # 自检，返回耗时与版本
-dbmind tables --conn 测试                         # 表 / 视图（加 --refresh 绕过结构缓存）
-dbmind columns --conn 测试 --table orders         # 表结构
-dbmind query --conn 测试 --sql "select 1"         # 执行 SQL（--max-rows 2000、--timeout-ms 30000）
-dbmind query --conn 测试 --file q.sql --json      # 从文件读 SQL，JSON 输出给脚本
-dbmind history --limit 20                         # 查询历史
-dbmind setting list                               # 读写设置（安全开关在这里）
+devx status                                    # 存储位置、连接数、驱动进度、安全开关
+devx types                                     # 支持哪些类型（--kind 的取值）
+devx conn list                                 # 连接清单
+devx conn add --name 测试 --kind MYSQL --host 127.0.0.1 --port 3306 --database demo --user root --password **
+devx test --conn 测试                           # 自检，返回耗时与版本
+devx tables --conn 测试                         # 表 / 视图（加 --refresh 绕过结构缓存）
+devx columns --conn 测试 --table orders         # 表结构
+devx query --conn 测试 --sql "select 1"         # 执行 SQL（--max-rows 2000、--timeout-ms 30000）
+devx query --conn 测试 --file q.sql --json      # 从文件读 SQL，JSON 输出给脚本
+devx history --limit 20                         # 查询历史
+devx setting list                               # 读写设置（安全开关在这里）
 ```
 
 退出码是约定好的：`0` 成功、`2` 连接不存在、`3` 参数或 SQL 非法、`4` 被安全策略拦下、`5` 超时、`130` 取消。`--password` 会留在命令历史里，日常查询用已保存的连接名即可。
 
 ### MCP
 
-`dbmind-mcp.exe` 走 stdio，本身不用手动启动 —— 配给支持 MCP 的 AI 客户端即可。Codex（`~/.codex/config.toml`）：
+`devx-mcp.exe` 走 stdio，本身不用手动启动 —— 配给支持 MCP 的 AI 客户端即可。Codex（`~/.codex/config.toml`）：
 
 ```toml
-[mcp_servers.dbmind]
-command = 'D:\app\DevX\dbmind-mcp.exe'
+[mcp_servers.devx]
+command = 'D:\app\DevX\devx-mcp.exe'
 ```
 
 JSON 形态（Claude Desktop / Cursor 等）：
 
 ```json
-{ "mcpServers": { "dbmind": { "command": "D:\\app\\DevX\\dbmind-mcp.exe" } } }
+{ "mcpServers": { "devx": { "command": "D:\\app\\DevX\\devx-mcp.exe" } } }
 ```
 
 默认**只读**；要放开写入，给命令加 `--allow-write`（仍受只读连接、生产保护与危险语句拦截约束）。工具清单：列连接、列类型、列表 / 视图、搜表、看表结构、执行查询、取消查询、查询历史、服务器信息。
 
-- **数据目录**：默认 `~/.dbmind`（元数据库、驱动缓存、日志、任务快照、导出临时文件）。可用环境变量 `DBMIND_HOME` 整体重定向，或在设置页迁移 —— 搬这一个目录就是完整迁移。
+- **数据目录**：默认 `~/.devx`（元数据库、驱动缓存、日志、任务快照、导出临时文件）。可用环境变量 `DEVX_HOME` 整体重定向，或在设置页迁移 —— 搬这一个目录就是完整迁移。
 - **数据目录自愈**：开机后台回收元数据库空洞（空闲页 ≥8 MB 且占比 >20% 才动手）、清理 24 小时前的装载残留、任务快照只留最新 500 份 —— 实测元数据库 805 MB → 54 MB，整个目录 1.5 GB → 223 MB。后台清扫**不删**查询历史与审计：删不删只由「清空日志」按钮和保留策略（`history.maxEntries` / `history.retentionDays`，默认 `0` = 不删）决定。
-- **常用环境变量**：`DBMIND_HOME`（数据目录）、`DBMIND_AGENT_JAR`（覆盖宿主 jar 路径）、`DBMIND_JAVA`（指定 Java 运行时）。**安装包 / 便携包自带的 `jre/` 会被自动采用**（桌面、Web、CLI、MCP 四个端一致），用户不必另装 JDK；只有把 exe 挪出安装目录、或想指定别的运行时，才需要设 `DBMIND_JAVA`。
+- **常用环境变量**：`DEVX_HOME`（数据目录）、`DEVX_AGENT_JAR`（覆盖宿主 jar 路径）、`DEVX_JAVA`（指定 Java 运行时）。**安装包 / 便携包自带的 `jre/` 会被自动采用**（桌面、Web、CLI、MCP 四个端一致），用户不必另装 JDK；只有把 exe 挪出安装目录、或想指定别的运行时，才需要设 `DEVX_JAVA`。
 
 ## 测试
 

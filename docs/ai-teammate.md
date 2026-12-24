@@ -32,8 +32,8 @@
 
 ```powershell
 # 构建（改了 Rust 必须先停掉 dev 后端，否则 exe 被占）
-cd d:/develop/workspace/product/DBMind
-cargo build -p dbmind-web
+cd d:/develop/workspace/product/DevX
+cargo build -p devx-web
 
 # 启动 dev 后端（20361 通常被桌面端占，用 20362）
 powershell -ExecutionPolicy Bypass -File _uitest\start_dev.ps1 -Port 20362
@@ -41,7 +41,7 @@ powershell -ExecutionPolicy Bypass -File _uitest\start_dev.ps1 -Port 20362
 
 - 验证脚本：`_uitest/ai-teammate-verify.py`（HTTP 层，`-Step N` 只跑某一步）
 - UI 验证：`_uitest/ai-teammate-ui.cjs`（CDP 9333，需 `--disable-extensions` 的干净浏览器）
-- 模型：本机已配置 DeepSeek（`~/.dbmind/dbmind.db` 的 `ai_models`），端到端能真跑
+- 模型：本机已配置 DeepSeek（`~/.devx/devx.db` 的 `ai_models`），端到端能真跑
 - 测试连接：优先用 MySQL/SQLite 试验库，**不要碰生产连接**
 
 ## 3. 施工步骤
@@ -50,15 +50,15 @@ powershell -ExecutionPolicy Bypass -File _uitest\start_dev.ps1 -Port 20362
 
 改动：
 
-- `crates/dbmind-web/src/lib.rs`：`serve()` 里 `AppState::new(engine)` 之后调
+- `crates/devx-web/src/lib.rs`：`serve()` 里 `AppState::new(engine)` 之后调
   `crate::api::ai::teammate::spawn_scheduler(state.clone())`（30s 后首轮，60s 间隔）
-- `crates/dbmind-web/src/api/ai/mod.rs`：`AiRequest` 增加 `thread_id`、`persist`
-- `crates/dbmind-web/src/api/ai/teammate.rs`：新增
+- `crates/devx-web/src/api/ai/mod.rs`：`AiRequest` 增加 `thread_id`、`persist`
+- `crates/devx-web/src/api/ai/teammate.rs`：新增
   - `ensure_thread(...)`：无 id 且有 `persist` ⇒ 建会话（标题取问题前 30 字），返回 id
   - `append_message(thread_id, role, content, usage)`：写 `ai_messages`，失败只告警不报错
-- `crates/dbmind-web/src/api/ai/chat.rs`：
+- `crates/devx-web/src/api/ai/chat.rs`：
   - `chat`：落 user 消息 → 调模型 → 落 assistant 消息（带 usage）→ 响应带 `threadId`
-  - `chat_stream`：同上；`threadId` 通过**响应头 `X-Dbmind-Thread`** 与首帧
+  - `chat_stream`：同上；`threadId` 通过**响应头 `X-DevX-Thread`** 与首帧
     `data:{"thread":"thr_..."}` 两处给前端
   - 两者成功后在后台 `tokio::spawn(teammate::memory_extract(...))`
 
@@ -167,7 +167,7 @@ dismiss 后状态变 `dismissed` 且不再出现在默认列表；events 导出�
 
 ### S7 回归
 
-- `cargo test -p dbmind-web -p dbmind-core`（含新增单测：risk 规则、巡检规则、状态机）
+- `cargo test -p devx-web -p devx-core`（含新增单测：risk 规则、巡检规则、状态机）
 - `python _uitest/ai-teammate-verify.py`（全步骤）
 - `cd frontend; npm run build; npm run guard`
 - 手工回归：SQL 查询 AI 弹窗（解释/优化/修复）、知识库问答、设置页「测试连接」的 `chat` 调用
@@ -204,12 +204,12 @@ dismiss 后状态变 `dismissed` 且不再出现在默认列表；events 导出�
 | 全量 | `python _uitest/ai-teammate-verify.py` | 41/41 通过 |
 | UI 1 | `node _uitest/ai-teammate-ui.cjs`（CDP 9334，`--disable-extensions`） | 10/10：两个入口、会话自动恢复、深挖开关、待办 10 张、记忆 12 条、手工加记忆回显「你说过」、新对话清空 |
 | UI 2 | `node _uitest/ai-teammate-agent-ui.cjs` | 10/10：选上下文 → 一句话 → 6 步工具轨迹 → 变更单卡片 → 批准 → 执行（applied）→ 撤销（undone） |
-| 单测 | `cargo test -p dbmind-web -p dbmind-core` | 221 + 178 全绿（含新增 3 条风险/WHERE 规则单测） |
+| 单测 | `cargo test -p devx-web -p devx-core` | 221 + 178 全绿（含新增 3 条风险/WHERE 规则单测） |
 | 前端 | `npm run build` + `npm run guard` | 通过（zh/en 各 4512 键，断链 0） |
 
 ### 顺手修掉的既有缺陷（都在这条链路上）
 
-1. `crates/dbmind-web/src/api/ai/mod.rs`：`delete` 路由没导入、`teammate.rs` 里
+1. `crates/devx-web/src/api/ai/mod.rs`：`delete` 路由没导入、`teammate.rs` 里
    `let Ok((raw, _usage))` 与 `let Some((start, end))` 两处解构错误 ——
    整个 crate 之前编译不过，等于这套「AI 同事」从未跑起来过。
 2. `spawn_scheduler` / `memory_extract` / `ai_message_add` 三处定义了但**无人调用**（本次接通）。
@@ -275,7 +275,7 @@ dismiss 后状态变 `dismissed` 且不再出现在默认列表；events 导出�
 | S7 | `... -Step 7` | 5/5：拒绝模式 400（「本月 AI 用量已达上限（1006027 / 1 tokens）」）；降级模式仍回答且标 `downgraded`；流式发 notice；归零后恢复 |
 | 全量 | `python _uitest/ai-teammate-verify.py` | **54/54 通过**（S1/S3/S4/S5/S6/S7） |
 | UI 3 | `node _uitest/ai-budget-settings-ui.cjs` | 5/5：三个字段在**可见面板**里（页签切换后断言）、改值保存后后端读到 123456、测完还原 0 |
-| 单测 | `cargo test -p dbmind-core` | 223 全绿（新增「本月用量只统计自然月内的账」「变更单可以回填所属任务」） |
+| 单测 | `cargo test -p devx-core` | 223 全绿（新增「本月用量只统计自然月内的账」「变更单可以回填所属任务」） |
 | 前端 | `npm run build` + `npm run guard` | 通过（zh/en 各 4524 键，断链 0） |
 
 ## 8. 仍未做（下一轮）

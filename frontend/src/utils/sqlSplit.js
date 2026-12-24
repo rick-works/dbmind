@@ -5,7 +5,7 @@
  * 「批量执行、结果以 tab 逐条展示」还是「单条执行（保留分页）」；同时给编辑器的
  * 「共 N 条语句」面包屑、语句高亮框提供每段的字符偏移。
  *
- * 与后端 `dbmind_core::sql::split_statements` 的拆分规则保持一致（**必须一致**：
+ * 与后端 `devx_core::sql::split_statements` 的拆分规则保持一致（**必须一致**：
  * 前端显示 2 条、后端只切成 1 条的话，「执行全部」会整段报语法错）：
  *
  * 1. 引号（' " `）、行注释（--）、块注释（斜杠星号）里的分号不会触发拆分；
@@ -257,7 +257,7 @@ export function splitSqlStatementRanges(sql) {
     if (quote) {
       // mysqldump 用 `\'` 转义字符串里的单引号（不是 SQL 标准的 `''` 双写）。
       // 不跳过转义字符的话状态会翻反，数据里的分号被当成语句结束 ——
-      // 后端 crates/dbmind-core/src/sql.rs 的同一条规则，两边条数必须一致。
+      // 后端 crates/devx-core/src/sql.rs 的同一条规则，两边条数必须一致。
       if (ch === '\\' && (next === quote || next === '\\')) { i += 2; continue }
       if (ch === quote) {
         if (next === quote) i += 2 // 转义引号 '' / ""

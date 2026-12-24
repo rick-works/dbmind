@@ -3,7 +3,7 @@
 //
 // 持久化分两层：
 //  - localStorage（KEY）：本端口下的即时缓存，同步读写、响应快
-//  - dbmind.db 的 app_settings（DB_KEY）：**真正的持久层**（跨端口/换机器都在）。
+//  - devx.db 的 app_settings（DB_KEY）：**真正的持久层**（跨端口/换机器都在）。
 //    桌面壳窗口地址是 http://127.0.0.1:<端口>，端口每次启动可能变，localStorage 按
 //    origin 隔离 —— 只存本地的话，换端口后任务中心就"凭空空了"（问数历史踩过同一个坑）。
 //    列表全量（含 snapshot/logs/result）都镜像到库里，点「查看」能还原当时的结果。
@@ -13,7 +13,7 @@
 import { reactive, watch } from 'vue'
 import { getSettings, putAppSetting, listTasks } from '../../api'
 
-const KEY = 'dbmind.bgSyncTasks'
+const KEY = 'devx.bgSyncTasks'
 /** app_settings 里的持久键 */
 const DB_KEY = 'tasks.bgTasks'
 /** 任务记录上限（本地 + 库一致）：用户嫌 50 条太少，放宽到 200 */

@@ -1,5 +1,5 @@
 // 笔记工作区状态仓库：
-// - 笔记 / 笔记本 / 标签 / 界面偏好 的**真身**在 dbmind.db（app_settings `notes.state`），
+// - 笔记 / 笔记本 / 标签 / 界面偏好 的**真身**在 devx.db（app_settings `notes.state`），
 //   图片附件落数据目录 notes-assets/（见后端 api/notes.rs）——
 //   桌面壳端口每次启动可能变，localStorage / IndexedDB 按 origin 隔离会丢数据
 // - localStorage 只作同步缓存 + 旧版数据的一次性迁移来源；IndexedDB 里的旧图片
@@ -8,8 +8,8 @@ import { reactive, computed } from 'vue'
 import { getNotesState, putNotesState, listNotesAssets, putNotesAsset, deleteNotesAsset } from '../../api'
 import { tt } from './notesText'
 
-const STORAGE_KEY = 'dbmind-notes-v1'
-const IDB_NAME = 'dbmind-notes-assets'
+const STORAGE_KEY = 'devx-notes-v1'
+const IDB_NAME = 'devx-notes-assets'
 const IDB_STORE = 'assets'
 
 export const INBOX_ID = 'inbox'

@@ -7,7 +7,7 @@
 ```
 端（Tauri / axum / clap / stdio）
     ↓ 同一套内核 API
-dbmind-core
+devx-core
     ├── 连接管理（Store 元数据库 + 连接池 + 泳道会话）
     ├── 执行引擎（SQL 切句 / 分页 / 计数 / 超时与行数预算）
     ├── 安全策略（只读连接 / PROD 写确认 / 审计）
@@ -31,7 +31,7 @@ dbmind-core
 - SQLite 之外的数据源都走 Java 宿主：JDBC 桥（MySQL/PG/Oracle/MSSQL/CH/Doris/达梦/金仓/H2/Derby/DuckDB…）、
   MongoDB、Redis、Elasticsearch 各一个宿主进程。
 - 内核按需拉起宿主（stdin/stdout JSON 协议），每条泳道一个会话（`lane#index`）。
-- 驱动 jar 按 `plugins/connection-types/*.yaml` 的清单**从 Maven 自动下载**到 `~/.dbmind/drivers/`；
+- 驱动 jar 按 `plugins/connection-types/*.yaml` 的清单**从 Maven 自动下载**到 `~/.devx/drivers/`；
   SQL Server 集成认证 dll 从 GitHub Release 拉取（离线机器可预放进安装包）。
 - 宿主方法：`query / cancel / setautocommit / commit / rollback / close` 等。
   SQLite 走内核原生驱动（rusqlite），没有宿主 —— 因此也没有会话级事务。
@@ -49,5 +49,5 @@ dbmind-core
 - 连接可标记 **PROD**：页签/下拉/树全程外显；写操作（INSERT/UPDATE/DDL…）执行前二次确认。
 - 连接可标记**只读**：写语句在策略层直接拒绝（不发给数据库）。
 - 所有执行进**审计历史**（含事务 begin/commit/rollback 动作）。
-- 元数据库：单文件 SQLite（默认 `~/.dbmind/dbmind.db`），WAL 模式；数据目录可用
-  `DBMIND_HOME` 或设置页迁移整体重定向（详见 [storage.md](storage.md)）。
+- 元数据库：单文件 SQLite（默认 `~/.devx/devx.db`），WAL 模式；数据目录可用
+  `DEVX_HOME` 或设置页迁移整体重定向（详见 [storage.md](storage.md)）。

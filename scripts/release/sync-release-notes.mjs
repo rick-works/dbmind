@@ -26,7 +26,7 @@ import { fileURLToPath } from 'node:url'
 
 // 本脚本在 scripts/release/ 下：往上两级才是仓库根（分目录后曾写成 `..` ⇒ ROOT=scripts/）。
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
-const REPO = 'rick-works/dbmind'
+const REPO = 'rick-works/devx'
 const NOTES_DIR = path.join(ROOT, 'release-notes')
 const SITE = path.join(ROOT, 'website', 'index.html')
 const ZH = path.join(ROOT, 'frontend', 'src', 'locales', 'zh-CN.js')

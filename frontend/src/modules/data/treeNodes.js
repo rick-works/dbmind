@@ -4,7 +4,7 @@
 /**
  * 一个例程是「函数」还是「存储过程」。
  *
- * **唯一判据**是后端返回的 `routineType`（见 dbmind-web/src/api/dialect.rs 的 `procedures()`：
+ * **唯一判据**是后端返回的 `routineType`（见 devx-web/src/api/dialect.rs 的 `procedures()`：
  * `select routine_name as name, routine_type as routineType from information_schema.routines`）。
  *
  * 别改成拿 `comment` / `type` 去猜：这条接口**不返回**那两个字段，猜的结果是

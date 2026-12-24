@@ -1,10 +1,10 @@
 ﻿# 第三方组件与许可声明（Third-Party Notices）
 
-DBMind 数据库管理工具软件 V2.0.25
+DevX 数据库管理工具软件 V2.0.25
 Copyright 2026 ZhongtangLi
 
 本文件随软件分发，用于履行 Apache License 2.0 第 4 条以及其它第三方许可的声明义务。
-DBMind 本体以 Apache License 2.0 发布，条款见随包的 LICENSE，版权与商标声明见 NOTICE。
+DevX 本体以 Apache License 2.0 发布，条款见随包的 LICENSE，版权与商标声明见 NOTICE。
 
 清单由 `scripts\build\third-party-notices.ps1` 从 Cargo.lock、node_modules 与随包 jar
 中自动汇总；各组件许可全文可从其源码仓库或 https://spdx.org/licenses/ 取得。
@@ -13,20 +13,20 @@ DBMind 本体以 Apache License 2.0 发布，条款见随包的 LICENSE，版权
 
 | jar | 组件 | 版本 | 许可 |
 |---|---|---|---|
-| dbmind-agent-elasticsearch.jar | com.google.code.gson:gson | 2.11.0 | Apache-2.0 |
-| dbmind-agent-elasticsearch.jar | com.google.errorprone:error_prone_annotations | 2.27.0 | Apache-2.0 |
-| dbmind-agent-jdbc.jar | com.google.code.gson:gson | 2.11.0 | Apache-2.0 |
-| dbmind-agent-jdbc.jar | com.google.errorprone:error_prone_annotations | 2.27.0 | Apache-2.0 |
-| dbmind-agent-mongodb.jar | com.google.code.gson:gson | 2.11.0 | Apache-2.0 |
-| dbmind-agent-mongodb.jar | com.google.errorprone:error_prone_annotations | 2.27.0 | Apache-2.0 |
-| dbmind-agent-mongodb.jar | org.mongodb:bson | 5.2.1 | Apache-2.0（由 jar 内类路径推断） |
-| dbmind-agent-mongodb.jar | org.mongodb:mongodb-driver-sync | 5.2.1 | Apache-2.0（由 jar 内类路径推断） |
-| dbmind-agent-redis.jar | com.google.code.gson:gson | 2.11.0 | Apache-2.0 |
-| dbmind-agent-redis.jar | com.google.errorprone:error_prone_annotations | 2.27.0 | Apache-2.0 |
-| dbmind-agent-redis.jar | org.apache.commons:commons-pool2 | 2.12.0 | Apache-2.0 |
-| dbmind-agent-redis.jar | org.json:json | 20240303 | JSON License（非 OSI，见下） |
-| dbmind-agent-redis.jar | org.slf4j:slf4j-api | 1.7.36 | MIT |
-| dbmind-agent-redis.jar | redis.clients:jedis | 5.2.0 | MIT |
+| devx-agent-elasticsearch.jar | com.google.code.gson:gson | 2.11.0 | Apache-2.0 |
+| devx-agent-elasticsearch.jar | com.google.errorprone:error_prone_annotations | 2.27.0 | Apache-2.0 |
+| devx-agent-jdbc.jar | com.google.code.gson:gson | 2.11.0 | Apache-2.0 |
+| devx-agent-jdbc.jar | com.google.errorprone:error_prone_annotations | 2.27.0 | Apache-2.0 |
+| devx-agent-mongodb.jar | com.google.code.gson:gson | 2.11.0 | Apache-2.0 |
+| devx-agent-mongodb.jar | com.google.errorprone:error_prone_annotations | 2.27.0 | Apache-2.0 |
+| devx-agent-mongodb.jar | org.mongodb:bson | 5.2.1 | Apache-2.0（由 jar 内类路径推断） |
+| devx-agent-mongodb.jar | org.mongodb:mongodb-driver-sync | 5.2.1 | Apache-2.0（由 jar 内类路径推断） |
+| devx-agent-redis.jar | com.google.code.gson:gson | 2.11.0 | Apache-2.0 |
+| devx-agent-redis.jar | com.google.errorprone:error_prone_annotations | 2.27.0 | Apache-2.0 |
+| devx-agent-redis.jar | org.apache.commons:commons-pool2 | 2.12.0 | Apache-2.0 |
+| devx-agent-redis.jar | org.json:json | 20240303 | JSON License（非 OSI，见下） |
+| devx-agent-redis.jar | org.slf4j:slf4j-api | 1.7.36 | MIT |
+| devx-agent-redis.jar | redis.clients:jedis | 5.2.0 | MIT |
 
 ### org.json（JSON License）说明
 
@@ -268,7 +268,7 @@ argparse 2.0.1
 
 | 组件 | 说明 |
 |---|---|
-| 各数据库 JDBC 驱动 | 运行时由用户在本机从厂商渠道下载，存放于用户目录的 .dbmind/drivers 下，适用厂商自身许可（例如 MySQL Connector/J 的 GPLv2 + FOSS Exception、Oracle ojdbc 的 UPL、IBM Db2 的 IBM 许可） |
+| 各数据库 JDBC 驱动 | 运行时由用户在本机从厂商渠道下载，存放于用户目录的 .devx/drivers 下，适用厂商自身许可（例如 MySQL Connector/J 的 GPLv2 + FOSS Exception、Oracle ojdbc 的 UPL、IBM Db2 的 IBM 许可） |
 | Microsoft Edge WebView2 运行时 | 使用系统已安装的运行时（Windows 10/11 自带或由微软分发），不随包分发 |
 
 ---

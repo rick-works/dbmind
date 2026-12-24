@@ -44,7 +44,7 @@ let installed = false
 const ensureLayer = () => {
   if (layer && document.body.contains(layer)) return layer
   layer = document.createElement('div')
-  layer.id = 'dbmind-fast-tip'
+  layer.id = 'devx-fast-tip'
   layer.setAttribute('role', 'tooltip')
   layer.style.cssText = [
     'position:fixed',

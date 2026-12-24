@@ -1,6 +1,6 @@
 // AI 助手侧栏宽度偏好：服务器工作区（platform）与数据库工作区（data）共用。
-// 之前两边各存各的 key（dbmind-ops-ai-width / dbmind-panel-width），
-// 只要拖过任意一边，另一边的宽度就会分叉；现在统一读写 dbmind-ai-panel-width，
+// 之前两边各存各的 key（devx-ops-ai-width / devx-panel-width），
+// 只要拖过任意一边，另一边的宽度就会分叉；现在统一读写 devx-ai-panel-width，
 // 并用同一个响应式 ref 让两侧切换工作区时立即同步。
 import { ref } from 'vue'
 import { readBackendSetting, writeBackendSettingNow } from './backendPrefs'
@@ -8,8 +8,8 @@ import { readBackendSetting, writeBackendSettingNow } from './backendPrefs'
 export const AI_PANEL_MIN_W = 300
 export const AI_PANEL_MAX_W = 800
 export const AI_PANEL_DEFAULT_W = 420
-export const AI_PANEL_WIDTH_KEY = 'dbmind-ai-panel-width'
-const LEGACY_KEYS = ['dbmind-ops-ai-width', 'dbmind-panel-width']
+export const AI_PANEL_WIDTH_KEY = 'devx-ai-panel-width'
+const LEGACY_KEYS = ['devx-ops-ai-width', 'devx-panel-width']
 
 export function clampAiPanelWidth(w) {
   const n = Number(w)

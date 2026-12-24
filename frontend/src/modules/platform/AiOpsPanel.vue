@@ -463,9 +463,9 @@ const emit = defineEmits(['open-settings', 'changed'])
 // ------------------------------------------------------------------ 本地会话存储
 // 服务器 AI 会话由前端持久化（按 hostId 分 key），摘要 / 用量也随会话存下：
 // 后端只负责每次请求的问答/规划与 ops_run 审批记录，不存聊天历史。
-// 真身存 dbmind.db 的 app_settings（`ai.opsSessions`），localStorage 仅作同步缓存与迁移来源
+// 真身存 devx.db 的 app_settings（`ai.opsSessions`），localStorage 仅作同步缓存与迁移来源
 // —— 桌面壳端口每次启动可能变，只存 localStorage 换个端口历史会话就全丢。
-const STORE_KEY = 'dbmind-ops-ai-v1'
+const STORE_KEY = 'devx-ops-ai-v1'
 const BACKEND_STORE_KEY = 'ai.opsSessions'
 let opsStoreHydrated = false
 let opsStoreHydrating = null
@@ -745,7 +745,7 @@ const normalizeAskMessage = (m) => {
 }
 
 // ------------------------------------------------------------------ 模型选择
-const MODEL_LS_KEY = 'dbmind-ops-model-id'
+const MODEL_LS_KEY = 'devx-ops-model-id'
 const BACKEND_MODEL_KEY = 'ai.opsModel'
 const aiModels = ref([])
 const selectedModelId = ref(localStorage.getItem(MODEL_LS_KEY) || 'auto')
@@ -1504,11 +1504,11 @@ watch(() => session.value.id, () => { summaryOpen.value = false })
 onMounted(() => {
   loadHost()
   loadAiModels()
-  window.addEventListener('dbmind-ai-changed', onAiConfigChanged)
+  window.addEventListener('devx-ai-changed', onAiConfigChanged)
   window.addEventListener('keydown', onGlobalKeydown)
 })
 onBeforeUnmount(() => {
-  window.removeEventListener('dbmind-ai-changed', onAiConfigChanged)
+  window.removeEventListener('devx-ai-changed', onAiConfigChanged)
   window.removeEventListener('keydown', onGlobalKeydown)
   if (ctxTimer) clearTimeout(ctxTimer)
   try { askAbort?.abort() } catch { /* ignore */ }

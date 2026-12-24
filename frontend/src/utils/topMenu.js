@@ -1,6 +1,6 @@
 // ===== 顶栏菜单配置（显示哪些 + 顺序）=====
-// 真身存 dbmind.db（ui.topmenu，经 settings.persistUI），localStorage 是同步缓存；
-// 启动水合完成后 settings 会广播 dbmind-ui-hydrated，这里重读一次。
+// 真身存 devx.db（ui.topmenu，经 settings.persistUI），localStorage 是同步缓存；
+// 启动水合完成后 settings 会广播 devx-ui-hydrated，这里重读一次。
 // 消费方：MainView（渲染顶栏）、SettingsView 通用页签（配置界面）。
 import { ref, computed, h } from 'vue'
 import { Switch, Promotion, DataAnalysis, Box, Monitor, Plus, User, Tickets, MagicStick } from '@element-plus/icons-vue'
@@ -35,7 +35,7 @@ export const TOP_MENU_ITEMS = [
   { id: 'plugins', icon: MagicStick, label: () => t('plg.title') }
 ]
 
-const TOPMENU_LS = 'dbmind_topmenu'
+const TOPMENU_LS = 'devx_topmenu'
 // 配置版本：默认顺序整体改动时 +1 —— 老配置（无版本号或版本号旧）**一次性**切到新默认，
 // 之后用户在设置里的开关/排序照常保留（保存时带上当前版本号）。
 const TOPMENU_VERSION = 2
@@ -98,4 +98,4 @@ export const moveTopMenu = (index, delta) => {
   persistDebounced()
 }
 
-window.addEventListener('dbmind-ui-hydrated', () => { topMenuCfg.value = readTopMenuCfg() })
+window.addEventListener('devx-ui-hydrated', () => { topMenuCfg.value = readTopMenuCfg() })

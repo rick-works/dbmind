@@ -3,7 +3,7 @@
 // 为什么需要：桌面壳是 Tauri 的 WebView，`window.open(url)` 与 `<a target="_blank">`
 // 在里面**什么都不做**（既不弹新窗，也不交给系统浏览器）—— 用户点「前往下载页」、
 // AI 回答里的链接、关于页的 GitHub 链接，看起来都像"点了没反应"。
-// 壳里唯一可靠的出路是让后端去喊系统（见 crates/dbmind-web 的 `sys::open_url`）。
+// 壳里唯一可靠的出路是让后端去喊系统（见 crates/devx-web 的 `sys::open_url`）。
 //
 // 这里做两件事：
 //   1. 导出 `openExternal(url)`：给代码主动调用（如更新弹窗的「前往下载页」）；

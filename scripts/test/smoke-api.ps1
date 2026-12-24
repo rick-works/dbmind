@@ -8,8 +8,8 @@
 #   powershell -ExecutionPolicy Bypass -File scripts/test/smoke-api.ps1
 #   powershell -ExecutionPolicy Bypass -File scripts/test/smoke-api.ps1 -Port 20361 -KeepAlive
 #
-# 前提：已构建后端（cargo build -p dbmind-web）。脚本自己起服务、用临时数据目录，
-# 跑完关掉进程并清理临时目录，不碰你 `~/.dbmind` 里的真实配置。
+# 前提：已构建后端（cargo build -p devx-web）。脚本自己起服务、用临时数据目录，
+# 跑完关掉进程并清理临时目录，不碰你 `~/.devx` 里的真实配置。
 #
 # 两处 PowerShell 5.1 的坑（踩过，写在这里免得后人再踩）：
 #   1. `ConvertFrom-Json` 解析 JSON 数组时**不展开**（整个数组是一个对象），
@@ -109,26 +109,26 @@ function Api-ErrorBody {
 # ---------------------------------------------------------------- 起服务
 
 $exe = @(
-    (Join-Path $root 'target\release\dbmind-web.exe'),
-    (Join-Path $root 'target\debug\dbmind-web.exe')
+    (Join-Path $root 'target\release\devx-web.exe'),
+    (Join-Path $root 'target\debug\devx-web.exe')
 ) | Where-Object { Test-Path $_ } | Select-Object -First 1
 if (-not $exe) {
-    Write-Host '未找到 dbmind-web.exe，请先执行： cargo build -p dbmind-web' -ForegroundColor Yellow
+    Write-Host '未找到 devx-web.exe，请先执行： cargo build -p devx-web' -ForegroundColor Yellow
     exit 1
 }
 
-$workHome = Join-Path $env:TEMP ("dbmind-next-smoke-" + [Guid]::NewGuid().ToString('N').Substring(0, 8))
+$workHome = Join-Path $env:TEMP ("devx-next-smoke-" + [Guid]::NewGuid().ToString('N').Substring(0, 8))
 New-Item -ItemType Directory -Force -Path $workHome | Out-Null
 $sqliteFile = Join-Path $workHome 'smoke.db'
 
-$env:DBMIND_HOME = $workHome
+$env:DEVX_HOME = $workHome
 $proc = Start-Process -FilePath $exe -ArgumentList '--port', "$Port", '--dist', (Join-Path $root 'frontend\dist') -PassThru -WindowStyle Hidden
 
 Write-Host "DevX 冒烟：端口 $Port，数据目录 $workHome" -ForegroundColor Cyan
 $ready = $false
 for ($i = 0; $i -lt 40; $i++) {
     Start-Sleep -Milliseconds 250
-    try { if ((Api-Get '/api/dbmind/health').ok -eq $true) { $ready = $true; break } } catch { }
+    try { if ((Api-Get '/api/devx/health').ok -eq $true) { $ready = $true; break } } catch { }
 }
 if (-not $ready) {
     Write-Host '服务未能在 10 秒内就绪（端口被占用？）' -ForegroundColor Red
@@ -139,7 +139,7 @@ if (-not $ready) {
 try {
     # ------------------------------------------------------------ 契约与系统端点
     Write-Host '契约与系统端点' -ForegroundColor White
-    Check '内核原生契约仍在（/api/dbmind/health）' ((Api-Get '/api/dbmind/health').ok -eq $true)
+    Check '内核原生契约仍在（/api/devx/health）' ((Api-Get '/api/devx/health').ok -eq $true)
     Check '前端产物已托管（GET / => 200）' ((Api-Raw '/') -eq 200)
     # 原来还有一项「/api/license/status 恒为已授权」：后端早已没有这个接口（crates 里搜不到
     # license），它会在冒烟开头就抛 Invoke-RestMethod 异常、整轮中止，所以删除。

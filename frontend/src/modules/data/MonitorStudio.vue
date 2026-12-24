@@ -115,7 +115,7 @@ const loadConnInfo = async () => {
 watch(() => props.connId, loadConnInfo, { immediate: true })
 // 「编辑数据源」保存后：连接名/只读态要跟着刷新（本页自己拉连接列表，不在 MainView 响应式链上）
 const onConnsChanged = () => loadConnInfo()
-window.addEventListener('dbmind-conns-changed', onConnsChanged)
+window.addEventListener('devx-conns-changed', onConnsChanged)
 
 const fetchedAtText = computed(() => {
   if (!data.value?.fetchedAt) return ''
@@ -397,7 +397,7 @@ const startAuto = () => {
 const stopAuto = () => { if (timer) { clearInterval(timer); timer = null } }
 const stopCatchup = () => { if (catchupTimer) { clearTimeout(catchupTimer); catchupTimer = null } }
 
-onBeforeUnmount(() => { stopAuto(); stopCatchup(); window.removeEventListener('dbmind-conns-changed', onConnsChanged) })
+onBeforeUnmount(() => { stopAuto(); stopCatchup(); window.removeEventListener('devx-conns-changed', onConnsChanged) })
 </script>
 
 <template>

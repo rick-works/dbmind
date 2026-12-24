@@ -2,9 +2,9 @@
 
 **[简体中文](README.zh-CN.md) | English**
 
-🌐 **Website**: <https://www.dbmind.top/> · 🏠 **Repository**: <https://gitee.com/rick-works/dbmind> (GitHub mirror: <https://github.com/rick-works/dbmind>)
+🌐 **Website**: <https://www.dbmind.top/> · 🏠 **Repository**: <https://gitee.com/rick-works/devx> (GitHub mirror: <https://github.com/rick-works/devx>)
 
-[![release](https://img.shields.io/badge/release-v2.6.0-0a7cff)](https://gitee.com/rick-works/dbmind/releases)
+[![release](https://img.shields.io/badge/release-v2.6.0-0a7cff)](https://gitee.com/rick-works/devx/releases)
 
 **Give your database a brain** — DevX (Dev + X) is an **all-in-one AI Dev & Ops platform**: one client for every database in your stack, plus **server ops, API testing, everyday tools and notes** in the same workspace; AI that explains, optimizes and fixes your SQL.
 
@@ -18,7 +18,7 @@ Runs locally, your data never leaves your network. Rust core + Vue 3 frontend + 
 | **🖥️ Server operations** | SSH hosts with groups, pinning and environment tags (DEV / TEST / PROD), multi-host tabs; an overview of CPU cores / model and 1 / 5 / 15-minute load, memory and swap, every mounted disk, kernel / OS / addresses / uptime, with live refresh and trends; a built-in xterm terminal (completion / history / reconnect), SFTP files (browse / upload / download / mkdir / rename / delete / preview / progress and cancel), processes (killable) / services / ports / logs; an **AI ops assistant** with read-only Q&A and agent auto-execution (risky actions need approval), context usage and compression; hosts can also be configured with Windows RDP |
 | **🔌 API testing** | Requests are sent by the backend, so browser CORS never applies; Params / Headers / JSON / XML / Raw / form / form file, Bearer / Basic / APIKey auth; `{{baseUrl}}` environment variables and dynamic variables; collections, environments and history; assertions (status / time / JSONPath / header / body) with variable extraction written back to the environment; cURL import, batch runs, concurrent load tests (QPS, success count, P50 / P95 / P99, error breakdown); a local capture proxy (default port 8899, install its CA for HTTPS, replay as request, export HAR) |
 | **🧰 Everyday tools** | **47 tools in five groups**: JSON 11 (format & validate / escape / key sort / merge / ↔ YAML / XML / CSV / URL params / JSON Schema / entity classes), encoding & crypto 11 (JWT / Base64 / 32 / 58 / URL / Unicode / Escape / HTML entities / Morse / hash / AES / random), text formatting 11 (SQL / XML / CSS / HTML format & minify, Cookie / HTTP Header / URL param parsing, text stats, diff, line tools, case conversion), conversion 7 (timestamp / radix / hex text / case / color / byte units / px-rem-em), network & dev 7 (URL parser / regex / Cron / IPv4 subnet / QR code / User-Agent / HTTP status) — all computed locally, no network needed |
-| **📝 Notes workspace** | Notebooks / tags / favourites / pinning / trash / full-text search; Markdown edit, split and preview modes with a toolbar (headings / bold-italic-strike / inline code / quote / lists / tasks / tables / hr / links / images); import Markdown or JSON backups, export Markdown / HTML / plain text / JSON; bodies and images are stored in the local database (`notes.state`, `~/.dbmind/notes-assets/`), so changing ports loses nothing |
+| **📝 Notes workspace** | Notebooks / tags / favourites / pinning / trash / full-text search; Markdown edit, split and preview modes with a toolbar (headings / bold-italic-strike / inline code / quote / lists / tasks / tables / hr / links / images); import Markdown or JSON backups, export Markdown / HTML / plain text / JSON; bodies and images are stored in the local database (`notes.state`, `~/.devx/notes-assets/`), so changing ports loses nothing |
 | **🤖 Deep AI integration** | Explain / optimize / rewrite / fix / diagnose / chat — six one-click actions. AI-generated SQL can be verified with EXPLAIN and a dry run. **Context usage ring and breakdown** are visible, and at **80% earlier turns are compressed into a summary** automatically so the chat continues (persisted across sessions); **deep-thinking** steps are shown, messages can be edited and resent or copied; monthly token budget alerts; an MCP server exposes the whole workbench to any AI client (see [AI, more than a chat box](#ai-more-than-a-chat-box)) |
 | **🧠 AI teammate** | "Autonomous check" works the database itself: inspects table structures, suggests missing indexes, reads sync / backup status and dry-runs read-only queries — every change becomes a **change request** you approve (high-risk ones ask twice, and an applied one can be undone). Long-term memory keeps your conventions, conversations are saved and resumable, and each answer footnotes its token cost |
 | **🧩 Skill plugins** | Extend the AI with **declarative skill packages** — a manifest plus prompts, **never executables** (installing a bundle that contains `.exe` / `.js` / `.jar` is refused). Install from the official catalog in one click or from a local zip, enable / disable per plugin, upgrade in place. A skill lives **inside the conversation**: pick it in Skills and every following turn keeps its persona and checklist |
@@ -101,7 +101,7 @@ Most tools bolt on a chat window; DevX bakes AI into **every step of database wo
 - **Context is budgeted, not the whole schema dumped in** — large databases no longer ship hundreds of table names; a library-level question ("what is this database for") now gets the full table list with comments (about 2.7k tokens for 395 tables, versus hundreds of thousands for every column). Measured on one fix: 2345 → 956 prompt tokens, chat 2404 → 1030. Every answer footnotes its token cost, and a zero-cost breakdown shows where the request went
 - **Verify AI answers before they land** — one click to view the **execution plan** or **dry-run** AI-generated SQL (costs no AI calls); hallucinations never reach your database
 - **AI channel is read-only by default** — writes via AI / MCP are blocked until explicitly allowed: the smartest model cannot bypass safety policy
-- **MCP server** — built-in `dbmind-mcp` (stdio): exposes queries, metadata and schema browsing as **tools** to any MCP-capable AI client (Claude Desktop, etc.)
+- **MCP server** — built-in `devx-mcp` (stdio): exposes queries, metadata and schema browsing as **tools** to any MCP-capable AI client (Claude Desktop, etc.)
 - **Bring your own model** — endpoint and key are yours to configure; conversations only pass through services you control
 
 ## What the AI actually sends
@@ -128,13 +128,13 @@ Worry about data usually means "I don't know what leaves the machine". Instead o
 **What never goes out**
 
 - **Whole tables or result sets** — only that one sample row. The single exception: when you switch on Autonomous check, the read-only queries it runs return at most 100 rows, truncated to 3200 characters, into the conversation. It cannot "look at your data" for free; this is stated plainly rather than buried.
-- **Connection passwords / SSH secrets / API keys** — stored only in your local `~/.dbmind/dbmind.db`; the API returns "saved", never the value.
+- **Connection passwords / SSH secrets / API keys** — stored only in your local `~/.devx/devx.db`; the API returns "saved", never the value.
 - **Telemetry** — no usage statistics, no crash reporting, no calls to any DevX server (the update check reads a version number and has nothing to do with AI).
 - **Other connections or databases** — context comes only from the connection and database used for this question.
 
 **If even the sample row is too much, tighten it**
 
-- **Local models only**: once enabled, any endpoint that is not internal/local is refused outright, naming the blocked host. Allowed: `localhost` / loopback, IPv4 private ranges (10 / 172.16–31 / 192.168 / 169.254), IPv6 ULA (fc00::/7), the `.local/.internal/.lan/.corp/.intra` suffixes, and whatever you add to `DBMIND_AI_LOCAL_HOSTS`. Every chat request obeys this — a self-hosted Ollama / vLLM works, a cloud model simply cannot be reached.
+- **Local models only**: once enabled, any endpoint that is not internal/local is refused outright, naming the blocked host. Allowed: `localhost` / loopback, IPv4 private ranges (10 / 172.16–31 / 192.168 / 169.254), IPv6 ULA (fc00::/7), the `.local/.internal/.lan/.corp/.intra` suffixes, and whatever you add to `DEVX_AI_LOCAL_HOSTS`. Every chat request obeys this — a self-hosted Ollama / vLLM works, a cloud model simply cannot be reached.
 - **Narrow the tables**: name tables in the question and only those are included; library-level questions get names + comments with no rows at all.
 - **Look before you send**: `POST /api/ai/preview` calls no model and reports the token cost and per-part breakdown — it is what "where did this request go" in the UI uses.
 - **Not configured, not used**: no memories means no memory block, and no Autonomous check means no query is ever executed.
@@ -188,14 +188,14 @@ Every command is rebindable under Settings → Shortcuts (stored locally, not in
 ```
 ┌──────────────┐  ┌──────────────┐  ┌──────────┐  ┌──────────┐
 │  Desktop     │  │  Web         │  │ CLI      │  │ MCP      │
-│ dbmind-      │  │ dbmind-web   │  │ dbmind   │  │ dbmind-  │
+│ devx-      │  │ devx-web   │  │ devx   │  │ devx-  │
 │ desktop.exe  │  │ .exe + browser│  │          │  │ mcp      │
 │ (Tauri shell)│  │ (axum static) │  │          │  │ (stdio)  │
 └──────┬───────┘  └──────┬───────┘  └────┬─────┘  └────┬─────┘
        └────────────┬────┴───────────────┴─────────────┘
                     ▼
         ┌───────────────────────────┐
-        │   dbmind-core (Rust)      │   pools / lane sessions / safety /
+        │   devx-core (Rust)      │   pools / lane sessions / safety /
         │   SQL split · metadata     │   audit · counts · export
         └──────┬─────────────┬──────┘
                ▼             ▼
@@ -207,7 +207,7 @@ Every command is rebindable under Settings → Shortcuts (stored locally, not in
      └──────────────┘  └──────────────────────┘
 ```
 
-- **Core** (`crates/dbmind-core`): every shell shares one kernel — connection pools with lane sessions, safety policy, dialect-aware SQL splitting, metadata cache, meta storage.
+- **Core** (`crates/devx-core`): every shell shares one kernel — connection pools with lane sessions, safety policy, dialect-aware SQL splitting, metadata cache, meta storage.
 - **Agent hosts** (`agents/`): four protocol bridges (JDBC / MongoDB / Redis / Elasticsearch). The kernel spawns them on demand over a stdin/stdout JSON protocol; driver jars auto-download from Maven.
 - **Frontend** (`frontend/`): Vue 3 + Monaco + Element Plus SPA, served by the web shell.
 
@@ -215,11 +215,11 @@ Every command is rebindable under Settings → Shortcuts (stored locally, not in
 
 ```
 ├── crates/
-│   ├── dbmind-core      core kernel
-│   ├── dbmind-web       web shell (axum API + static hosting, port 20361)
-│   ├── dbmind-desktop   desktop shell (Tauri, embeds the kernel)
-│   ├── dbmind-cli       command line (conn / driver / setting)
-│   └── dbmind-mcp       MCP server (stdio)
+│   ├── devx-core      core kernel
+│   ├── devx-web       web shell (axum API + static hosting, port 20361)
+│   ├── devx-desktop   desktop shell (Tauri, embeds the kernel)
+│   ├── devx-cli       command line (conn / driver / setting)
+│   └── devx-mcp       MCP server (stdio)
 ├── agents/              Java hosts (jdbc / mongodb / redis / elasticsearch)
 ├── frontend/            Vue 3 frontend
 ├── plugins/             declarative plugins: connection-types (JDBC URL templates + driver manifest) and skills (manifest + prompts)
@@ -237,7 +237,7 @@ Every command is rebindable under Settings → Shortcuts (stored locally, not in
 | Node.js + npm | 18+ | frontend build |
 | JDK + Maven | 17+ / 3.6.3+ | building Java hosts (needed for all datasources except SQLite) |
 
-> Database driver jars auto-download from Maven into `~/.dbmind/` on demand.
+> Database driver jars auto-download from Maven into `~/.devx/` on demand.
 
 ## Quick start (development)
 
@@ -246,9 +246,9 @@ Every command is rebindable under Settings → Shortcuts (stored locally, not in
 powershell -ExecutionPolicy Bypass -File scripts\start.ps1
 
 # Or step by step:
-cargo build -p dbmind-web
+cargo build -p devx-web
 cd frontend; npm install; npm run build
-cargo run -p dbmind-web -- --port 20361 --dist frontend\dist
+cargo run -p devx-web -- --port 20361 --dist frontend\dist
 ```
 
 - Web UI: `http://127.0.0.1:20361`
@@ -257,11 +257,11 @@ cargo run -p dbmind-web -- --port 20361 --dist frontend\dist
 ## Building each shell
 
 ```powershell
-cargo build --release -p dbmind-desktop   # desktop
-cargo build --release -p dbmind-web       # web shell
-cargo build --release -p dbmind-cli       # CLI
-cargo build --release -p dbmind-mcp       # MCP
-mvn -B -q -DskipTests package -f agents\dbmind-agent-jdbc\pom.xml  # Java hosts (4 modules)
+cargo build --release -p devx-desktop   # desktop
+cargo build --release -p devx-web       # web shell
+cargo build --release -p devx-cli       # CLI
+cargo build --release -p devx-mcp       # MCP
+mvn -B -q -DskipTests package -f agents\devx-agent-jdbc\pom.xml  # Java hosts (4 modules)
 ```
 
 ## Packaging & release
@@ -273,7 +273,7 @@ The local one-shot scripts (`release.ps1` / `release.bat`) have been removed. To
 ```powershell
 cargo build --release
 cd frontend; npm install; npm run build; cd ..
-foreach ($m in 'jdbc','mongodb','redis','elasticsearch') { mvn -B -q -DskipTests package -f "agents\dbmind-agent-$m\pom.xml" }
+foreach ($m in 'jdbc','mongodb','redis','elasticsearch') { mvn -B -q -DskipTests package -f "agents\devx-agent-$m\pom.xml" }
 powershell -File scripts\build\package.ps1 -SkipCargo -SkipAgents -SkipFrontend
 ```
 
@@ -308,12 +308,12 @@ and Gatekeeper has nothing to check:
 # (1) curl never sets that flag. Replace <version> with the latest from the releases page, e.g. 2.3.3
 #     Gitee is faster in China; it caps attachments at 100 MB — if a file is missing there,
 #     swap the host back to github.com
-curl -LO https://gitee.com/rick-works/dbmind/releases/download/v<version>/DevX_<version>_aarch64.dmg
+curl -LO https://gitee.com/rick-works/devx/releases/download/v<version>/DevX_<version>_aarch64.dmg
 open DevX_<version>_aarch64.dmg     # mount, drag to Applications, double-click — no prompt
 #     (on Intel, swap aarch64 for x64)
 
 # (2) Homebrew cask: --no-quarantine strips that flag for you
-brew install --cask --no-quarantine rick-works/tap/dbmind
+brew install --cask --no-quarantine rick-works/tap/devx
 ```
 
 Two things worth knowing so you do not chase them twice: the **signature cannot be dropped** —
@@ -364,7 +364,7 @@ Certificate lifetimes are set by policy, not by accident — plan for rotation:
 **Windows, cloud signing** — register Azure Artifact Signing (~$9.99/month), note the endpoint / account / certificate-profile names, and create an Entra ID app registration holding the *Artifact Signing Certificate Profile Signer* role; feed its client id / tenant id / client secret into the `AZURE_*` secrets. The workflow installs `artifact-signing-cli` and wires it into Tauri's `signCommand` on its own.
 
 ```powershell
-$repo = 'rick-works/dbmind'
+$repo = 'rick-works/devx'
 gh secret set APPLE_CERTIFICATE           --repo $repo --body (Get-Content apple.b64 -Raw -Encoding ASCII)
 gh secret set APPLE_CERTIFICATE_PASSWORD  --repo $repo   # prompts for the value
 gh secret set KEYCHAIN_PASSWORD           --repo $repo
@@ -386,25 +386,25 @@ Each signed platform runs an explicit verification step (`codesign --verify` + `
 
 ## Using it
 
-The four shells are **four entry points to one kernel**: they read and write the same local state (`~/.dbmind` by default), so a connection or setting changed in one shows up in all of them, and they can run side by side. The Windows installers (msi / nsis) and the portable zip put all four in one folder, sharing a single `jre/` and `agents/`:
+The four shells are **four entry points to one kernel**: they read and write the same local state (`~/.devx` by default), so a connection or setting changed in one shows up in all of them, and they can run side by side. The Windows installers (msi / nsis) and the portable zip put all four in one folder, sharing a single `jre/` and `agents/`:
 
 ```
-dbmind-desktop.exe   desktop app
-dbmind-web.exe       browser version
-dbmind.exe           command line (CLI)
-dbmind-mcp.exe       MCP server for AI clients
+devx-desktop.exe   desktop app
+devx-web.exe       browser version
+devx.exe           command line (CLI)
+devx-mcp.exe       MCP server for AI clients
 jre/  agents/  web/  shared by all four
 ```
 
 ### Desktop
 
-Double-click `dbmind-desktop.exe` (there is also a Start-menu entry). It starts its own kernel on an automatically chosen free port around 20361 — no arguments needed.
+Double-click `devx-desktop.exe` (there is also a Start-menu entry). It starts its own kernel on an automatically chosen free port around 20361 — no arguments needed.
 
 ### Web
 
 ```powershell
 cd D:\app\DevX                      # run from the install folder: --dist is relative
-.\dbmind-web.exe --port 8787 --dist web
+.\devx-web.exe --port 8787 --dist web
 ```
 
 Then open `http://127.0.0.1:8787`.
@@ -422,41 +422,41 @@ setx PATH "$env:PATH;D:\app\DevX"
 ```
 
 ```powershell
-dbmind status                                    # store location, connections, drivers, safety switches
-dbmind types                                     # supported types (the --kind values)
-dbmind conn list                                 # connection list
-dbmind conn add --name demo --kind MYSQL --host 127.0.0.1 --port 3306 --database app --user root --password **
-dbmind test --conn demo                          # self-check with latency and server version
-dbmind tables --conn demo                        # tables / views (--refresh bypasses the structure cache)
-dbmind columns --conn demo --table orders        # columns
-dbmind query --conn demo --sql "select 1"        # run SQL (--max-rows 2000, --timeout-ms 30000)
-dbmind query --conn demo --file q.sql --json     # SQL from a file, JSON for scripts
-dbmind history --limit 20                        # query history
-dbmind setting list                              # read/write settings (safety switches live here)
+devx status                                    # store location, connections, drivers, safety switches
+devx types                                     # supported types (the --kind values)
+devx conn list                                 # connection list
+devx conn add --name demo --kind MYSQL --host 127.0.0.1 --port 3306 --database app --user root --password **
+devx test --conn demo                          # self-check with latency and server version
+devx tables --conn demo                        # tables / views (--refresh bypasses the structure cache)
+devx columns --conn demo --table orders        # columns
+devx query --conn demo --sql "select 1"        # run SQL (--max-rows 2000, --timeout-ms 30000)
+devx query --conn demo --file q.sql --json     # SQL from a file, JSON for scripts
+devx history --limit 20                        # query history
+devx setting list                              # read/write settings (safety switches live here)
 ```
 
 Exit codes are fixed: `0` success, `2` no such connection, `3` bad arguments / SQL, `4` blocked by a safety rule, `5` timeout, `130` cancelled. `--password` stays in your shell history — for day-to-day work use the saved connection name instead.
 
 ### MCP
 
-`dbmind-mcp.exe` speaks stdio, so you don't start it yourself — hand it to an MCP-capable AI client. Codex (`~/.codex/config.toml`):
+`devx-mcp.exe` speaks stdio, so you don't start it yourself — hand it to an MCP-capable AI client. Codex (`~/.codex/config.toml`):
 
 ```toml
-[mcp_servers.dbmind]
-command = 'D:\app\DevX\dbmind-mcp.exe'
+[mcp_servers.devx]
+command = 'D:\app\DevX\devx-mcp.exe'
 ```
 
 JSON flavour (Claude Desktop / Cursor and friends):
 
 ```json
-{ "mcpServers": { "dbmind": { "command": "D:\\app\\DevX\\dbmind-mcp.exe" } } }
+{ "mcpServers": { "devx": { "command": "D:\\app\\DevX\\devx-mcp.exe" } } }
 ```
 
 Read-only by default; add `--allow-write` to let it modify data (read-only connections, production protection and dangerous-statement blocking still apply). Tools: list connections, list types, list tables/views, search tables, describe a table, execute a query, cancel a query, query history, server info.
 
-- **Data directory**: `~/.dbmind` by default — meta database, driver cache, logs, task snapshots, export scratch. Override with `DBMIND_HOME` or migrate in Settings; copying this one folder is a full migration.
+- **Data directory**: `~/.devx` by default — meta database, driver cache, logs, task snapshots, export scratch. Override with `DEVX_HOME` or migrate in Settings; copying this one folder is a full migration.
 - **Self-maintenance**: a background pass at startup reclaims meta-database holes (only when ≥8 MB and >20% of pages are free), deletes load temp files older than 24 h and keeps the newest 500 task snapshots — 805 MB → 54 MB measured, the whole folder 1.5 GB → 223 MB. It never deletes query history or audit rows: only the "clear logs" button and the retention settings (`history.maxEntries` / `history.retentionDays`, both `0` = keep) do.
-- **Common env vars**: `DBMIND_HOME`, `DBMIND_AGENT_JAR`, `DBMIND_JAVA`, `DBMIND_TOOL_DIR`. The `jre/` bundled next to the executable is picked up automatically — desktop, web, CLI and MCP alike — so no separate JDK is required; set `DBMIND_JAVA` only to override it or when you move the binary out of the install folder.
+- **Common env vars**: `DEVX_HOME`, `DEVX_AGENT_JAR`, `DEVX_JAVA`, `DEVX_TOOL_DIR`. The `jre/` bundled next to the executable is picked up automatically — desktop, web, CLI and MCP alike — so no separate JDK is required; set `DEVX_JAVA` only to override it or when you move the binary out of the install folder.
 
 ## Testing
 

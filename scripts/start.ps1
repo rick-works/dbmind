@@ -22,12 +22,12 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 # 注意：别把变量叫 $args 或 $profile —— 它们是 PowerShell 的自动变量，赋值会报错或产生意外
 $buildProfile = if ($Release) { 'release' } else { 'debug' }
-$exe = Join-Path $root "target\$buildProfile\dbmind-web.exe"
+$exe = Join-Path $root "target\$buildProfile\devx-web.exe"
 
 if (-not (Test-Path $exe)) {
     Write-Host "未找到 $exe，正在构建（默认 debug；要更快的运行速度用 -Release 并先 cargo build --release）..." -ForegroundColor Yellow
     Push-Location $root
-    try { cargo build -p dbmind-web } finally { Pop-Location }
+    try { cargo build -p devx-web } finally { Pop-Location }
 }
 if (-not (Test-Path $exe)) { Write-Host '构建失败，无法启动。' -ForegroundColor Red; exit 1 }
 
@@ -40,12 +40,12 @@ if (-not (Test-Path (Join-Path $dist 'index.html'))) {
 }
 
 # ---- 宿主 jar 就位 ----
-# 内核找宿主包的顺序是：DBMIND_AGENT_JAR > DBMIND_AGENTS_DIR > **可执行文件旁 agents/** >
+# 内核找宿主包的顺序是：DEVX_AGENT_JAR > DEVX_AGENTS_DIR > **可执行文件旁 agents/** >
 # （仅 debug 构建）仓库里的 agents/*/target/*.jar。
 # 最后那条只在 debug 生效，所以这里把构建好的 jar 复制到 exe 旁 —— debug/release 都能用，
 # 也符合发布产物的布局。少了这一步的表现是：SQLite 正常，其它数据库一律
-# 「DBMIND-DRV-0002 驱动宿主未就绪」，而看不出是缺 jar。
-$agentJars = @('dbmind-agent-jdbc.jar', 'dbmind-agent-mongodb.jar', 'dbmind-agent-redis.jar', 'dbmind-agent-elasticsearch.jar')
+# 「DEVX-DRV-0002 驱动宿主未就绪」，而看不出是缺 jar。
+$agentJars = @('devx-agent-jdbc.jar', 'devx-agent-mongodb.jar', 'devx-agent-redis.jar', 'devx-agent-elasticsearch.jar')
 $sidecar = Join-Path $root "target\$buildProfile\agents"
 $missing = $agentJars | Where-Object { -not (Test-Path (Join-Path $sidecar $_)) }
 if ($missing.Count -gt 0) {
@@ -57,8 +57,8 @@ if ($missing.Count -gt 0) {
         }
     }
     if ($built.Count -eq 0) {
-        Write-Host '宿主 jar 尚未构建：SQLite 可用，其它数据库连接会失败（DBMIND-DRV-0002）。' -ForegroundColor Yellow
-        Write-Host '  → mvn -B -q -DskipTests package -f agents\dbmind-agent-jdbc\pom.xml   （四个宿主各跑一次，需要 JDK 17+ 与 Maven 3.6.3+）' -ForegroundColor Yellow
+        Write-Host '宿主 jar 尚未构建：SQLite 可用，其它数据库连接会失败（DEVX-DRV-0002）。' -ForegroundColor Yellow
+        Write-Host '  → mvn -B -q -DskipTests package -f agents\devx-agent-jdbc\pom.xml   （四个宿主各跑一次，需要 JDK 17+ 与 Maven 3.6.3+）' -ForegroundColor Yellow
     } else {
         New-Item -ItemType Directory -Force -Path $sidecar | Out-Null
         foreach ($item in $built) { Copy-Item $item.Path (Join-Path $sidecar $item.Name) -Force }
@@ -67,9 +67,9 @@ if ($missing.Count -gt 0) {
 }
 
 # ---- Java 17+ ----
-# 关系型与 NoSQL 的连接都走 Java 宿主。内核按 DBMIND_JAVA > JAVA_HOME > PATH 解析 Java，
+# 关系型与 NoSQL 的连接都走 Java 宿主。内核按 DEVX_JAVA > JAVA_HOME > PATH 解析 Java，
 # 而 PATH 上常常是过旧的 Java 11 —— 表现是「连不上」，提示只说宿主未就绪，
-# 看不出根因是 Java 版本。这里替它挑一个 17+ 的，并用 DBMIND_JAVA 固定下来。
+# 看不出根因是 Java 版本。这里替它挑一个 17+ 的，并用 DEVX_JAVA 固定下来。
 function Get-JavaMajor {
     param([string]$JavaExe)
     if (-not $JavaExe -or -not (Test-Path $JavaExe)) { return 0 }
@@ -86,7 +86,7 @@ function Get-JavaMajor {
 
 $javaCandidates = @()
 if ($Java) { $javaCandidates += $Java }
-if ($env:DBMIND_JAVA) { $javaCandidates += $env:DBMIND_JAVA }
+if ($env:DEVX_JAVA) { $javaCandidates += $env:DEVX_JAVA }
 foreach ($dir in @($env:JAVA_HOME, 'C:\Program Files\Java', 'C:\Program Files\Eclipse Adoptium', 'C:\Program Files\Microsoft\jdk', 'D:\develop\tools')) {
     if (-not $dir -or -not (Test-Path $dir)) { continue }
     if ($dir -like '*jdk*' -or $dir -like '*jre*') {
@@ -109,8 +109,8 @@ foreach ($candidate in $javaCandidates) {
     if ($major -ge 17 -and $major -gt $bestMajor) { $bestJava = $candidate; $bestMajor = $major }
 }
 if ($bestJava) {
-    $env:DBMIND_JAVA = $bestJava
-    Write-Host "Java：$bestJava（版本 $bestMajor，已固定为 DBMIND_JAVA）"
+    $env:DEVX_JAVA = $bestJava
+    Write-Host "Java：$bestJava（版本 $bestMajor，已固定为 DEVX_JAVA）"
 } else {
     Write-Host '未找到 Java 17+：SQLite 可用，其它数据库（走 Java 宿主）会连不上。' -ForegroundColor Yellow
     Write-Host '  → 装一个 JDK 17+ 并设 JAVA_HOME，或用 -Java <java.exe 路径> 指定' -ForegroundColor Yellow
@@ -127,13 +127,13 @@ if ($existing) {
     # 调用方一退出、管道一断，服务下一次写日志就会失败并退出 —— 表现是
     # 「刚启动还能访问，过一会儿就访问不了了」，而且没有任何提示。
     # 服务日志归到**数据目录**的 logs/（与 agent 宿主日志同处，设置 → 日志里的路径说明以此为准）
-    $dbmindHome = Join-Path $env:USERPROFILE '.dbmind'
-    $homePtr = Join-Path $env:USERPROFILE '.dbmind-home'
+    $devxHome = Join-Path $env:USERPROFILE '.devx'
+    $homePtr = Join-Path $env:USERPROFILE '.devx-home'
     if (Test-Path $homePtr) {
         $ptr = (Get-Content $homePtr -Raw -Encoding UTF8).Trim()
-        if ($ptr -and (Test-Path $ptr)) { $dbmindHome = $ptr }
+        if ($ptr -and (Test-Path $ptr)) { $devxHome = $ptr }
     }
-    $logDir = Join-Path $dbmindHome 'logs'
+    $logDir = Join-Path $devxHome 'logs'
     New-Item -ItemType Directory -Force -Path $logDir | Out-Null
     $out = Join-Path $logDir 'server.out.log'
     $err = Join-Path $logDir 'server.err.log'
@@ -147,7 +147,7 @@ $ready = $false
 for ($i = 0; $i -lt 40; $i++) {
     Start-Sleep -Milliseconds 250
     try {
-        $health = Invoke-RestMethod -Uri "${url}api/dbmind/health" -TimeoutSec 3
+        $health = Invoke-RestMethod -Uri "${url}api/devx/health" -TimeoutSec 3
         if ($health.ok -eq $true) { $ready = $true; break }
     } catch { }
 }

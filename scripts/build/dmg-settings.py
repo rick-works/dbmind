@@ -71,6 +71,6 @@ label_pos = 'bottom'
 icon_size = 128
 
 # 卷图标用桌面壳那份（就是 v1.2.1 起按 Apple 网格留白重做过的那张）
-_icon = 'crates/dbmind-desktop/icons/icon.icns'
+_icon = 'crates/devx-desktop/icons/icon.icns'
 if os.path.exists(_icon):
     icon = _icon

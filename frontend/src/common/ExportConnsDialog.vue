@@ -180,7 +180,7 @@ const doExport = async () => {
       note: withPassword.value ? t('ce.notePwd') : t('ce.noteNoPwd'),
       connections: list
     }
-    const name = 'dbmind-connections-' + new Date().toISOString().slice(0, 10) + '.' + CONN_FILE_EXT
+    const name = 'devx-connections-' + new Date().toISOString().slice(0, 10) + '.' + CONN_FILE_EXT
     const res = await downloadJson(name, bundle)
     if (res && res.canceled) return
     // 保存失败已经由 saveBlobAs 统一提示过了，这里别再报「已导出」

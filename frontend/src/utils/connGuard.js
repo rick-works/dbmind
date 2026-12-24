@@ -19,7 +19,7 @@ import { showSafetyNotice, requestEditConn } from './safetyNotice'
 // 页签 / 弹窗手里的 `conn` 往往是**打开那一刻**的快照（`props.conn`），连接弹窗改完
 // 「只读」不会让它们自动更新 —— 于是拦截判定还按旧值拦人：用户把只读关掉、回到已经开着的
 // 查询页签点「提交修改」，仍然弹「被只读连接拦下」（真机反馈）。
-// 这里维护一份按 id 索引的最新清单：MainView 保存连接后广播 dbmind-conns-changed，
+// 这里维护一份按 id 索引的最新清单：MainView 保存连接后广播 devx-conns-changed，
 // 收到就重拉一次，拦截判定统一取最新对象（所有页签一起生效，不必每个组件各写一遍）。
 const liveConns = new Map()
 let liveLoading = null
@@ -38,7 +38,7 @@ export const refreshLiveConns = () => {
 export const connLatest = (conn) => (
   conn && liveConns.has(String(conn.id)) ? liveConns.get(String(conn.id)) : conn
 )
-window.addEventListener('dbmind-conns-changed', () => { refreshLiveConns() })
+window.addEventListener('devx-conns-changed', () => { refreshLiveConns() })
 // 启动时先拉一次：页面打开期间连接可能已被其它窗口/页签改过
 refreshLiveConns()
 
@@ -107,10 +107,10 @@ export const guardConnWrite = (rawConn, act) => {
   return true
 }
 
-// 设置页保存「安全与会话」后广播 dbmind-safety-changed：这里**立即重读**开关，
+// 设置页保存「安全与会话」后广播 devx-safety-changed：这里**立即重读**开关，
 // 不等 30 秒 TTL、更不等页面重载 —— 否则「关掉保护回到页面马上点保存」仍会被旧值拦下
 //（用户实测：必须刷新浏览器才生效）。派发处见 SettingsView.saveSafety。
-window.addEventListener('dbmind-safety-changed', () => {
+window.addEventListener('devx-safety-changed', () => {
   flagLoadedAt = 0
   loadProtectProd()
 })

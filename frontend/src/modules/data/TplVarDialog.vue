@@ -78,7 +78,7 @@ const loadingRows = ref(false)
 let loadToken = 0
 watch(visible, async (v) => {
   if (!v) return
-  // 变量库在 dbmind.db 里（不是 localStorage）：打开时先确保拉过一次，再拷一份现库，
+  // 变量库在 devx.db 里（不是 localStorage）：打开时先确保拉过一次，再拷一份现库，
   // 编辑期间不动真身（取消不产生副作用）。ensureSqlVarStore 是异步的，期间用户可能
   // 已经点「添加变量」并输入了 —— 用 token 校验打开代次，避免回填把编辑覆盖掉。
   const token = ++loadToken

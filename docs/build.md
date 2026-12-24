@@ -16,9 +16,9 @@
 powershell -File scripts\start.ps1
 
 # 手动分步
-cargo build -p dbmind-web
+cargo build -p devx-web
 cd frontend; npm install; npm run build
-cargo run -p dbmind-web -- --port 20361 --dist frontend\dist
+cargo run -p devx-web -- --port 20361 --dist frontend\dist
 
 # 前端热更新（vite 代理到 20361）
 cd frontend; npm run dev
@@ -28,11 +28,11 @@ cd frontend; npm run dev
 
 | 端 | 命令 | 产物 |
 |---|---|---|
-| Web 壳 | `cargo build -p dbmind-web` | `target\debug\dbmind-web.exe` |
-| 桌面壳 | `cargo build -p dbmind-desktop` | `target\debug\dbmind-desktop.exe` |
-| CLI | `cargo build -p dbmind-cli` | `target\debug\dbmind.exe` |
-| MCP | `cargo build -p dbmind-mcp` | `target\debug\dbmind-mcp.exe` |
-| Java 宿主 | `mvn -B -q -DskipTests package -f agents\dbmind-agent-<m>\pom.xml`（4 个模块各跑一次） | `agents\*\target\*.jar` |
+| Web 壳 | `cargo build -p devx-web` | `target\debug\devx-web.exe` |
+| 桌面壳 | `cargo build -p devx-desktop` | `target\debug\devx-desktop.exe` |
+| CLI | `cargo build -p devx-cli` | `target\debug\devx.exe` |
+| MCP | `cargo build -p devx-mcp` | `target\debug\devx-mcp.exe` |
+| Java 宿主 | `mvn -B -q -DskipTests package -f agents\devx-agent-<m>\pom.xml`（4 个模块各跑一次） | `agents\*\target\*.jar` |
 
 ## 打包发布
 
@@ -44,7 +44,7 @@ cd frontend; npm run dev
 cargo build --release
 cd frontend; npm install; npm run build
 # 四个 Java 宿主各跑一次
-mvn -B -q -DskipTests package -f agents/dbmind-agent-jdbc/pom.xml
+mvn -B -q -DskipTests package -f agents/devx-agent-jdbc/pom.xml
 powershell -File scripts\build\package.ps1 -SkipCargo -SkipAgents -SkipFrontend
 ```
 
@@ -70,10 +70,10 @@ powershell -File scripts\build\package.ps1 -SkipCargo -SkipAgents -SkipFrontend
 
 | 变量 | 作用 |
 |---|---|
-| `DBMIND_HOME` | 数据目录整体重定向（默认 `~/.dbmind`） |
-| `DBMIND_AGENT_JAR` / `_MONGODB_JAR` / `_REDIS_JAR` / `_ELASTICSEARCH_JAR` | 覆盖宿主 jar 路径 |
-| `DBMIND_JAVA` | 指定 Java 运行时（优先于包自带 jre 与 JAVA_HOME） |
-| `DBMIND_TOOL_DIR` | 驱动/工具安装目录 |
+| `DEVX_HOME` | 数据目录整体重定向（默认 `~/.devx`） |
+| `DEVX_AGENT_JAR` / `_MONGODB_JAR` / `_REDIS_JAR` / `_ELASTICSEARCH_JAR` | 覆盖宿主 jar 路径 |
+| `DEVX_JAVA` | 指定 Java 运行时（优先于包自带 jre 与 JAVA_HOME） |
+| `DEVX_TOOL_DIR` | 驱动/工具安装目录 |
 
 ## 发版流程（一步不落）
 
@@ -90,7 +90,7 @@ powershell -File scripts\build\package.ps1 -SkipCargo -SkipAgents -SkipFrontend
 | 需要什么 | 说明 |
 |---|---|
 | 系统代理 | 本机代理写在注册表里，git 默认不读。用 `scripts/tools/git-proxy.ps1` 的 `Get-GitProxyArgs`（无代理返回空数组） |
-| GitHub 令牌 | `~/.dbmind/github-token`（classic，repo 权限）。`git push` 用 remote 内嵌令牌；`gh` / 官网 / cask 脚本用 `$env:GH_TOKEN` |
+| GitHub 令牌 | `~/.devx/github-token`（classic，repo 权限）。`git push` 用 remote 内嵌令牌；`gh` / 官网 / cask 脚本用 `$env:GH_TOKEN` |
 | CI secrets | 签名证书与公证凭据（可选，未配也能发）。设置方式见 README「CI」一节 |
 
 ### 0. 选版本级别
@@ -112,9 +112,9 @@ node scripts/release/release.mjs 2.3.3 patch 2026-12-03
 | 文件 | 改动 |
 |---|---|
 | `Cargo.toml` | `[workspace.package] version` |
-| `Cargo.lock` | 各 `dbmind-*` crate 的版本（漏了很隐蔽：包名里是新版本、二进制自报旧版本） |
+| `Cargo.lock` | 各 `devx-*` crate 的版本（漏了很隐蔽：包名里是新版本、二进制自报旧版本） |
 | `frontend/package.json` | `version` |
-| `crates/dbmind-desktop/tauri.conf.json` | `version`（安装包文件名与「添加/删除程序」里的版本） |
+| `crates/devx-desktop/tauri.conf.json` | `version`（安装包文件名与「添加/删除程序」里的版本） |
 | `resources/mac/首次打开请看这里.txt` | 示例版本号与 dmg 下载链接 |
 | `frontend/src/locales/{zh-CN,en-US}.js` | 新版本插到 `settings.about.rel1`（旧版整体顺延为 rel2…）+ 折叠头的 `settings.about.releaseVersion` |
 
@@ -149,8 +149,8 @@ git add -A; git commit -m "v2.3.3 发布：版本号、发布说明与关于页�
 
 . .\scripts\tools\git-proxy.ps1
 $p = Get-GitProxyArgs
-$tok = (Get-Content "$env:USERPROFILE\.dbmind\github-token" -Raw -Encoding UTF8).Trim()
-$url = "https://rick-works:$tok@github.com/rick-works/dbmind.git"
+$tok = (Get-Content "$env:USERPROFILE\.devx\github-token" -Raw -Encoding UTF8).Trim()
+$url = "https://rick-works:$tok@github.com/rick-works/devx.git"
 git @p push $url master
 git tag v2.3.3            # 轻量标签即可（v1.2.30 起都是轻量标签）
 git @p push $url v2.3.3   # 推标签 = 触发 .github/workflows/release.yml
@@ -159,7 +159,7 @@ git @p push $url v2.3.3   # 推标签 = 触发 .github/workflows/release.yml
 CI（`windows-latest` / `macos-latest` / `macos-15-intel` / `ubuntu-22.04`，约 17 分钟）出各平台包，
 并由 `softprops/action-gh-release` **自动挂到该标签的 Release**（Release 不存在时自己创建，不需要 `gh release create`）。
 
-- 看进度：`gh run list --repo rick-works/dbmind --limit 3`（先设 `$env:GH_TOKEN`）
+- 看进度：`gh run list --repo rick-works/devx --limit 3`（先设 `$env:GH_TOKEN`）
 - 手动补包：`gh workflow run release.yml -f tag=v2.3.3`（不改标签、不动已发布的 Release）
 - 配了证书就签名并显式校验（mac `codesign --verify` + `stapler validate`，Win `Get-AuthenticodeSignature`）；没配则 mac 走 ad-hoc 签名、Windows 未签名照发
 
@@ -189,14 +189,14 @@ powershell -File scripts\release\update-homebrew-cask.ps1        # 默认取最�
 ```
 
 cask 在**另一个仓库** `rick-works/homebrew-tap`；脚本从 GitHub API 读两个 `.dmg` 的 `sha256`
-（`assets[].digest`，不用下载 100+MB），改写 tap 里的 `Casks/dbmind.rb` 并推送。
+（`assets[].digest`，不用下载 100+MB），改写 tap 里的 `Casks/devx.rb` 并推送。
 **为什么不做进 CI**：跨仓库推送需要额外的 PAT（Actions 自带的 `GITHUB_TOKEN` 只能写当前仓库），
 而这件事每次发版只跑一次 —— 脚本比长期密钥划算。
 
 ### 6. 验证
 
 ```powershell
-gh release view v2.3.3 --repo rick-works/dbmind --json assets --jq '.assets[].name'
+gh release view v2.3.3 --repo rick-works/devx --json assets --jq '.assets[].name'
 ```
 
 | 检查 | 期望 |
@@ -215,26 +215,26 @@ gh release view v2.3.3 --repo rick-works/dbmind --json assets --jq '.assets[].na
 node scripts\release\release.mjs 2.3.3 patch 2026-12-03
 
 # 2) 三部分分别构建（注意第一行要**先**单编三个壳：desktop 的 build.rs 会校验
-#    安装包 resources 里的 dbmind.exe / dbmind-web.exe / dbmind-mcp.exe 是否存在，
+#    安装包 resources 里的 devx.exe / devx-web.exe / devx-mcp.exe 是否存在，
 #    一次全编会在 desktop 先编时直接报 resource path ... doesn't exist）
-cargo build --release -p dbmind-cli -p dbmind-web -p dbmind-mcp
+cargo build --release -p devx-cli -p devx-web -p devx-mcp
 cargo build --release
 cd frontend; npm install; npm run build; cd ..
 foreach ($m in 'jdbc','mongodb','redis','elasticsearch') {
-    mvn -B -q -DskipTests package -f "agents\dbmind-agent-$m\pom.xml"
+    mvn -B -q -DskipTests package -f "agents\devx-agent-$m\pom.xml"
 }
 
 # 3) 组装发行目录（CI 用的同一份脚本）
 powershell -File scripts\build\package.ps1 -SkipCargo -SkipAgents -SkipFrontend
 
 # 4) 桌面安装包（本地不需要 CI 的签名覆盖，直接用 tauri.conf.json）
-#    Windows 安装包会把 dbmind.exe / dbmind-web.exe / dbmind-mcp.exe 一并装进安装目录
+#    Windows 安装包会把 devx.exe / devx-web.exe / devx-mcp.exe 一并装进安装目录
 #    （见 tauri.windows.conf.json，四个端装完即用）—— 所以第 2 步的 `cargo build --release`
 #    必须先跑过：缺任何一个 exe，tauri build 会直接报资源不存在。
-cd crates\dbmind-desktop; npx --yes '@tauri-apps/cli@^2' build --bundles msi,nsis
+cd crates\devx-desktop; npx --yes '@tauri-apps/cli@^2' build --bundles msi,nsis
 ```
 
-产物：`dist\devx-<版本>\` 与 `crates\dbmind-desktop\target\release\bundle\`。
+产物：`dist\devx-<版本>\` 与 `crates\devx-desktop\target\release\bundle\`。
 精简 JRE 用脚本生成（内部就是 jlink，参数与 CI 一致）：
 
 ```powershell

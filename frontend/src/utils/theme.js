@@ -1,9 +1,9 @@
-// 主题设置：真身存 dbmind.db（persistUI），localStorage 只是同步缓存
+// 主题设置：真身存 devx.db（persistUI），localStorage 只是同步缓存
 // mode: system=跟随系统 | light=浅色 | dark=深色（默认跟随系统）
 // 运行时以 <html data-theme="light|dark"> 驱动全局 CSS 变量，另做 window resize/matchMedia 监听。
 import { persistUI } from './settings'
 
-export const themeKey = 'dbmind_theme'
+export const themeKey = 'devx_theme'
 export const themeDefaults = { mode: 'system' }
 
 const readJSON = (key) => {
@@ -16,7 +16,7 @@ const readJSON = (key) => {
 export const getThemeSettings = () => ({ ...themeDefaults, ...readJSON(themeKey) })
 export const saveThemeSettings = (patch) => {
   const next = { ...getThemeSettings(), ...patch }
-  // 真身进 dbmind.db（persistUI：本地缓存 + 防抖推后端），换浏览器/清缓存不丢
+  // 真身进 devx.db（persistUI：本地缓存 + 防抖推后端），换浏览器/清缓存不丢
   persistUI(themeKey, JSON.stringify(next))
   return next
 }
@@ -37,7 +37,7 @@ const listeners = new Set()
 export const getResolvedTheme = () => resolved
 
 // Monaco 编辑器用的主题名：内置函数（predefined token）有独立于关键字的配色
-export const monacoTheme = () => (getResolvedTheme() === 'dark' ? 'dbmind-dark' : 'dbmind-light')
+export const monacoTheme = () => (getResolvedTheme() === 'dark' ? 'devx-dark' : 'devx-light')
 
 export const onResolvedThemeChange = (fn) => {
   listeners.add(fn)

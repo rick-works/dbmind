@@ -116,12 +116,12 @@ export function ensureMonaco() {
     // 自定义主题：基于内置主题，给 `predefined`（内置函数）与关键字**区分开**的颜色。
     // colors 必须给（空对象也行）—— 缺了它 monaco 解析 'editor.foreground' 直接抛错，
     // 主题切换失败会连带编辑器都挂不上。
-    monacoMod.editor.defineTheme('dbmind-light', {
+    monacoMod.editor.defineTheme('devx-light', {
       base: 'vs', inherit: true,
       rules: [{ token: 'predefined', foreground: '795E26' }],
       colors: {}
     })
-    monacoMod.editor.defineTheme('dbmind-dark', {
+    monacoMod.editor.defineTheme('devx-dark', {
       base: 'vs-dark', inherit: true,
       rules: [{ token: 'predefined', foreground: 'DCDCAA' }],
       colors: {}

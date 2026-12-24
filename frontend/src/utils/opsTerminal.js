@@ -1,7 +1,7 @@
 /**
  * 服务器（运维工作区）偏好：终端外观/交互 + 远程文件编辑器与日志字号。
  *
- * 存放：localStorage 的 `dbmind_ops_terminal`，并按 settings.js 的 UI_BACKEND_KEYS 镜像到后端
+ * 存放：localStorage 的 `devx_ops_terminal`，并按 settings.js 的 UI_BACKEND_KEYS 镜像到后端
  * app_settings（ui.opsTerminal），换浏览器 / 清缓存不丢。
  *
  * 终端本身在 HostDetail 里用 xterm.js 渲染：startPty 时按这里的值初始化，
@@ -10,7 +10,7 @@
 import { ref } from 'vue'
 import { persistUI } from './settings'
 
-export const OPS_TERMINAL_LS = 'dbmind_ops_terminal'
+export const OPS_TERMINAL_LS = 'devx_ops_terminal'
 
 export const opsTerminalDefaults = {
   fontFamily: '',            // '' = 内置系统等宽字体栈；也可填本机字体名
@@ -118,4 +118,4 @@ const reloadFromStore = () => {
   opsTerminalPrefs.value = getOpsTerminalSettings()
   applyRootVars(opsTerminalPrefs.value)
 }
-if (typeof window !== 'undefined') window.addEventListener('dbmind-ui-hydrated', reloadFromStore)
+if (typeof window !== 'undefined') window.addEventListener('devx-ui-hydrated', reloadFromStore)

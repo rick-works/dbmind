@@ -10,7 +10,7 @@
  */
 import { readBackendSetting, writeBackendSetting, writeBackendSettingNow } from './backendPrefs'
 
-const KEY = 'dbmind.connNames'
+const KEY = 'devx.connNames'
 const BACKEND_KEY = 'ui.connNames'
 const MAX = 500
 let namesTouched = false

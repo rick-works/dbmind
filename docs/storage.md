@@ -2,7 +2,7 @@
 
 > 目的：排查问题、备份迁移、清理磁盘、评估安全影响时，能一眼看清"什么数据存在哪"。
 >
-> 结论先给：**后端几乎所有持久化数据都集中在一个目录** —— `~/.dbmind/`。
+> 结论先给：**后端几乎所有持久化数据都集中在一个目录** —— `~/.devx/`。
 
 ---
 
@@ -10,18 +10,18 @@
 
 | 项 | 规则 | 代码 |
 |---|---|---|
-| 数据根目录 | 环境变量 `DBMIND_HOME`；没设就用 `%USERPROFILE%\.dbmind`（Windows）/ `$HOME/.dbmind`（*nix） | `crates/dbmind-core/src/paths.rs:9-21` |
-| 主库文件 | `<home>/dbmind.db` | `paths.rs:24-26` |
+| 数据根目录 | 环境变量 `DEVX_HOME`；没设就用 `%USERPROFILE%\.devx`（Windows）/ `$HOME/.devx`（*nix） | `crates/devx-core/src/paths.rs:9-21` |
+| 主库文件 | `<home>/devx.db` | `paths.rs:24-26` |
 | 工作目录 | `<home>/work` | `paths.rs:29-31` |
 
 对外暴露的路径（设置页「存储路径」用的是这几个）：
 
 | 名称 | 实际位置 | 代码 |
 |---|---|---|
-| `dataDir` | `<store 父目录>`（即 `~/.dbmind`） | `crates/dbmind-web/src/api/sys.rs:130-147` |
+| `dataDir` | `<store 父目录>`（即 `~/.devx`） | `crates/devx-web/src/api/sys.rs:130-147` |
 | `driverDir` | `<dataDir>/drivers` | 同上 |
 
-**想搬家**：设 `DBMIND_HOME` 指向新目录，重启即可，所有文件跟着走。
+**想搬家**：设 `DEVX_HOME` 指向新目录，重启即可，所有文件跟着走。
 
 ### 首次运行会做什么（`bootstrap`）
 
@@ -30,7 +30,7 @@
 
 | 动作 | 说明 | 代码 |
 |---|---|---|
-| 建齐目录骨架 | `drivers/` `logs/` `prompts/` `work/tmp` `work/restore` `backups/` | `dbmind-core/src/bootstrap.rs` |
+| 建齐目录骨架 | `drivers/` `logs/` `prompts/` `work/tmp` `work/restore` `backups/` | `devx-core/src/bootstrap.rs` |
 | 释放提示词模板 | `prompts/*.md` 共 20 个内置模板，缺哪个补哪个（**不覆盖**用户改过的） | `api/ai/prompts.rs` |
 | 记下初始化标记 | `app_settings.initializedAt` | `bootstrap.rs` |
 
@@ -40,17 +40,17 @@
 
 ---
 
-## 1. 主元数据库：`~/.dbmind/dbmind.db`（SQLite）
+## 1. 主元数据库：`~/.devx/devx.db`（SQLite）
 
 用 `rusqlite` 打开，启用 **WAL**，因此**一定伴随两个副产物**：
 
 ```
-dbmind.db         主库
-dbmind.db-wal     预写日志（还没合并进主库的改动）
-dbmind.db-shm     共享内存索引
+devx.db         主库
+devx.db-wal     预写日志（还没合并进主库的改动）
+devx.db-shm     共享内存索引
 ```
 
-> ⚠️ `-wal` 不是垃圾文件：它里面可能就是"最近这几分钟的改动"。备份时**要么停服后整体拷**，要么三个文件一起拷，**只拷 `dbmind.db` 会丢数据**。
+> ⚠️ `-wal` 不是垃圾文件：它里面可能就是"最近这几分钟的改动"。备份时**要么停服后整体拷**，要么三个文件一起拷，**只拷 `devx.db` 会丢数据**。
 
 ### 表结构
 
@@ -74,11 +74,11 @@ dbmind.db-shm     共享内存索引
 - `driver.mirror` — 驱动下载镜像（`sys.rs:25-26`）
 - `jdbc.allowLegacyTls` — 旧 TLS 开关（`sys.rs:219-266`）
 
-任意键都能通过 `PUT /api/settings/{key}` 写入（`crates/dbmind-web/src/lib.rs:371-383`）。
+任意键都能通过 `PUT /api/settings/{key}` 写入（`crates/devx-web/src/lib.rs:371-383`）。
 
 ---
 
-## 2. AI 相关状态（全部在 `~/.dbmind/dbmind.db` 里）
+## 2. AI 相关状态（全部在 `~/.devx/devx.db` 里）
 
 这些原来各是一个 json 文件（`ai-config.json` / `ai-usage.json` / `ai-knowledge.json` /
 `ai-quality-rules.json` / `ai-audit.log`），外加一棵知识库目录树（`ai-knowledge-bases/`）。
@@ -116,12 +116,12 @@ dbmind.db-shm     共享内存索引
 
 | 位置 | 内容 | 说明 | 代码 |
 |---|---|---|---|
-| `drivers/<agentKey>/*.jar` | 驱动 jar 缓存 | 二进制；搜索路径含 `DBMIND_DRIVER_DIRS` | `dbmind-core/src/agent.rs:420-541`、`:425-431` |
+| `drivers/<agentKey>/*.jar` | 驱动 jar 缓存 | 二进制；搜索路径含 `DEVX_DRIVER_DIRS` | `devx-core/src/agent.rs:420-541`、`:425-431` |
 | `logs/agent-<id>.err.log` | Java 代理的 JVM stderr | 文本，**覆盖写**（只留最后一次） | `agent.rs:167-181` |
-| 导出中转 | 系统临时目录 `%TEMP%/dbmind-exports/` | 前端取回后按用户所选位置落盘，取回即删；进程启动时清空 | `api/tasks.rs:913-938`、`api/export.rs` 的 download/save |
+| 导出中转 | 系统临时目录 `%TEMP%/devx-exports/` | 前端取回后按用户所选位置落盘，取回即删；进程启动时清空 | `api/tasks.rs:913-938`、`api/export.rs` 的 download/save |
 | `work/tmp/sync_<stamp>.<ext>` | 同步导入的临时文件 | **读完即删** | `export.rs:1090-1095` |
 | `work/restore/<stamp>_<name>` | 上传的备份暂存 | 还原期间保留（会多次读取） | `api/backup.rs:1391-1398` |
-| `backups/` | 备份产物 + 写探针 `.dbmind-write-test-*` | 探针用于验证目录可写 | `backup.rs:369-371,395,975,1187` |
+| `backups/` | 备份产物 + 写探针 `.devx-write-test-*` | 探针用于验证目录可写 | `backup.rs:369-371,395,975,1187` |
 
 ### 3.1 服务自身日志（**落在仓库里**，别和上面混淆）
 
@@ -135,7 +135,7 @@ dbmind.db-shm     共享内存索引
 写入位置：`scripts/start.ps1:126-130`（`Start-Process -RedirectStandardOutput/-RedirectStandardError`）。
 
 > **两个 logs 目录的区别**：
-> - `~/.dbmind/logs/agent-*.err.log` —— **Java 驱动代理**的 JVM stderr；
+> - `~/.devx/logs/agent-*.err.log` —— **Java 驱动代理**的 JVM stderr；
 > - `<repo>/logs/server.*.log` —— **Rust 服务本体**的 stdout/stderr。
 >
 > 排查"服务起不来 / 用着用着访问不了"看**仓库里**这两个。
@@ -151,22 +151,22 @@ dbmind.db-shm     共享内存索引
 
 | key | 内容 | 读 / 写 |
 |---|---|---|
-| `dbmind_theme` | 主题 `{mode}` | `utils/theme.js:5,10,18` |
-| `dbmind_shortcuts` | 快捷键绑定（`'+'` 连接 token） | `utils/shortcuts.js:5,56,66` |
-| `dbmind_editor` | 编辑器设置（格式化规则等） | `SettingsView.vue:1031,1052`；迁移 `utils/settings.js:81-82` |
-| `dbmind_query` | 查询设置 | `SettingsView.vue:1118,1124` |
-| `dbmind_notify` | 通知设置 | `SettingsView.vue:1253,1259` |
-| `dbmind_folders` | **连接分组/目录名数组**（"新建分组"存的就是它） | `MainView.vue:1281,1551-1627`、`ConnectionDialog.vue:443-464`、`FolderDialogs.vue:89-132` |
-| `dbmind.recent-connection-ids` | 最近使用的连接 id（最多 5） | `utils/recentConnections.js:8,14,40` |
-| `dbmind-panel-width` | AI 面板宽度 | `AiPanel.vue:1162,1179` |
+| `devx_theme` | 主题 `{mode}` | `utils/theme.js:5,10,18` |
+| `devx_shortcuts` | 快捷键绑定（`'+'` 连接 token） | `utils/shortcuts.js:5,56,66` |
+| `devx_editor` | 编辑器设置（格式化规则等） | `SettingsView.vue:1031,1052`；迁移 `utils/settings.js:81-82` |
+| `devx_query` | 查询设置 | `SettingsView.vue:1118,1124` |
+| `devx_notify` | 通知设置 | `SettingsView.vue:1253,1259` |
+| `devx_folders` | **连接分组/目录名数组**（"新建分组"存的就是它） | `MainView.vue:1281,1551-1627`、`ConnectionDialog.vue:443-464`、`FolderDialogs.vue:89-132` |
+| `devx.recent-connection-ids` | 最近使用的连接 id（最多 5） | `utils/recentConnections.js:8,14,40` |
+| `devx-panel-width` | AI 面板宽度 | `AiPanel.vue:1162,1179` |
 
 ### sessionStorage
 
 | key | 内容 | 位置 |
 |---|---|---|
-| `dbmind.session` | 会话快照（页签 / 树展开状态），刷新可恢复，新开标签即清 | `MainView.vue:1068,1106,1144` |
-| `dbmind.currentConnId` | 当前连接 id | `MainView.vue` 多处（1085 / 1170 / 1671 / 1949 / 4578 / 4740） |
-| `dbmind.dblist.<connId>` | 该连接的库列表缓存 `{ts,list}` | `SqlQueryView.vue:3027,3033` |
+| `devx.session` | 会话快照（页签 / 树展开状态），刷新可恢复，新开标签即清 | `MainView.vue:1068,1106,1144` |
+| `devx.currentConnId` | 当前连接 id | `MainView.vue` 多处（1085 / 1170 / 1671 / 1949 / 4578 / 4740） |
+| `devx.dblist.<connId>` | 该连接的库列表缓存 `{ts,list}` | `SqlQueryView.vue:3027,3033` |
 
 ---
 
@@ -184,18 +184,18 @@ dbmind.db-shm     共享内存索引
 
 ## 6. 运维注意点
 
-1. **凭据形态**：`connections.password` 现在是**密文**（`enc:v2:` + AES-256-GCM + 每次随机 nonce，密钥在 `app_settings.app.secretKey`，跟机器/用户绑定），历史明文与早期的 `enc:v1:`（确定性 nonce）在启动时自动迁移；`ai_settings` / `ai_models` 的 `api_key` 仍是明文（未纳入这一轮）。整个 `~/.dbmind` 目录依然不要随意外发。"导出连接"生成的包默认**不含口令**；勾了「导出密码」带出去的是**密文**，只能在同一台机器上解回来（换机器导入等于没填口令），所以那个包也不再是"拿到就能连"的东西。
-2. **备份**：先停服，再整体拷贝 `~/.dbmind`；至少要连 `dbmind.db-wal` / `-shm` 一起拷。
-3. **清理磁盘**：占用大头通常是 `dbmind.db`、`backups/`、`work/`、`drivers/`、`logs/`。审计记录现在在 `ai_audit` 表里（以前是只增不减的 `ai-audit.log`），长期使用可以直接删旧行：`DELETE FROM ai_audit WHERE time < '2026-01-01'`。
-4. **迁移**：设 `DBMIND_HOME` 指向新目录即可，所有文件跟着走。
-5. **排查"某个设置有没生效"**：多半在 `dbmind.db` 的 `app_settings`，或前端的 `localStorage`（前缀 `dbmind_` / `dc_` / `dbmind.`）。
+1. **凭据形态**：`connections.password` 现在是**密文**（`enc:v2:` + AES-256-GCM + 每次随机 nonce，密钥在 `app_settings.app.secretKey`，跟机器/用户绑定），历史明文与早期的 `enc:v1:`（确定性 nonce）在启动时自动迁移；`ai_settings` / `ai_models` 的 `api_key` 仍是明文（未纳入这一轮）。整个 `~/.devx` 目录依然不要随意外发。"导出连接"生成的包默认**不含口令**；勾了「导出密码」带出去的是**密文**，只能在同一台机器上解回来（换机器导入等于没填口令），所以那个包也不再是"拿到就能连"的东西。
+2. **备份**：先停服，再整体拷贝 `~/.devx`；至少要连 `devx.db-wal` / `-shm` 一起拷。
+3. **清理磁盘**：占用大头通常是 `devx.db`、`backups/`、`work/`、`drivers/`、`logs/`。审计记录现在在 `ai_audit` 表里（以前是只增不减的 `ai-audit.log`），长期使用可以直接删旧行：`DELETE FROM ai_audit WHERE time < '2026-01-01'`。
+4. **迁移**：设 `DEVX_HOME` 指向新目录即可，所有文件跟着走。
+5. **排查"某个设置有没生效"**：多半在 `devx.db` 的 `app_settings`，或前端的 `localStorage`（前缀 `devx_` / `dc_` / `devx.`）。
 
 ---
 
 ## 7. 新增存储点时的约定（给后续改动）
 
 - **后端**：一律落到 `paths::home_dir()` 之下，别写死绝对路径、别写到当前工作目录。
-- **默认进主库 `dbmind.db` 立表**（同一份文件、一个事务、一个备份目标；能直接用 SQL 汇总与清理）。只有这几类才留成文件：**必须能直接用编辑器改**的（`prompts/*.md`）、**二进制缓存**（`drivers/*.jar`）、**必须是文件路径**的（`agent-hosts`）、以及**流式大文件**（`work/`、`backups/`）。导出产物由用户自己选落盘位置，服务端只用系统临时目录中转、取回即删，不再保留用户可见的导出目录。
+- **默认进主库 `devx.db` 立表**（同一份文件、一个事务、一个备份目标；能直接用 SQL 汇总与清理）。只有这几类才留成文件：**必须能直接用编辑器改**的（`prompts/*.md`）、**二进制缓存**（`drivers/*.jar`）、**必须是文件路径**的（`agent-hosts`）、以及**流式大文件**（`work/`、`backups/`）。导出产物由用户自己选落盘位置，服务端只用系统临时目录中转、取回即删，不再保留用户可见的导出目录。
 - 新增表统一写在 `storage.rs` 的 `SCHEMA` 常量里（全是 `CREATE TABLE IF NOT EXISTS`，没有版本号机制）；行的读写方法也写在 `Store` 上，别在壳层裸写 SQL。
-- **前端**：设置类一律 `localStorage` + `dbmind_` 前缀；会话级（随标签页失效）用 `sessionStorage`；**别引入 cookie**（桌面端不需要、还会带上隐私问题）。
+- **前端**：设置类一律 `localStorage` + `devx_` 前缀；会话级（随标签页失效）用 `sessionStorage`；**别引入 cookie**（桌面端不需要、还会带上隐私问题）。
 - **新加键/文件时，顺手在这一份 `STORAGE.md` 里补一行** —— 这份文档的价值全在"全"。

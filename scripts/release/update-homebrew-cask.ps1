@@ -14,7 +14,7 @@
 它做四件事：
   1. 从 GitHub API 读该 Release 里两个 .dmg 的 sha256（assets[].digest —— **不用下载** 100+MB）；
   2. 克隆（或复用已缓存的）rick-works/homebrew-tap；
-  3. 重写 Casks/dbmind.rb 里的 version 与两个 sha256（按出现顺序：先 arm 后 intel）；
+  3. 重写 Casks/devx.rb 里的 version 与两个 sha256（按出现顺序：先 arm 后 intel）；
   4. 提交并推送。
 
 凭据：优先 $env:GH_TOKEN，其次 `gh auth token`。
@@ -22,7 +22,7 @@
 [CmdletBinding()]
 param(
     [string]$Version = '',
-    [string]$TapDir = (Join-Path $env:TEMP 'dbmind-homebrew-tap')
+    [string]$TapDir = (Join-Path $env:TEMP 'devx-homebrew-tap')
 )
 
 $ErrorActionPreference = 'Stop'
@@ -32,7 +32,7 @@ Set-Location $root
 . (Join-Path $PSScriptRoot '..\tools\git-proxy.ps1')
 $proxy = Get-GitProxyArgs   # fetch / clone / push 都用它：有代理就走，没开就是空数组（直连）
 
-$repo = 'rick-works/dbmind'
+$repo = 'rick-works/devx'
 $tapRepo = 'rick-works/homebrew-tap'
 
 # ---------------------------------------------------------------- 凭据
@@ -71,8 +71,8 @@ if (Test-Path $git) {
     & git @proxy clone -q ("https://github.com/" + $tapRepo + ".git") $TapDir
 }
 
-$cask = Join-Path $TapDir 'Casks/dbmind.rb'
-if (-not (Test-Path $cask)) { throw ('tap 里没有 Casks/dbmind.rb：' + $cask) }
+$cask = Join-Path $TapDir 'Casks/devx.rb'
+if (-not (Test-Path $cask)) { throw ('tap 里没有 Casks/devx.rb：' + $cask) }
 
 $noBom = New-Object System.Text.UTF8Encoding($false)
 $lines = [System.IO.File]::ReadAllText($cask, [System.Text.Encoding]::UTF8) -split "`n"
@@ -87,18 +87,18 @@ for ($i = 0; $i -lt $lines.Count; $i++) {
 }
 if ($shaSeen -ne 2) { throw ("cask 里的 sha256 行数不是 2（实际 " + $shaSeen + "）：模板被改过了？") }
 [System.IO.File]::WriteAllText($cask, ($lines -join "`n"), $noBom)
-Write-Host '  已改写 Casks/dbmind.rb'
+Write-Host '  已改写 Casks/devx.rb'
 
 # ---------------------------------------------------------------- 提交并推送
-& git -C $TapDir add Casks/dbmind.rb
+& git -C $TapDir add Casks/devx.rb
 # 已经是这个版本时什么都不用做。少了这道判断，重复跑会在下面那条 commit 上抛错
 # （"nothing to commit" 的退出码非 0，而 $ErrorActionPreference='Stop' 会把它当异常）
 $pending = (& git -C $TapDir status --porcelain) -join "`n"
-if ($pending -notmatch 'dbmind\.rb') {
+if ($pending -notmatch 'devx\.rb') {
     Write-Host ('  cask 已经是 v' + $Version + '，无需改动') -ForegroundColor Green
     exit 0
 }
-& git -C $TapDir commit -q -m ("dbmind " + $Version)
+& git -C $TapDir commit -q -m ("devx " + $Version)
 $pushUrl = "https://rick-works:$tok@github.com/$tapRepo.git"
 $pushed = $false
 for ($k = 1; $k -le 8; $k++) {

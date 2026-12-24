@@ -17,7 +17,7 @@ export default {
   logo: 'redis.svg',
   fileType: false,
   defaultPort: 6379,
-  // 宿主（agents/dbmind-agent-redis）本来就支持 AUTH：有用户名走 Redis 6 的 ACL
+  // 宿主（agents/devx-agent-redis）本来就支持 AUTH：有用户名走 Redis 6 的 ACL
   // （`AUTH user pass`），没有就走经典 `AUTH pass`。**密码框必须显示出来** ——
   // 以前这里写 false，带密码的实例根本无法连接（实测报 NOAUTH Authentication required）。
   credentials: true,

@@ -14,8 +14,8 @@
 # 环境变量：
 #   GITEE_TOKEN  Gitee 私人令牌（必填，scopes 需含 projects）
 #   GH_TOKEN     GitHub 令牌（读 Release 用；CI 里自动有）
-#   GITEE_REPO   默认 rick-works/dbmind
-#   GITHUB_REPO  默认 rick-works/dbmind（或 CI 注入的 GITHUB_REPOSITORY）
+#   GITEE_REPO   默认 rick-works/devx
+#   GITHUB_REPO  默认 rick-works/devx（或 CI 注入的 GITHUB_REPOSITORY）
 set -euo pipefail
 
 TAG="${1:-}"
@@ -23,8 +23,8 @@ TAG="${1:-}"
 : "${GITEE_TOKEN:?错误：缺少 GITEE_TOKEN 环境变量（Gitee 私人令牌）}"
 : "${GH_TOKEN:?错误：缺少 GH_TOKEN 环境变量（GitHub 令牌）}"
 
-GITHUB_REPO="${GITHUB_REPOSITORY:-rick-works/dbmind}"
-GITEE_REPO="${GITEE_REPO:-rick-works/dbmind}"
+GITHUB_REPO="${GITHUB_REPOSITORY:-rick-works/devx}"
+GITEE_REPO="${GITEE_REPO:-rick-works/devx}"
 GITEE_API="https://gitee.com/api/v5/repos/${GITEE_REPO}"
 gh_() { gh --repo "$GITHUB_REPO" "$@"; }
 # 指定 GITEE_WORK_DIR 时复用该目录做下载缓存（重跑只补缺的包，不再整轮重下 500MB+）；

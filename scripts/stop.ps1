@@ -3,9 +3,9 @@
 # 只杀「本项目的可执行文件」：按可执行文件路径过滤，不会误伤别的同名程序。
 #
 # 两种形态都要管：
-#   1) 独立的 dbmind-web.exe —— scripts\start.ps1 起的就是它；
-#   2) **桌面版** dbmind-desktop.exe —— 它的内核跑在**壳进程内部**（见 crates/dbmind-desktop
-#      的 spawn_embedded），所以只杀 dbmind-web.exe 是停不掉它的。停桌面壳等于关掉那个窗口，
+#   1) 独立的 devx-web.exe —— scripts\start.ps1 起的就是它；
+#   2) **桌面版** devx-desktop.exe —— 它的内核跑在**壳进程内部**（见 crates/devx-desktop
+#      的 spawn_embedded），所以只杀 devx-web.exe 是停不掉它的。停桌面壳等于关掉那个窗口，
 #      这里会补一句提示，免得"停完还能访问"看起来像没生效。
 #
 # 另：本文件必须存为 **UTF-8 with BOM**。PowerShell 5.1 读无 BOM 的 .ps1 会按 ANSI 解码，
@@ -14,10 +14,10 @@
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $targets = @(
-    (Join-Path $root 'target\debug\dbmind-web.exe'),
-    (Join-Path $root 'target\release\dbmind-web.exe'),
-    (Join-Path $root 'target\debug\dbmind-desktop.exe'),
-    (Join-Path $root 'target\release\dbmind-desktop.exe')
+    (Join-Path $root 'target\debug\devx-web.exe'),
+    (Join-Path $root 'target\release\devx-web.exe'),
+    (Join-Path $root 'target\debug\devx-desktop.exe'),
+    (Join-Path $root 'target\release\devx-desktop.exe')
 )
 
 $killed = 0

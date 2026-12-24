@@ -38,13 +38,13 @@
 
 | 平台 | 文件 | 形态与适用场景 | 大小 |
 |---|---|---|---|
-| Windows | DBmind_<版本>_x64-setup.exe | 安装向导（推荐） | XX MB |
-| Windows | DBmind_<版本>_x64_en-US.msi | MSI 包（企业批量部署 / 静默安装） | XX MB |
-| Windows | dbmind-<版本>-portable.zip | **免安装**：解压即用，不写注册表 | XX MB |
-| macOS（Apple 芯片） | DBmind_<版本>_aarch64.dmg | 安装镜像：把图标拖进「应用程序」 | XX MB |
-| macOS（Intel） | DBmind_<版本>_x64.dmg | 安装镜像：把图标拖进「应用程序」 | XX MB |
-| Linux（Debian / Ubuntu） | DBmind_<版本>_amd64.deb | apt 安装，带开始菜单项 | XX MB |
-| Linux（通用发行版） | DBmind_<版本>_amd64.AppImage | **免安装**：`chmod +x` 后直接运行 | XX MB |
+| Windows | DevX_<版本>_x64-setup.exe | 安装向导（推荐） | XX MB |
+| Windows | DevX_<版本>_x64_en-US.msi | MSI 包（企业批量部署 / 静默安装） | XX MB |
+| Windows | devx-<版本>-portable.zip | **免安装**：解压即用，不写注册表 | XX MB |
+| macOS（Apple 芯片） | DevX_<版本>_aarch64.dmg | 安装镜像：把图标拖进「应用程序」 | XX MB |
+| macOS（Intel） | DevX_<版本>_x64.dmg | 安装镜像：把图标拖进「应用程序」 | XX MB |
+| Linux（Debian / Ubuntu） | DevX_<版本>_amd64.deb | apt 安装，带开始菜单项 | XX MB |
+| Linux（通用发行版） | DevX_<版本>_amd64.AppImage | **免安装**：`chmod +x` 后直接运行 | XX MB |
 
 ---
 

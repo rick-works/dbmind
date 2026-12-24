@@ -34,8 +34,8 @@ export const cleanErrText = (raw) => {
   const kept = lines.filter((line) => !isNoise(line))
   const out = (kept.some((l) => l.trim()) ? kept : lines)
     .join('\n')
-    // 错误码前缀（`[DBMIND-CONN-0003] `）留给日志；界面上只留正文
-    .replace(/\[DBMIND-[A-Z]+-\d+\]\s*/g, '')
+    // 错误码前缀（`[DEVX-CONN-0003] `）留给日志；界面上只留正文
+    .replace(/\[DEVX-[A-Z]+-\d+\]\s*/g, '')
     // 内部标识跟正文挤在同一行，按行过滤挡不住：`用户 'x' 登录失败。ClientConnectionId:30dd…`
     // —— 用户要的是「登录失败」，不是一串看不懂的 ID（后端也会剪，这里是兜底）
     .replace(/\s*ClientConnectionId\s*[:=]\s*[0-9A-Za-z-]{8,}/gi, '')

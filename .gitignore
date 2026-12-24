@@ -17,9 +17,9 @@
 go.txt
 
 # 本地运行数据（SQLite 数据库与 WAL，不该进历史）
-/dbmind.db
-/dbmind.db-shm
-/dbmind.db-wal
+/devx.db
+/devx.db-shm
+/devx.db-wal
 *.yaml
 # 例外：连接类型清单是**源码**（新增一种数据库 = 加一个 YAML），
 # 被上面的 *.yaml 连带忽略会让新类型进不了版本库、CI 构建时静默缺类型。

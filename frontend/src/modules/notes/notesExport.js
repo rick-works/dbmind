@@ -174,7 +174,7 @@ export function exportAllJson() {
     if (assets[id]) usedAssets.push(assets[id])
   }
   const payload = {
-    app: 'dbmind-notes',
+    app: 'devx-notes',
     version: 1,
     exportedAt: new Date().toISOString(),
     notebooks: state.notebooks.map((nb) => ({ id: nb.id, name: nb.name, color: nb.color })),
@@ -194,7 +194,7 @@ export function exportAllJson() {
     })),
     assets: usedAssets
   }
-  downloadText(`dbmind-notes-${stamp()}.json`, JSON.stringify(payload, null, 2), 'application/json;charset=utf-8')
+  downloadText(`devx-notes-${stamp()}.json`, JSON.stringify(payload, null, 2), 'application/json;charset=utf-8')
   return { notes: payload.notes.length, assets: usedAssets.length }
 }
 

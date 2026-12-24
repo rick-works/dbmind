@@ -633,7 +633,7 @@
       <el-button type="primary" @click="onVarConfirm">{{ $t('sqlq.varRun') }}</el-button>
     </template>
   </el-dialog>
-  <!-- 模板变量管理：变量名/默认值/备注，存 dbmind.db（编辑器 : 补全 + 执行弹窗预填都读它） -->
+  <!-- 模板变量管理：变量名/默认值/备注，存 devx.db（编辑器 : 补全 + 执行弹窗预填都读它） -->
   <TplVarDialog v-model="tplVarOpen" @saved="scheduleTplVarDecos" />
   <!-- AI 生成 SQL 时信息不足（不确定用哪张表/哪个字段/口径）：弹窗让用户点选或输入，再继续生成 -->
   <NlClarifyDialog
@@ -2388,7 +2388,7 @@ const toggleTxMode = async () => {
 
 // ===== SQL 片段库：命名保存常用 SQL，双击插入（真身在后端 app_settings `sql.snippets`，
 // localStorage 仅作同步缓存与旧数据迁移来源） =====
-const SNIP_LS = 'dbmind_snippets'
+const SNIP_LS = 'devx_snippets'
 const SNIP_BACKEND_KEY = 'sql.snippets'
 let snippetsTouched = false
 const snippets = ref([])
@@ -2459,7 +2459,7 @@ const applySnippet = (sn) => {
   const range = (sel && !sel.isEmpty()) ? sel : ed.getModel().getFullModelRange().setStartPosition(
     ed.getPosition().lineNumber, ed.getPosition().column
   ).setEndPosition(ed.getPosition().lineNumber, ed.getPosition().column)
-  ed.executeEdits('dbmind-sql', [{ range, text: sn.sql, forceMoveMarkers: true }])
+  ed.executeEdits('devx-sql', [{ range, text: sn.sql, forceMoveMarkers: true }])
   ed.pushUndoStop()
   ed.focus()
 }
@@ -3372,7 +3372,7 @@ const selectedConn = computed(() => allConnections.value.find(c => String(c.id) 
 // 写操作闸门（只读 / 生产保护）用的连接对象：优先用**列表里最新的那条**。
 // props.conn 是页签创建时的快照 —— 用户在连接弹窗里把「只读」关掉后它不会变，
 // guardConnWrite 就会一直按 readOnly=true 拦人（真机反馈）。列表在收到
-// dbmind-conns-changed 时会重拉（见 onMounted），这里按 id 取到的就是新对象。
+// devx-conns-changed 时会重拉（见 onMounted），这里按 id 取到的就是新对象。
 const connForGuard = computed(() => selectedConn.value
   || allConnections.value.find(c => String(c.id) === String(props.conn?.id))
   || props.conn
@@ -4588,7 +4588,7 @@ const selTextOf = (ed) => {
 const replaceSelText = (ed, text) => {
   const s = ed.getSelection()
   if (!s || s.isEmpty()) return
-  ed.executeEdits('dbmind-sql', [{ range: s, text, forceMoveMarkers: true }])
+  ed.executeEdits('devx-sql', [{ range: s, text, forceMoveMarkers: true }])
   ed.pushUndoStop()
   ed.focus()
 }
@@ -5157,7 +5157,7 @@ let varValuesOnce = null
 let pendingRunParams = null
 let pendingDefaults = null
 const varDialog = ref({ visible: false, vars: [], values: {}, defs: {}, hints: {} })
-// 变量管理弹窗（预定义变量库：变量名/默认值/备注；存 dbmind.db，见 utils/sqlTplVars）
+// 变量管理弹窗（预定义变量库：变量名/默认值/备注；存 devx.db，见 utils/sqlTplVars）
 const tplVarOpen = ref(false)
 const extractSqlVars = (text) => {
   const found = []
@@ -5251,7 +5251,7 @@ const onVarConfirm = () => {
   const d = varDialog.value
   const missing = d.vars.filter((v) => !(d.values[v] || '').trim())
   if (missing.length) { ElMessage.warning(t('sqlq.varMissing', { n: missing.length })); return }
-  // 记住这次填的值（落 dbmind.db，按变量名），并把填过的值补进变量库的「默认值」列：
+  // 记住这次填的值（落 devx.db，按变量名），并把填过的值补进变量库的「默认值」列：
   // 下次执行同变量不再弹窗。两条都是写库，失败只影响"下次还要再填"，不挡这次执行。
   const vals = {}
   d.vars.forEach((v) => { vals[v] = d.values[v] })
@@ -5463,7 +5463,7 @@ const replaceNlText = (target, newSql) => {
   const lenBefore = model.getValueLength()
   const oldEnd = model.getOffsetAt(range.getEndPosition())
   ed.pushUndoStop()
-  ed.executeEdits('dbmind-nl2sql', [{ range, text: newSql, forceMoveMarkers: true }])
+  ed.executeEdits('devx-nl2sql', [{ range, text: newSql, forceMoveMarkers: true }])
   ed.pushUndoStop()
   sql.value = model.getValue()
   // 编辑器可能把换行规范成 CRLF：用编辑前后的模型长度差算真实写入长度，
@@ -6113,7 +6113,7 @@ const onIdentDrop = (e) => {
   const p = ed.getPosition()
   const range = (sel && !sel.isEmpty()) ? sel
     : ed.getModel().getFullModelRange().setStartPosition(p.lineNumber, p.column).setEndPosition(p.lineNumber, p.column)
-  ed.executeEdits('dbmind-drag', [{ range, text: name, forceMoveMarkers: true }])
+  ed.executeEdits('devx-drag', [{ range, text: name, forceMoveMarkers: true }])
   ed.pushUndoStop()
   ed.focus()
 }
@@ -6477,12 +6477,12 @@ onMounted(() => {
   window.addEventListener('dc-insert-sql', onInsert)
   // 连接被修改（只读/分组/主机…）：重拉本页签自己那份连接清单，
   // 否则下拉里的连接对象一直是旧的（只读已关掉，这里还留着 true）
-  window.addEventListener('dbmind-conns-changed', onConnsChanged)
+  window.addEventListener('devx-conns-changed', onConnsChanged)
   loadAllConnections().then(() => {
     initSelectors()
   })
   loadAiModels()
-  // 变量库 / 记住的执行值在 dbmind.db 里，进页面先拉一次（同步路径：补全、装饰、执行前预填）。
+  // 变量库 / 记住的执行值在 devx.db 里，进页面先拉一次（同步路径：补全、装饰、执行前预填）。
   // 拉完补一遍装饰与补全清单，避免首屏那几秒里 :变量 既不高亮也不提示。
   ensureSqlVarStore().then(() => { updateTplVarDecos(); scheduleTplVarDecos() })
   window.addEventListener('keydown', onResultKeyDown)
@@ -6533,7 +6533,7 @@ onBeforeUnmount(() => {
   // sql-change 的防抖定时器也得摘：否则页签关掉后 600ms 内还会向父级 emit
   if (sqlChangeTimer) { clearTimeout(sqlChangeTimer); sqlChangeTimer = null }
   window.removeEventListener('dc-insert-sql', onInsert)
-  window.removeEventListener('dbmind-conns-changed', onConnsChanged)
+  window.removeEventListener('devx-conns-changed', onConnsChanged)
   window.removeEventListener('keydown', onResultKeyDown)
   window.removeEventListener('keydown', onEdCtxKeyDown, true)
   document.removeEventListener('mousedown', onDocResCtxClose)

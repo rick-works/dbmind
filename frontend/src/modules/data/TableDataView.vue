@@ -3218,7 +3218,7 @@ onBeforeUnmount(() => {
 
 // ========== 字段脱敏（结果表格出口） ==========
 // 只打「显示」这一层：复制、导出、就地编辑拿到的仍是原文（编辑框读的是 row[col]）。
-// 规则与算法都来自 utils/masking（与后端 dbmind_core::mask 同一套向量），
+// 规则与算法都来自 utils/masking（与后端 devx_core::mask 同一套向量），
 // 命中哪几列由「连接 + 库 + 表 + 列名」决定 —— 表名这里是确定的，和「查看数据」的场景一致。
 const gridMaskCols = ref({}) // 列名 → 处理方式（没命中的列不出现）
 const gridMaskAes = ref({}) // AES 是异步的：`列\0原文` → 密文，算好后自动替换占位

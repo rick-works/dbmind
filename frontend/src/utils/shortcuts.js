@@ -1,10 +1,10 @@
 // ===== 可自定义快捷键 =====
-// 存储：真身 dbmind.db（键 ui.shortcuts），localStorage['dbmind_shortcuts'] 是同步缓存
+// 存储：真身 devx.db（键 ui.shortcuts），localStorage['devx_shortcuts'] 是同步缓存
 // 结构 { [actionId]: 'Ctrl+Enter' | '' }
 // '' 表示未绑定。所有键以 '+'-joined token 保存，如 'Shift+Alt+F'、'F5'。
 import { persistUI } from './settings'
 
-export const SHORTCUTS_STORAGE = 'dbmind_shortcuts'
+export const SHORTCUTS_STORAGE = 'devx_shortcuts'
 export const SHORTCUTS_EVT = '上游-shortcuts-changed'
 
 // ⚠️ 这里**不再存中文文案**，只存 id / 分组 / 默认键位。
@@ -73,7 +73,7 @@ export function loadShortcuts() {
 
 export function saveShortcuts(map) {
   const full = build(map)
-  // 真身进 dbmind.db（persistUI：本地缓存 + 防抖推后端），换浏览器/清缓存不丢
+  // 真身进 devx.db（persistUI：本地缓存 + 防抖推后端），换浏览器/清缓存不丢
   persistUI(SHORTCUTS_STORAGE, JSON.stringify(full))
   cache = full
   window.dispatchEvent(new Event(SHORTCUTS_EVT))

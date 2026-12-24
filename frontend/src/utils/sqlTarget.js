@@ -6,8 +6,8 @@
  *
  *   alter table aibee_data_hour add primary key (...)   + database=demo
  *     → 实验室-SQLServer.demo.aibee_data_hour
- *   CREATE TABLE dbo.dbmind_probe_ai (...)              + database=demo
- *     → 实验室-SQLServer.demo.dbo.dbmind_probe_ai
+ *   CREATE TABLE dbo.devx_probe_ai (...)              + database=demo
+ *     → 实验室-SQLServer.demo.dbo.devx_probe_ai
  *   create database foo                                 （没有表）
  *     → 实验室-SQLServer.demo        （再没有库就只剩连接名）
  *

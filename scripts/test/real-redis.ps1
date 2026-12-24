@@ -1,6 +1,6 @@
 ﻿<#
   DevX real-Redis check: runs the one #[ignore]d test that talks to a REAL Redis
-  (crates/dbmind-core/tests/real_redis.rs) -- not the stub the host layer uses.
+  (crates/devx-core/tests/real_redis.rs) -- not the stub the host layer uses.
 
   Why it is separate from scripts/test/host-tests.ps1:
     The host layer is deterministic and self-contained (it starts its own stubs).
@@ -57,7 +57,7 @@ Write-Host ""
 
 # The agent hosts are built for Java 17; an older JVM on PATH exits with
 # UnsupportedClassVersionError, which shows up later as a puzzling failure.
-$java = $env:DBMIND_JAVA
+$java = $env:DEVX_JAVA
 if (-not $java -and $env:JAVA_HOME) {
     $java = Join-Path $env:JAVA_HOME 'bin\java.exe'
 }
@@ -65,21 +65,21 @@ if (-not $java) {
     $cmd = Get-Command java -ErrorAction SilentlyContinue
     if ($cmd) { $java = $cmd.Source }
 }
-Check 'java runtime is available' ($null -ne $java -and (Test-Path $java)) 'set DBMIND_JAVA or JAVA_HOME, or put java on PATH'
+Check 'java runtime is available' ($null -ne $java -and (Test-Path $java)) 'set DEVX_JAVA or JAVA_HOME, or put java on PATH'
 if ($java -and (Test-Path $java)) {
     $versionText = (& $java -version 2>&1 | Out-String)
     $major = 0
     if ($versionText -match 'version "(\d+)') { $major = [int]$Matches[1] }
     Check "java is >= 17 (agents are built for 17)" ($major -ge 17) ("resolved to $java -- " + ($versionText -replace "`r?`n", ' / '))
-    $env:DBMIND_JAVA = $java
+    $env:DEVX_JAVA = $java
     # Path separator differs on Windows (;) vs Linux (:), and this script also runs
     # in CI on ubuntu-latest -- so ask the platform instead of hardcoding it.
     $env:PATH = (Split-Path -Parent $java) + [IO.Path]::PathSeparator + $env:PATH
 }
 
-$agents = @(Get-ChildItem (Join-Path $root 'agents') -Recurse -File -Filter 'dbmind-agent-*.jar' -ErrorAction SilentlyContinue |
+$agents = @(Get-ChildItem (Join-Path $root 'agents') -Recurse -File -Filter 'devx-agent-*.jar' -ErrorAction SilentlyContinue |
     Where-Object { $_.Name -notlike 'original-*' })
-Check 'agent hosts are built' ($agents.Count -gt 0) "no agents/*.jar -- build them first: mvn -B -q -DskipTests package -f agents/dbmind-agent-redis/pom.xml"
+Check 'agent hosts are built' ($agents.Count -gt 0) "no agents/*.jar -- build them first: mvn -B -q -DskipTests package -f agents/devx-agent-redis/pom.xml"
 
 if ($script:failed -gt 0) {
     Write-Host ""
@@ -89,12 +89,12 @@ if ($script:failed -gt 0) {
 
 # --- the check itself ------------------------------------------------------
 
-$env:DBMIND_TEST_REAL_REDIS = '1'
-$env:DBMIND_TEST_REAL_REDIS_PORT = "$Port"
+$env:DEVX_TEST_REAL_REDIS = '1'
+$env:DEVX_TEST_REAL_REDIS_PORT = "$Port"
 
 Write-Host "=== running the real-Redis test ===" -ForegroundColor Cyan
 Push-Location $root
-$output = (& cargo test -p dbmind-core --test real_redis -- --ignored --nocapture 2>&1 | Out-String)
+$output = (& cargo test -p devx-core --test real_redis -- --ignored --nocapture 2>&1 | Out-String)
 $exit = $LASTEXITCODE
 Pop-Location
 

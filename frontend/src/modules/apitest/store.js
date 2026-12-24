@@ -2,12 +2,12 @@ import { nextTick, reactive } from 'vue'
 import { t } from '../../utils/i18n'
 import { loadBackendSettings, writeBackendSetting, writeBackendSettingNow } from '../../utils/backendPrefs'
 
-// 接口测试工作区（集合树 / 打开页签 / 环境 / 历史）以 dbmind.db 的 app_settings 为准，
+// 接口测试工作区（集合树 / 打开页签 / 环境 / 历史）以 devx.db 的 app_settings 为准，
 // localStorage 仅作同步缓存与旧数据迁移来源 —— 桌面壳端口每次启动可能变，
 // localStorage 按 origin 隔离，只存本地换个端口就全丢。
 // 每个请求的字段（方法 / URL / Params / Headers / Body / Auth / 断言 / 提取）随节点对象一起持久化。
-const STORAGE_KEY = 'dbmind-api-test-v1'
-const HISTORY_KEY = 'dbmind-api-test-history-v1'
+const STORAGE_KEY = 'devx-api-test-v1'
+const HISTORY_KEY = 'devx-api-test-history-v1'
 const BACKEND_WS_KEY = 'apitest.workspace'
 const BACKEND_HIST_KEY = 'apitest.history'
 const HISTORY_MAX = 80

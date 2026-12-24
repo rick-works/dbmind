@@ -26,9 +26,9 @@ export async function loadPureFolders() {
     migrated = s?.['ui.foldersMigrated'] === 'true'
   } catch { /* 离线/降级：维持当前值，不挡住树渲染 */ }
   try {
-    const legacy = localStorage.getItem('dbmind_folders')
+    const legacy = localStorage.getItem('devx_folders')
     if (legacy !== null) {
-      localStorage.removeItem('dbmind_folders')
+      localStorage.removeItem('devx_folders')
       if (!migrated) {
         try {
           const arr = JSON.parse(legacy)

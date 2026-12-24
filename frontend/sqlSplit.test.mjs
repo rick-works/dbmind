@@ -1,4 +1,4 @@
-// 前端切句回归用例：与 crates/dbmind-core/src/sql.rs 的同名用例一一对应。
+// 前端切句回归用例：与 crates/devx-core/src/sql.rs 的同名用例一一对应。
 // 直接 node frontend/sqlSplit.test.mjs 运行；前后端口径漂移时这里先挂。
 import { splitSqlStatementRanges } from './src/utils/sqlSplit.js'
 

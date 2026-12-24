@@ -7,7 +7,7 @@
 
 import { readBackendSetting, writeBackendSettingNow } from './backendPrefs'
 
-const KEY = 'dbmind.recent-connection-ids'
+const KEY = 'devx.recent-connection-ids'
 const BACKEND_KEY = 'ui.recentConns'
 export const MAX_RECENT = 5
 let recentTouched = false

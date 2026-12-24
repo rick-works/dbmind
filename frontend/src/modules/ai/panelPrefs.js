@@ -4,7 +4,7 @@
  * <p>为什么不用 localStorage：桌面壳的窗口地址是 `http://127.0.0.1:<端口>`，端口每次启动
  * 都可能落到另一个（默认端口被占就用下一个），而 localStorage 按 origin（含端口）隔离
  * —— 换个端口打开，用户选好的连接/库/聚焦表就「凭空消失」（SQL 模板变量踩过同一个坑）。
- * 所以和模板变量一样落 dbmind.db 的 app_settings：
+ * 所以和模板变量一样落 devx.db 的 app_settings：
  *   ai.composer.<mode> → { connId, database, schema, tables, modelId, agentMode, kbScope, kbPicked }
  *   ai.session.<mode>  → { tab, chatThreadId, askThreadId }
  *

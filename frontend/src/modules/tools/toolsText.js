@@ -136,10 +136,10 @@ const D = {
   'tools.aes.password': ['密码', 'Password'],
   'tools.aes.passwordPlaceholder': ['输入用于派生密钥的密码', 'Enter passphrase to derive the key'],
   'tools.aes.plainLabel': ['明文', 'Plaintext'],
-  'tools.aes.cipherLabel': ['密文（DBMIND-AES1.…）', 'Ciphertext (DBMIND-AES1.…)'],
+  'tools.aes.cipherLabel': ['密文（DEVX-AES1.…）', 'Ciphertext (DEVX-AES1.…)'],
   'tools.aes.runEncrypt': ['加密', 'Encrypt'],
   'tools.aes.runDecrypt': ['解密', 'Decrypt'],
-  'tools.aes.note': ['AES-256-GCM + PBKDF2-SHA256（100000 次迭代），加盐随机 IV；密文带 DBMIND-AES1 前缀，仅本工具可解。', 'AES-256-GCM + PBKDF2-SHA256 (100000 iterations) with random salt & IV; prefixed with DBMIND-AES1 — decryptable only by this tool.'],
+  'tools.aes.note': ['AES-256-GCM + PBKDF2-SHA256（100000 次迭代），加盐随机 IV；密文带 DEVX-AES1 前缀，仅本工具可解。', 'AES-256-GCM + PBKDF2-SHA256 (100000 iterations) with random salt & IV; prefixed with DEVX-AES1 — decryptable only by this tool.'],
   'tools.aes.needPassword': ['请输入密码', 'Password is required'],
 
   // 随机生成

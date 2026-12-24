@@ -5,7 +5,7 @@
 // 「点了停止没反应」或「任务变成假运行中」。现在只有这一处 switch。
 //
 // 各家状态接口形状**故意做成一致**（status / phase / done / total / message /
-// logs / logsSeq / elapsedMs，见后端 crates/dbmind-web/src/api/tasks.rs 的 snapshot），
+// logs / logsSeq / elapsedMs，见后端 crates/devx-web/src/api/tasks.rs 的 snapshot），
 // 所以这里只负责选接口，不做字段归一。
 import {
   syncTaskStatus, syncCancel,

@@ -105,7 +105,7 @@ const visible = computed({
 const loading = ref(false)
 // 记住上一次的导出选择（真身存 app_settings `data.dumpPrefs`，localStorage 作缓存与迁移来源）：
 // 转储是个高频重复动作，每次都重置回默认等于逼用户天天重选一遍格式和对象类型
-const DUMP_KEY = 'dbmind_dump'
+const DUMP_KEY = 'devx_dump'
 const DUMP_BACKEND_KEY = 'data.dumpPrefs'
 const loadDumpPrefs = () => {
   try { return JSON.parse(localStorage.getItem(DUMP_KEY) || '{}') } catch { return {} }

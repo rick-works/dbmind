@@ -2114,7 +2114,7 @@ const previewSql = computed(() => {
   } else if (isOracle.value) {
     // Oracle：建号 / 改密 + 三层（系统权限 / 角色 / 对象权限）的**差量**。
     // 原来这里直接遍历 form 里的全部权限/角色（不是 changes），于是**一打开用户就**
-    // 显示一串 `GRANT … TO …`，看着像"已改动、待执行"（实测 ANONYMOUS/DBMIND 都这样）。
+    // 显示一串 `GRANT … TO …`，看着像"已改动、待执行"（实测 ANONYMOUS/DEVX 都这样）。
     // 与 MySQL 段同一口径：只输出「新勾的」和「取消勾选的」。
     const who = `"${form.value.name}"`
     const lines = []

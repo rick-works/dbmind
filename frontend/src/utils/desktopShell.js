@@ -5,7 +5,7 @@ import { t } from './i18n'
  * 为什么要有这一层：顶栏那条（`MainView.vue` 的 `.topbar`）同时充当标题栏 ——
  * 壳把系统标题栏关掉之后，最小化/最大化/关闭与拖动都得由页面自己提供。
  * 而不同壳给的桥不一样：历史的上游 Electron 壳注入 `window.上游Win`（已经不在仓库里了），
- * 现在的桌面壳是 Tauri（`crates/dbmind-desktop`），能力要通过 `@tauri-apps/api/window` 拿。
+ * 现在的桌面壳是 Tauri（`crates/devx-desktop`），能力要通过 `@tauri-apps/api/window` 拿。
  *
  * 两者能力相同、接口名不同。与其在视图里到处判断"现在是哪个壳"，不如在这里对一次齐：
  * 视图只认 `available / platform / minimize / toggleMaximize / close / onMaximizeChange`。
@@ -177,7 +177,7 @@ export const desktopShell = {
   /**
    * 订阅「用户要关闭窗口」。
    *
-   * 壳（`crates/dbmind-desktop/src/main.rs`）把所有关闭途径都拦下了 —— 右上角 ×、Alt+F4、
+   * 壳（`crates/devx-desktop/src/main.rs`）把所有关闭途径都拦下了 —— 右上角 ×、Alt+F4、
    * 任务栏右键关闭、macOS 红点 —— 拦下后发这个事件；页面弹自己的对话框问一句，
    * 再用 `respondClose` 回话。**不订阅就等于关不掉**（窗口一直在），所以视图一挂载就要订上。
    */
@@ -190,7 +190,7 @@ export const desktopShell = {
     ;(async () => {
       try {
         const { listen } = await import('@tauri-apps/api/event')
-        const off = await listen('dbmind:close-requested', () => callback())
+        const off = await listen('devx:close-requested', () => callback())
         if (canceled) off()
         else unsubscribe = off
       } catch (e) {
@@ -219,7 +219,7 @@ export const desktopShell = {
 
   /**
    * 系统原生的「打开文件 / 选择目录」对话框（只有桌面壳有；壳命令见
-   * crates/dbmind-desktop/src/main.rs 的 pick_path）。
+   * crates/devx-desktop/src/main.rs 的 pick_path）。
    *
    * 返回值刻意做成「三态」，因为调用方要区分两件完全不同的事：
    *   { path: 'C:\\a\\b.sql' }  选中了（绝对路径，可直接给后端用）

@@ -88,7 +88,7 @@
           </el-tooltip>
           <!-- GitHub 仓库主页：octocat 标志 -->
           <el-tooltip :content="$t('nav.githubSite')" placement="bottom">
-            <span class="top-nav-item top-icon-btn" @click="openExternal('https://github.com/rick-works/dbmind')">
+            <span class="top-nav-item top-icon-btn" @click="openExternal('https://github.com/rick-works/devx')">
               <NavIcon name="github" />
             </span>
           </el-tooltip>
@@ -1313,7 +1313,7 @@ const handleRouteOpen = () => {
 }
 onMounted(() => {
   window.addEventListener('resize', onTopNavResize)
-  window.addEventListener('dbmind-ui-persist-failed', onUiPersistFailed)
+  window.addEventListener('devx-ui-persist-failed', onUiPersistFailed)
   // 启动阶段（本组件还没挂上）就已经失败的这一次补报出来：事件发得比监听早，不补就永久丢了
   if (uiPersistError.value) onUiPersistFailed({ detail: uiPersistError.value })
   // 字体就绪后菜单文字宽度会变（首帧回退字体窄），重新量一次，否则溢出残留到手动刷新
@@ -1323,7 +1323,7 @@ onMounted(() => {
 })
 onBeforeUnmount(() => {
   window.removeEventListener('resize', onTopNavResize)
-  window.removeEventListener('dbmind-ui-persist-failed', onUiPersistFailed)
+  window.removeEventListener('devx-ui-persist-failed', onUiPersistFailed)
   if (topNavFitRaf) cancelAnimationFrame(topNavFitRaf)
 })
 // 菜单配置 / 语言切换会改条目数量与文字宽度，先恢复全部直显再重新量一次
@@ -1521,7 +1521,7 @@ const showUpdateDialog = (r, isAuto) => {
     truncated: raw.length > notes.length,
     // 只有「自动弹出」才给「不再提示此版本」；手动点图标检查的用户本来就是主动想看
     isAuto: !!isAuto,
-    releaseUrl: r.releaseUrl || `https://github.com/rick-works/dbmind/releases/tag/v${r.latest}`
+    releaseUrl: r.releaseUrl || `https://github.com/rick-works/devx/releases/tag/v${r.latest}`
   }
 
   updateVisible.value = true
@@ -1712,9 +1712,9 @@ const gotoDownload = () => {
 // 「后台更新」装完会把应用关掉再重开，所以"更新成功"只能在**下次启动**时说 ——
 // 在下载完成那一刻抢着弹，用户还没看清窗口就退出去装包了。
 // 判据：把当前版本记在本地，启动后发现比上次**更高**就弹一次（首次运行、版本回退都不弹）。
-const VERSION_LS = 'dbmind_last_version'
+const VERSION_LS = 'devx_last_version'
 // 点「现在更新」前把目标版本记下来：下次启动如果当前版本还低于它，说明那次安装没生效
-const PENDING_LS = 'dbmind_pending_update'
+const PENDING_LS = 'devx_pending_update'
 const cmpVersion = (a, b) => {
   const pa = String(a).split('.').map((n) => parseInt(n, 10) || 0)
   const pb = String(b).split('.').map((n) => parseInt(n, 10) || 0)
@@ -1828,9 +1828,9 @@ const checkUpdate = async () => {
 
 // ===== 启动自动检测新版本：延迟后静默检查；有新版才弹窗 =====
 // 三态按钮：立即更新 / 暂不更新 / 不再提示此版本（右上角 ×）
-const UPDATE_SKIP_LS = 'dbmind_update_skip'
+const UPDATE_SKIP_LS = 'devx_update_skip'
 // 「包已下好」那一屏每次启动只提示一次：用户点了「稍后」，就别每次开机都弹
-const READY_LS = 'dbmind_update_ready'
+const READY_LS = 'devx_update_ready'
 // 服务可能比页面晚就绪（首次启动要初始化数据库/驱动），失败后重试一次
 onMounted(() => {
   setTimeout(autoCheckUpdate, 3000)
@@ -2143,7 +2143,7 @@ const winClose = async () => {
 /**
  * 关闭窗口前，壳会把这次关闭拦下来问一句：退出应用，还是最小化到托盘。
  *
- * 壳（`crates/dbmind-desktop/src/main.rs`）拦的是 `WindowEvent::CloseRequested` ——
+ * 壳（`crates/devx-desktop/src/main.rs`）拦的是 `WindowEvent::CloseRequested` ——
  * 右上角 ×、Alt+F4、任务栏右键关闭、macOS 红点**都走那里**，所以这里一处就能覆盖全部关闭途径
  * （只在页面上拦自绘的那个 ×，其余途径会绕过询问直接退）。
  *
@@ -2517,7 +2517,7 @@ watch(() => bgTasks.length, (n) => {
 })
 // 挂载后拉一次 + 每 5 秒刷新（任务少，几个请求的事），徽标才「活」
 onMounted(async () => {
-  // **先从 dbmind.db 恢复任务记录**（跨端口真正的持久层），再播种状态/刷接口 ——
+  // **先从 devx.db 恢复任务记录**（跨端口真正的持久层），再播种状态/刷接口 ——
   // 顺序不能反：否则拿的是旧端口 localStorage 里的陈旧列表（换端口后可能是空的）
   try { await ensureBgTasksStore() } catch { /* 后端未就绪：沿用本地缓存 */ }
   // 冷启动先把**留底的状态**搬进内存：上次退出前已终态的记录立刻显示终态，
@@ -2875,7 +2875,7 @@ const tabKey = (base, connId) => (connId ? base + '@' + connId : base)
 //   1) 存 sessionStorage：同一标签页内刷新还在，关掉标签页/窗口就没了；
 //   2) 再叠加「只有刷新这种加载才恢复」：桌面版（Electron）关掉进程再打开时，
 //      sessionStorage 可能仍留在磁盘上，靠这一层保证它一定被清掉。
-const SESSION_KEY = 'dbmind.session'
+const SESSION_KEY = 'devx.session'
 let sessionTimer = null
 // 启动阶段的两个一次性定时器（静默预热 / 首点预热）：卸载时要撤掉，否则组件重挂后
 // 旧实例还会再发一轮 `/databases` + `/tables`（与新的那一份完全重复）。
@@ -2896,7 +2896,7 @@ const dropStaleSession = () => {
   try {
     localStorage.removeItem(SESSION_KEY)           // 旧版本把快照存在这里，一并清掉
     sessionStorage.removeItem(SESSION_KEY)
-    sessionStorage.removeItem('dbmind.currentConnId')  // 不记忆连接 → 新开时不自动连库、不展开树
+    sessionStorage.removeItem('devx.currentConnId')  // 不记忆连接 → 新开时不自动连库、不展开树
   } catch { /* ignore */ }
 }
 
@@ -2986,12 +2986,12 @@ const restoreSession = () => {
     tabs.value = tabs.value.filter(t => t && t.type !== 'ai' && !(t.type === 'user-form' && t.mode === 'edit')
       && (KNOWLEDGE_ENABLED || t.type !== 'knowledge'))
     if (!tabs.value.some(t => t.id === activeTab.value)) activeTab.value = tabs.value[0]?.id || ''
-    // 桌面版 / 新开窗口时 sessionStorage 的 dbmind.currentConnId 是空的 ——
+    // 桌面版 / 新开窗口时 sessionStorage 的 devx.currentConnId 是空的 ——
     // 不补一个的话，页签恢复进内存了却没有连接去承载它，界面上依旧什么都没有。
     let cid = d.currentConnId
     if (!cid) cid = tabs.value.find(t => t.connId)?.connId || ''
-    if (cid && !sessionStorage.getItem('dbmind.currentConnId')) {
-      sessionStorage.setItem('dbmind.currentConnId', String(cid))
+    if (cid && !sessionStorage.getItem('devx.currentConnId')) {
+      sessionStorage.setItem('devx.currentConnId', String(cid))
     }
   } catch { /* 存档损坏就当作全新会话 */ }
 }
@@ -3224,7 +3224,7 @@ const onObjLeave = (e, data) => {
  * 这个名字不是用户建的目录，而是后端读连接时补上的（没存 group 就给这个默认值），
  * 所以只要还有一条连接没归组，树上就必然有这个节点 —— 它删不掉，改名也只是把这批
  * 连接一起换个组名（之后新来的未分组连接会重新把它带出来）。
- * ⚠️ 必须与 `crates/dbmind-web/src/api/shape.rs::DEFAULT_ENVIRONMENT` 保持一致。
+ * ⚠️ 必须与 `crates/devx-web/src/api/shape.rs::DEFAULT_ENVIRONMENT` 保持一致。
  */
 const DEFAULT_GROUP = '未分组'
 const isDefaultGroup = (env) => String(env || '') === DEFAULT_GROUP
@@ -3338,14 +3338,14 @@ const prewarmRecentConnections = async () => {
 }
 
 /**
- * MCP 配置片段。`dbmind-mcp` 是仓库里**真实存在**的 stdio MCP 服务（`crates/dbmind-mcp`），
+ * MCP 配置片段。`devx-mcp` 是仓库里**真实存在**的 stdio MCP 服务（`crates/devx-mcp`），
  * 默认只读。这里给的是可直接复制的最小示例 —— 路径换成自己的安装位置即可
- * （与 dbmind-web 同一个目录）。
+ * （与 devx-web 同一个目录）。
  */
 const mcpSnippet = computed(() => [
   '{',
   '  "mcpServers": {',
-  '    "dbmind": {',
+  '    "devx": {',
   t('mv.mcpCommandLine'),
   '    }',
   '  }',
@@ -3361,7 +3361,7 @@ const copyMcp = async () => {
 }
 
 // ====== 欢迎页的「最近查询」======
-// 数据来自**内核原生接口** `/api/dbmind/history`（上游那层没有这个端点）。
+// 数据来自**内核原生接口** `/api/devx/history`（上游那层没有这个端点）。
 // 只在欢迎页用：一行一条，点一下把那句 SQL 开成新脚本 —— 比让用户自己去翻历史省一步。
 const recentHistory = ref([])
 // ====== 启动后静默预热：把"第一次建连"的几秒提前到用户还没点的时候 ======
@@ -3379,7 +3379,7 @@ const recentHistory = ref([])
 // 失败一律忽略：预热只是让第一次变快，不该影响任何功能。
 const warmUpBeforeFirstClick = async () => {
   try {
-    const remembered = sessionStorage.getItem('dbmind.currentConnId') || ''
+    const remembered = sessionStorage.getItem('devx.currentConnId') || ''
     const target = allConnections.value.find(c => String(c.id) === remembered)
       || allConnections.value[0]
     if (!target) return
@@ -3829,7 +3829,7 @@ const settleCurrentConn = () => {
   if (!remaining.length) {
     conn.value = null
     currentConnId.value = null
-    sessionStorage.removeItem('dbmind.currentConnId')
+    sessionStorage.removeItem('devx.currentConnId')
     return
   }
   if (remaining.some(x => String(x.id) === String(currentConnId.value))) return
@@ -3837,7 +3837,7 @@ const settleCurrentConn = () => {
   const nid = String(next.id)
   conn.value = next
   currentConnId.value = nid
-  sessionStorage.setItem('dbmind.currentConnId', nid)
+  sessionStorage.setItem('devx.currentConnId', nid)
   dbs.value = dbsByConn.value[nid] || []
   currentDb.value = currentDbByConn.value[nid] || ''
 }
@@ -3983,7 +3983,7 @@ const closeConnection = (connId) => {
     currentConnId.value = null
     currentDb.value = ''
     dbs.value = []
-    sessionStorage.removeItem('dbmind.currentConnId')
+    sessionStorage.removeItem('devx.currentConnId')
   }
 }
 const treeCtxCloseConn = async (connId) => {
@@ -4200,7 +4200,7 @@ const batchDelete = async () => {
   if (!allConnections.value.some(c => String(c.id) === String(currentConnId.value))) {
     conn.value = null
     currentConnId.value = null
-    sessionStorage.removeItem('dbmind.currentConnId')
+    sessionStorage.removeItem('devx.currentConnId')
   }
   await buildTree()
   ElMessage.success(t('mv.deletedCount', { ok, total: ids.length }) + (dangerCanceled.value ? t('mv.deletedCountCanceled') : ''))
@@ -4378,7 +4378,7 @@ const selectConn = async (id) => {
   saveConnState()
   conn.value = c
   currentConnId.value = connId
-  sessionStorage.setItem('dbmind.currentConnId', connId)
+  sessionStorage.setItem('devx.currentConnId', connId)
   // 页签栏是全局的：换连接只换「当前库 / 库列表 / 树高亮」，页签原封不动
   dbs.value = dbsByConn.value[connId] || []
   // 同上：库里已经有该连接的库列表时先校验一遍缓存值，避免切回来的瞬间先显示一个失效的库名
@@ -4396,11 +4396,11 @@ const selectConn = async (id) => {
       currentConnId.value = prevConnId
       dbs.value = dbsByConn.value[prevConnId] || []
       currentDb.value = currentDbByConn.value[prevConnId] || ''
-      sessionStorage.setItem('dbmind.currentConnId', prevConnId)
+      sessionStorage.setItem('devx.currentConnId', prevConnId)
     } else {
       conn.value = null
       currentConnId.value = null
-      sessionStorage.removeItem('dbmind.currentConnId')
+      sessionStorage.removeItem('devx.currentConnId')
     }
   }
   try {
@@ -4492,7 +4492,7 @@ const onConnSaved = async (savedConn) => {
   await buildTree()
   // 广播给**自己拉连接列表**的页签（用户管理等）：它们不在 MainView 的 connFor 响应式链上，
   // 不广播的话「改只读/改分组」后那些页签还是旧对象 —— 横幅、拦截判定全是旧值（用户实测）
-  try { window.dispatchEvent(new CustomEvent('dbmind-conns-changed')) } catch { /* 非浏览器环境忽略 */ }
+  try { window.dispatchEvent(new CustomEvent('devx-conns-changed')) } catch { /* 非浏览器环境忽略 */ }
   if (editingConn.value) {
     // 编辑：当前连接改过就重新校验一次 —— 配置填错现在会**当场报错**，
     // 而不是继续用缓存会话"看起来还能用"（内核已在保存时丢弃旧会话）
@@ -4613,7 +4613,7 @@ const buildDbDetailNodes = async (dbNode) => {
       showErrorModal(msg)
       return []
     })
-    // 后端 `/collections` 给的是**对象数组**（`[{ name, comment }]`，见 crates/dbmind-web/src/api/nosql.rs）。
+    // 后端 `/collections` 给的是**对象数组**（`[{ name, comment }]`，见 crates/devx-web/src/api/nosql.rs）。
     // 这里以前直接把元素当字符串用 ⇒ 树上显示成 `{"comment": null, "name": "demo-pro…"}`、
     // 页签标题变成 `[object Object]`，点开时 collection 参数是个对象（序列化后为空串），
     // 后端 trim 后报「缺少 collection 参数」（MongoDB / Elasticsearch 都这样，Redis 不展开树所以没遇到）。
@@ -4686,7 +4686,7 @@ const buildDbDetailNodes = async (dbNode) => {
  * 依赖对象身份就等于把显示寄托在一个看不见的假设上。这张表由模板直接观察，稳定。
  */
 /**
- * 内核元数据清单的**单次上限**，必须与 `crates/dbmind-web/src/api/meta.rs` 的
+ * 内核元数据清单的**单次上限**，必须与 `crates/devx-web/src/api/meta.rs` 的
  * `META_MAX_ROWS` 一致（改一处就得改另一处）。
  *
  * 为什么要在前端也认这个数：到顶就意味着**被截断了**，那时数字后面要加 `+`，
@@ -5175,7 +5175,7 @@ const dbListToDbNodes = (connId, connType, dbList, catalog) => {
  *
  * Oracle：「库」这一层就是**连接里填的服务名 / PDB**，不是能切换的库（换 PDB 得换连接），
  * 所以它永远只有一条，画出来纯属噪音。沿用上面 Doris「只有一个 catalog 就不画那一层」
- * 的同一口径：把它当隐含前缀，直接铺开成「模式」那一层；模式节点的 `db` 仍是 `FREE.DBMIND`，
+ * 的同一口径：把它当隐含前缀，直接铺开成「模式」那一层；模式节点的 `db` 仍是 `FREE.DEVX`，
  * 下游请求与"展开了库层"时完全一致。
  *
  * **读不到模式清单时不退回库层**（连不上 / 权限不足）：那一层的节点就是服务名，
@@ -8957,7 +8957,7 @@ const ensureDbConn = (d) => {
     currentConnId.value = targetConnId
     const c = allConnections.value.find(x => String(x.id) === targetConnId)
     conn.value = c || null
-    sessionStorage.setItem('dbmind.currentConnId', targetConnId)
+    sessionStorage.setItem('devx.currentConnId', targetConnId)
     dbs.value = dbsByConn.value[targetConnId] || []
   }
 }
@@ -9304,7 +9304,7 @@ const catalogCtxDrop = () => {
 onMounted(async () => {
   window.addEventListener('dc-scripts-changed', onScriptsChanged)
   // 设置页保存「安全与会话」后立即重读生产保护开关（不等页面重载）
-  window.addEventListener('dbmind-safety-changed', loadSafetyFlags)
+  window.addEventListener('devx-safety-changed', loadSafetyFlags)
   window.addEventListener('keydown', onGlobalKey)
   await loadAllConnections()
   // 仅渲染树（展示所有配置好的连接），不自动连接任何数据源
@@ -9317,7 +9317,7 @@ onMounted(async () => {
   // ⚠️ 必须**自己包一层 try/catch**：这里失败（记忆里的连接已经连不上是最常见的）以前会
   // 直接把整个 onMounted 打断 —— 后面的初始化全都不执行，而且一点痕迹都没有。
   // 实测踩到：末尾那句「静默预热」的 setTimeout 因此从未注册，预热等于没做。
-  const storedId = sessionStorage.getItem('dbmind.currentConnId') || ''
+  const storedId = sessionStorage.getItem('devx.currentConnId') || ''
   const routeConnId = String(route.query.id || '')
   const routeConn = routeConnId ? allConnections.value.find(x => String(x.id) === routeConnId) : null
   const memId = routeConn ? String(routeConn.id) : storedId
@@ -9361,7 +9361,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('scroll', closeTabCtxMenu, true)
   window.removeEventListener('keydown', onCtxMenuEscape)
   window.removeEventListener('dc-scripts-changed', onScriptsChanged)
-  window.removeEventListener('dbmind-safety-changed', loadSafetyFlags)
+  window.removeEventListener('devx-safety-changed', loadSafetyFlags)
   window.removeEventListener('keydown', onGlobalKey)
   // 网络恢复回调与启动定时器同样要收：MainView 会整个卸载再挂回来（见上面密钥一行），
   // 留着的话每重挂一次就多一份 online 回调、多一轮静默预热请求。
@@ -9444,7 +9444,7 @@ const connTypeSummary = computed(() =>
    而它原本只是留给**已不在仓库里的 Electron 壳**用的 —— 留着弊大于利。 */
 .topbar.is-desktop { padding-right: 0; }
 /* macOS 的系统红绿灯按钮占着左上角，给品牌区让位 */
-/* macOS：窗口用 Overlay（见 dbmind-desktop/src/main.rs 的注释）—— 系统那三个红绿灯浮在
+/* macOS：窗口用 Overlay（见 devx-desktop/src/main.rs 的注释）—— 系统那三个红绿灯浮在
    顶栏上、**与菜单同一行**（用户要的就是这个：不要单独占一行）。
    代价是它们的纵向位置由系统钉在标题栏那条 **28pt** 条带里（圆点中心距顶 14pt），
    而 wry 的 inset_traffic_lights 只让改横向 —— 所以这里把顶栏高度定成 **28px**，

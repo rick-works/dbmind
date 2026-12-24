@@ -1,18 +1,18 @@
 ﻿# Assemble a portable DevX bundle.
 #
-# Layout (the kernel resolves hosts from <exe dir>/agents, or from DBMIND_AGENTS_DIR):
+# Layout (the kernel resolves hosts from <exe dir>/agents, or from DEVX_AGENTS_DIR):
 #
 #   devx-<version>/
-#     dbmind.exe            CLI shell
-#     dbmind-web.exe        web shell (also embedded by the desktop shell)
-#     dbmind-mcp.exe        MCP shell (stdio)
+#     devx.exe            CLI shell
+#     devx-web.exe        web shell (also embedded by the desktop shell)
+#     devx-mcp.exe        MCP shell (stdio)
 #     agents/               agent hosts -- without these, MongoDB/Redis/ES/JDBC are "not ready"
-#     web/                  frontend build (serve with: dbmind-web.exe --dist web)
+#     web/                  frontend build (serve with: devx-web.exe --dist web)
 #     README.md
 #
 # Why ship the jars: the desktop shell runs the engine IN PROCESS, so "agent host"
 # means "a jar next to my executable". Miss that and every agent-backed type silently
-# reports DBMIND-DRV-0002 on the user's machine.
+# reports DEVX-DRV-0002 on the user's machine.
 #
 # ASCII only: PowerShell 5.1 reads .ps1 as ANSI, so non-ASCII comments break parsing.
 
@@ -82,9 +82,9 @@ New-Item -ItemType Directory -Path (Join-Path $outDir 'agents') -Force | Out-Nul
 
 $binDir = Join-Path $root ('target\' + $targetProfile)
 $missing = @()
-# dbmind-desktop.exe：Tauri 桌面壳（自起内嵌内核 + 系统 WebView）。
-# 它跑起来会自己找 20361；那儿已经有 dbmind-web.exe 时就复用，不抢端口。
-foreach ($bin in @('dbmind.exe', 'dbmind-web.exe', 'dbmind-mcp.exe', 'dbmind-desktop.exe')) {
+# devx-desktop.exe：Tauri 桌面壳（自起内嵌内核 + 系统 WebView）。
+# 它跑起来会自己找 20361；那儿已经有 devx-web.exe 时就复用，不抢端口。
+foreach ($bin in @('devx.exe', 'devx-web.exe', 'devx-mcp.exe', 'devx-desktop.exe')) {
     $source = Join-Path $binDir $bin
     if (Test-Path $source) {
         Copy-Item $source $outDir
@@ -99,7 +99,7 @@ foreach ($bin in @('dbmind.exe', 'dbmind-web.exe', 'dbmind-mcp.exe', 'dbmind-des
 #   protocol=sql -> jdbc，mongodb/redis/elasticsearch 各自同名。
 # 新增协议（YAML 里 protocol: xxx + 新宿主模块）后这里会自动带上，不会再出现
 # 「记得改 package.ps1」这种漏项。
-$manifestPath = Join-Path $root 'crates\dbmind-core\assets\database-drivers.manifest.json'
+$manifestPath = Join-Path $root 'crates\devx-core\assets\database-drivers.manifest.json'
 if (-not (Test-Path $manifestPath)) {
     throw "缺少连接类型清单 $manifestPath —— 先构建一次内核（cargo build）生成它"
 }
@@ -109,8 +109,8 @@ $hostKeys = $manifest.types |
     ForEach-Object { if ($_.protocol -eq 'sql') { 'jdbc' } else { $_.protocol } } |
     Select-Object -Unique
 foreach ($hostKey in $hostKeys) {
-    $jar = 'dbmind-agent-' + $hostKey + '.jar'
-    $source = Join-Path $root ('agents\dbmind-agent-' + $hostKey + '\target\' + $jar)
+    $jar = 'devx-agent-' + $hostKey + '.jar'
+    $source = Join-Path $root ('agents\devx-agent-' + $hostKey + '\target\' + $jar)
     if (Test-Path $source) {
         Copy-Item $source (Join-Path $outDir 'agents')
     }
@@ -155,5 +155,5 @@ Get-ChildItem $outDir -Recurse -File | Sort-Object FullName | ForEach-Object {
 Write-Host ('  total ' + [Math]::Round($total / 1MB, 1) + ' MB')
 Write-Host ''
 Write-Host '  run:'
-Write-Host ('    ' + (Join-Path $outDir 'dbmind.exe') + ' driver list')
-Write-Host ('    ' + (Join-Path $outDir 'dbmind-web.exe') + ' --port 8787 --dist web')
+Write-Host ('    ' + (Join-Path $outDir 'devx.exe') + ' driver list')
+Write-Host ('    ' + (Join-Path $outDir 'devx-web.exe') + ' --port 8787 --dist web')

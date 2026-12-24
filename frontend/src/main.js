@@ -110,7 +110,7 @@ const LEGACY_LOCAL_KEYS = [
   'xplore_theme', 'xplore_shortcuts', 'xplore_editor', 'xplore_query', 'xplore_notify',
   'dc_folders', 'easydb.recent-connection-ids', 'ai-panel-width',
   // 许可相关功能已整体移除，这个"弹窗不再提示"标记也没用了
-  'dbmind_license_prompt_dismissed'
+  'devx_license_prompt_dismissed'
 ]
 const LEGACY_SESSION_KEYS = ['dc.session', 'dc.currentConnId']
 // 带连接 id 的动态键（更名前的库列表缓存）：按前缀扫
@@ -132,10 +132,10 @@ for (const store of [window.localStorage, window.sessionStorage]) {
 }
 
 // 老系统（Server 2012/Win8）才需要 CSS 圆角边框：壳在这些系统上关掉阴影模拟、
-// 把 WebView 设成透明以去掉亮蓝粗框（见 main.rs 的 __DBMIND_LEGACY_FRAME__）。
+// 把 WebView 设成透明以去掉亮蓝粗框（见 main.rs 的 __DEVX_LEGACY_FRAME__）。
 // 新系统（Win10/11）不打这个标记 —— 原生边框 + DWM 圆角由系统画，v2.2.1 观感正确。
 // 浏览器版没有这个全局变量，观感不受影响。
-if (window.__DBMIND_LEGACY_FRAME__) {
+if (window.__DEVX_LEGACY_FRAME__) {
   document.body.classList.add('dc-desktop-frame')
 }
 
@@ -195,7 +195,7 @@ window.addEventListener('unhandledrejection', (e) => {
 // 不能把 duration/showClose 等 options 作为第二参数传入，否则会被当成 appContext，
 // 导致组件渲染时 Object.create(appContext.provides) 崩溃。
 // 必须将 options 合并进第一个参数（消息对象）。
-// 通知设置（设置页 → dbmind_notify）：success 控制成功提示是否显示；
+// 通知设置（设置页 → devx_notify）：success 控制成功提示是否显示；
 // autoClose 控制错误提示是否自动关闭（自动关闭时长 8s；关闭则错误常驻中央直至手动关闭）。
 // **每次弹出时实时读**：这里曾是启动时的一次性快照，设置页改完要重启才生效 ——
 // 而通知恰是最常想立刻关掉的东西。localStorage 读取的开销远小于一次弹层本身。
@@ -248,7 +248,7 @@ ElMessage.info = (msg, options) => {
   mergeMsgOpts(origInfo, msg, options, { duration: 2500, grouping: true })
 }
 // 应用持久化的主题模式（浅色 / 深色 / 跟随系统），并监听系统外观变化
-// —— 全部 UI 设置（编辑器/格式化/查询/通知/主题/语言/快捷键）的真身在 dbmind.db。
+// —— 全部 UI 设置（编辑器/格式化/查询/通知/主题/语言/快捷键）的真身在 devx.db。
 // **挂载必须同步在前，水合放在挂载之后**：真机踩过 —— await 水合后再挂载，路由
 // 异步组件会挂到尚未就绪的 DOM 时序上，成片报「insertBefore/minimap of null」
 // 把工作区打挂。水合完成后等「路由就绪 + 下一帧」再刷新共享快照（多数消费方
@@ -287,6 +287,6 @@ window.addEventListener('unhandledrejection', (e) => {
   const msg = String(e.reason?.message || e.reason || '')
   if (/status code 400|请先在「设置」|Enable and configure the AI service/.test(msg)) {
     e.preventDefault()
-    console.debug('[dbmind] 该请求错误已在界面引导处理:', msg)
+    console.debug('[devx] 该请求错误已在界面引导处理:', msg)
   }
 })

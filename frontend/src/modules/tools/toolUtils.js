@@ -346,14 +346,14 @@ export async function aesEncrypt(text, password) {
   const iv = globalThis.crypto.getRandomValues(new Uint8Array(12))
   const key = await deriveAesKey(pass, salt, 'encrypt')
   const ct = new Uint8Array(await subtle().encrypt({ name: 'AES-GCM', iv }, key, utf8Bytes(text)))
-  return `DBMIND-AES1.${bytesToBase64(salt)}.${bytesToBase64(iv)}.${bytesToBase64(ct)}`
+  return `DEVX-AES1.${bytesToBase64(salt)}.${bytesToBase64(iv)}.${bytesToBase64(ct)}`
 }
 
 export async function aesDecrypt(payload, password) {
   const pass = String(password ?? '')
   if (!pass) throw new Error('请输入密码')
   const parts = String(payload ?? '').trim().split('.')
-  if (parts.length !== 4 || parts[0] !== 'DBMIND-AES1') throw new Error('密文格式不正确，应为 DBMIND-AES1.<salt>.<iv>.<data>')
+  if (parts.length !== 4 || parts[0] !== 'DEVX-AES1') throw new Error('密文格式不正确，应为 DEVX-AES1.<salt>.<iv>.<data>')
   try {
     const salt = base64ToBytes(parts[1])
     const iv = base64ToBytes(parts[2])

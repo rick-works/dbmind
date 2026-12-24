@@ -149,7 +149,7 @@
           </div>
         </div>
 
-        <!-- 数据库 → 右侧工具栏：数据库工作区右侧竖栏显示哪些功能入口、顺序（持久化到 dbmind.db） -->
+        <!-- 数据库 → 右侧工具栏：数据库工作区右侧竖栏显示哪些功能入口、顺序（持久化到 devx.db） -->
         <div v-show="activeTab === 'toolbar'" class="settings-panel">
           <div class="panel-title">{{ $t('settings.topMenu.title') }}</div>
           <div class="panel-desc">{{ $t('settings.topMenu.desc') }}</div>
@@ -235,11 +235,11 @@
               <div class="srv-preview-label">{{ $t('settings.server.termPreviewTitle') }}</div>
               <div class="srv-preview" :style="terminalPreviewStyle">
                 <div class="srv-preview-line">
-                  <span class="srv-preview-prompt">root@dbmind:~#</span> {{ $t('settings.server.previewPrompt') }}
+                  <span class="srv-preview-prompt">root@devx:~#</span> {{ $t('settings.server.previewPrompt') }}
                 </div>
                 <div class="srv-preview-line srv-preview-dim">{{ $t('settings.server.previewOut') }}</div>
                 <div class="srv-preview-line">
-                  <span class="srv-preview-prompt">root@dbmind:~#</span><span
+                  <span class="srv-preview-prompt">root@devx:~#</span><span
                     class="srv-preview-cursor"
                     :class="['cur-' + terminalForm.cursorStyle, { blink: terminalForm.cursorBlink }]"
                     :style="{ background: terminalCursorColor }"
@@ -333,7 +333,7 @@
               <div class="form-tip">{{ $t('settings.safety.cheapModelTip') }}</div>
             </el-form-item>
             <!-- 安全确认（写语句执行前二次确认）：从「查询」页签迁来 —— 它是安全属性。
-                 状态仍在 queryForm（localStorage dbmind_query），改动即时持久化。
+                 状态仍在 queryForm（localStorage devx_query），改动即时持久化。
                  文案要点名**全部写语句**（不只是 DELETE/DROP），并说清弹窗内容口径 -->
             <el-form-item :label="$t('settings.query.confirmDanger')">
               <el-checkbox v-model="queryForm.confirmDanger">
@@ -1157,7 +1157,7 @@
               <div class="form-tip">{{ $t('settings.query.cacheTtlTip') }}</div>
             </el-form-item>
             <!-- 审计日志不再自动清理，也没有保留上限设置：要清就去「日志」页点「清空日志」 -->
-            <!-- NULL 显示样式：本地项（localStorage dbmind_query），watch 即时落盘并热生效 -->
+            <!-- NULL 显示样式：本地项（localStorage devx_query），watch 即时落盘并热生效 -->
             <el-form-item :label="$t('settings.query.nullStyle')">
               <el-select v-model="queryForm.nullStyle" style="width:160px">
                 <el-option value="null" :label="$t('settings.query.nullAsNull')" />
@@ -1591,7 +1591,7 @@ import NavIcon from '../../common/NavIcon.vue'
 
 // 关于页的链接：许可全文与第三方声明都在主仓库里（与安装目录随包的 LICENSE /
 // THIRD-PARTY-NOTICES.md 是同一份内容）；离线时点开会失败，属预期行为。
-const REPO_URL = 'https://github.com/rick-works/dbmind'
+const REPO_URL = 'https://github.com/rick-works/devx'
 const LICENSE_URL = REPO_URL + '/blob/master/LICENSE'
 // 联系邮箱：写死在模板外层，中英文界面共用同一个地址
 const CONTACT_EMAIL = '13604181707@163.com'
@@ -1962,7 +1962,7 @@ const save = async () => {
     await saveAiConfig(payload())
     // 已经开着的 AI 面板只在 onMounted 拉过一次配置（aiReady / 模型列表）：
     // 本地存完不广播，它就会一直按「未配置」不发请求，用户得关掉重开面板才生效
-    try { window.dispatchEvent(new CustomEvent('dbmind-ai-changed')) } catch { /* 非浏览器环境忽略 */ }
+    try { window.dispatchEvent(new CustomEvent('devx-ai-changed')) } catch { /* 非浏览器环境忽略 */ }
     ElMessage.success(t('settings.ai.msgSaved'))
   } catch (e) {
     console.error('保存配置异常:', e)
@@ -1979,7 +1979,7 @@ const testActiveModel = async () => {
   testingId.value = modelId
   try {
     await saveAiConfig(payload())
-    try { window.dispatchEvent(new CustomEvent('dbmind-ai-changed')) } catch { /* 忽略 */ }
+    try { window.dispatchEvent(new CustomEvent('devx-ai-changed')) } catch { /* 忽略 */ }
     const res = await aiChat({ system: t('settings.ai.testPrompt'), prompt: 'ping', modelId })
     if (res && res.success) {
       // 模型会把它收到的测试提示原样回一句，所以这条提示本身也要跟着语言走 ——
@@ -2028,7 +2028,7 @@ const load = async () => {
 // ---------- 字段脱敏（一份规则，三个出口各自开关） ----------
 // 规则只有一份，出口分四种：发给大模型的内容（上下文样例行 + 智能体工具结果）、
 // MCP 服务返回给外部客户端的数据、DevX 自己的结果表格、导出的文件。
-// 四处都靠同一份判定（后端 `dbmind_core::mask`，表格用前端同算法的 utils/masking.js），
+// 四处都靠同一份判定（后端 `devx_core::mask`，表格用前端同算法的 utils/masking.js），
 // 才不会出现「设置里配了、某一处没生效」。
 // 界面状态按「连接 + 库」分组：同一个库的字段规则放在一张卡片里，库/连接只选一次。
 // 存下去仍然是后端那份扁平 rules（不改接口），进出各做一次分组/展平。
@@ -2268,7 +2268,7 @@ const applyMaskWizard = () => {
 /** 配置包导出 / 导入（团队共享偏好与规则；密钥、连接口令都不在里面） */
 const configFileRef = ref(null)
 const doExportConfig = async () => {
-  const filename = `dbmind-config-${new Date().toISOString().slice(0, 10)}.json`
+  const filename = `devx-config-${new Date().toISOString().slice(0, 10)}.json`
   const res = await saveGenerated({
     filename,
     types: [{ description: 'JSON', accept: { 'application/json': ['.json'] } }],
@@ -2288,7 +2288,7 @@ const onConfigFile = async (e) => {
   if (!file) return
   try {
     const data = JSON.parse(await file.text())
-    if (data?.format !== 'dbmind-config' || !data.settings || typeof data.settings !== 'object') {
+    if (data?.format !== 'devx-config' || !data.settings || typeof data.settings !== 'object') {
       throw new Error(t('settings.config.badFile'))
     }
     const res = await importConfig(data.settings)
@@ -2484,12 +2484,12 @@ let editorLoaded = false
 let editorLoadedGridFs = null
 const loadEditor = () => {
   try {
-    const raw = JSON.parse(localStorage.getItem('dbmind_editor') || '{}')
+    const raw = JSON.parse(localStorage.getItem('devx_editor') || '{}')
     // 一次性迁移：旧默认值 autoSave=true 已改为 false，清理遗留的旧缓存
     if (raw.autoSave === true && !raw._asMigrated) {
       delete raw.autoSave
       raw._asMigrated = true
-      localStorage.setItem('dbmind_editor', JSON.stringify(raw))
+      localStorage.setItem('devx_editor', JSON.stringify(raw))
     }
     // 一次性迁移：历史「关键字串+排版」/ v2 规则 → v3 结构（{kw, cs, ly}），并清理已下线全局开关
     migrateEditor(raw)
@@ -2523,7 +2523,7 @@ const loadEditor = () => {
 watch(editorForm, () => {
   // 没成功读过设置就不写：否则"读失败兜底出的默认值"会被一次改动落盘，覆盖掉用户的全部配置
   if (!editorLoaded) return
-  persistUI('dbmind_editor', JSON.stringify(editorForm.value))
+  persistUI('devx_editor', JSON.stringify(editorForm.value))
   // 反向联动：编辑器里的「结果表格字号」同样写回界面尺寸的「数据视图表格」（见 onAppearanceChange）
   // 反向联动只认"用户改的"：与载入时的快照比，一样就说明这次是加载，不动外观页的值
   if (editorForm.value.gridFontSize !== editorLoadedGridFs) {
@@ -2626,7 +2626,7 @@ const loadQuery = async () => {
 }
 // 「安全确认」迁到安全页签后，勾选也必须**即时持久化**（不能要求用户去查询页签点保存）
 watch(queryForm, () => {
-persistUI('dbmind_query', JSON.stringify({ pageSize: queryForm.value.pageSize, confirmDanger: queryForm.value.confirmDanger, nullStyle: queryForm.value.nullStyle }))
+persistUI('devx_query', JSON.stringify({ pageSize: queryForm.value.pageSize, confirmDanger: queryForm.value.confirmDanger, nullStyle: queryForm.value.nullStyle }))
 reloadQuerySettings()
 }, { deep: true })
 const saveQuery = async () => {
@@ -2893,7 +2893,7 @@ watch(terminalForm, (v) => {
   saveOpsTerminalSettings(next)
   if (JSON.stringify(next) !== JSON.stringify({ ...v })) syncTerminalForm()
 }, { deep: true })
-// 首屏水合（dbmind-ui-hydrated）或其它入口改动偏好后，表单跟着刷新
+// 首屏水合（devx-ui-hydrated）或其它入口改动偏好后，表单跟着刷新
 watch(opsTerminalPrefs, (v) => {
   if (JSON.stringify(normalizeOpsTerminal(terminalForm)) === JSON.stringify(v)) return
   syncTerminalForm()
@@ -2949,7 +2949,7 @@ const saveSafety = async () => {
     await saveLegacyTls(safetyForm.value.allowLegacyTls)
     // 广播给所有挂着的闸门（connGuard / MainView / 用户管理等）：立即重读开关，
     // 不等各自的缓存 TTL 或页面重载 —— 否则关掉保护后马上点保存仍会被旧值拦下
-    window.dispatchEvent(new CustomEvent('dbmind-safety-changed'))
+    window.dispatchEvent(new CustomEvent('devx-safety-changed'))
     ElMessage.success(t('settings.safety.msgSaved'))
   } catch (e) { ElMessage.error(t('settings.safety.msgSaveFailed', { detail: (e?.message || t('common.unknownError')) })) }
 }
@@ -2983,7 +2983,7 @@ const logLevels = [
   { value: 'trace', label: 'trace', desc: t('settings.language.logDescTrace') }
 ]
 
-// 驱动下载镜像源：后端持久化于主库 dbmind.db 的 app_settings（driver.mirror），保存后立即生效。
+// 驱动下载镜像源：后端持久化于主库 devx.db 的 app_settings（driver.mirror），保存后立即生效。
 // 值可以是关键字（maven/aliyun/huawei/tencent）或自定义内网仓库根（http(s):// 开头的 URL）——
 // 关键字 → URL 的映射前后端各有一份（后端是 agent.rs 的 driver_mirror_base），改动要两边同步。
 const MIRROR_BASES = {
@@ -3207,13 +3207,13 @@ const openDriverDir = async (driver) => {
 const notifyForm = ref({ ...notifyDefaults })
 const loadNotify = () => {
   try {
-    const raw = JSON.parse(localStorage.getItem('dbmind_notify') || '{}')
+    const raw = JSON.parse(localStorage.getItem('devx_notify') || '{}')
     notifyForm.value = { ...notifyDefaults, ...raw }
   } catch { notifyForm.value = { ...notifyDefaults } }
 }
 // 同编辑器：改完即存（main.js 的弹层包装每次弹出实时读），不依赖保存按钮
 watch(notifyForm, () => {
-  persistUI('dbmind_notify', JSON.stringify(notifyForm.value))
+  persistUI('devx_notify', JSON.stringify(notifyForm.value))
 }, { deep: true })
 
 // ===== 缓存（后端列体量，勾选清理） =====
@@ -3259,7 +3259,7 @@ const clearCheckedCache = async () => {
 // ---------- 日志：全类型审计（查询 / 增删改 / DDL / 事务 / AI 调用） ----------
 // 审计类别只做「展示筛选」，记忆在本地即可 —— 不动 audit.level（写入侧范围设置），
 // 避免用户为了看历史而把后续记录也一并关掉
-const AUDIT_FILTER_KEY = 'dbmind.auditFilter'
+const AUDIT_FILTER_KEY = 'devx.auditFilter'
 const AUDIT_FILTER_BACKEND_KEY = 'ui.auditFilter'
 const auditLevel = ref(localStorage.getItem(AUDIT_FILTER_KEY) || 'all')
 let auditFilterTouched = false

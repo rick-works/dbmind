@@ -1,0 +1,54 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "DevX",
+  "version": "2.6.0",
+  "identifier": "com.devx.desktop",
+  "build": {
+    "frontendDist": "../../frontend/dist"
+  },
+  "app": {
+    "windows": [],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": [
+      "msi",
+      "nsis"
+    ],
+    "icon": [
+      "icons/icon.icns",
+      "icons/icon.ico",
+      "icons/icon.png"
+    ],
+    "macOS": {
+      "dmg": {
+        "windowSize": { "width": 660, "height": 440 },
+        "appPosition": { "x": 180, "y": 140 },
+        "applicationFolderPosition": { "x": 480, "y": 140 }
+      }
+    },
+    "fileAssociations": [
+      {
+        "ext": ["db"],
+        "name": "DevX Database",
+        "description": "DevX database file",
+        "role": "Editor",
+        "mimeType": "application/x-devx-database"
+      }
+    ],
+    "resources": {
+      "../../dist/jre": "jre", "../../frontend/dist": "web",
+      "../../agents/devx-agent-jdbc/target/devx-agent-jdbc.jar": "agents/devx-agent-jdbc.jar",
+      "../../agents/devx-agent-mongodb/target/devx-agent-mongodb.jar": "agents/devx-agent-mongodb.jar",
+      "../../agents/devx-agent-redis/target/devx-agent-redis.jar": "agents/devx-agent-redis.jar",
+      "../../agents/devx-agent-elasticsearch/target/devx-agent-elasticsearch.jar": "agents/devx-agent-elasticsearch.jar",
+      "../../resources/native-auth/": "native-auth/",
+      "../../LICENSE": "LICENSE",
+      "../../NOTICE": "NOTICE",
+      "../../THIRD-PARTY-NOTICES.md": "THIRD-PARTY-NOTICES.md"
+    }
+  }
+}

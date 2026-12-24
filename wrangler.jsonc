@@ -3,7 +3,7 @@
 // 改 website/ 后 push master，Cloudflare 自动重新部署（无需本地命令）。
 // 自定义域名（dbmind.top）在 Cloudflare 后台项目 → Custom domains 里绑定。
 {
-  "name": "dbmind",
+  "name": "devx",
   "compatibility_date": "2026-11-05",
   "assets": {
     "directory": "./website",

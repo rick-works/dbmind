@@ -12,14 +12,14 @@
  * <p>为什么要裁剪行：一次分组查询可能返回上千行，原样塞 localStorage 会顶到 5MB 配额，
  * 导致后续写入直接失败。这里每轮只留前 200 行 —— 回看历史时够看，又不至于把存储撑爆。
  *
- * <p>**dbmind.db 的 app_settings（`ai.askhistory`）才是持久层**：桌面壳窗口地址是
+ * <p>**devx.db 的 app_settings（`ai.askhistory`）才是持久层**：桌面壳窗口地址是
  * `http://127.0.0.1:<端口>`，端口每次启动可能变，localStorage 按 origin 隔离 —— 只存本地
  * 的话换端口后记录"凭空消失"（2026-11-19 用户实测）。库里存最近 200 条、每轮 200 行，
  * 启动时**以库为准**覆盖本地；localStorage 保留同样上限做即时缓存（同步、快）。
  */
 import { getSettings, putAppSetting } from '../../api'
 
-const KEY = 'dbmind.ask.history.v1'
+const KEY = 'devx.ask.history.v1'
 /** 镜像到库里的键（跨端口恢复用） */
 const DB_KEY = 'ai.askhistory'
 /** 库持久层上限：用户嫌 40 条太少，放宽到 200；每轮留 200 行不变（再多 localStorage 会顶到配额） */

@@ -8,7 +8,7 @@
 /* 主题：在样式表生效前先落 data-theme，避免刷新时闪一下深色 */
 (function () {
   try {
-    var saved = localStorage.getItem('dbmind-site-theme');
+    var saved = localStorage.getItem('devx-site-theme');
     if (saved === 'light') document.documentElement.setAttribute('data-theme', 'light');
   } catch (e) {}
 })();
@@ -1326,7 +1326,7 @@
     <h1 class="reveal" data-i18n-html="hero.title">给数据库装上<span class="grad">「大脑」</span><br/>从数据库到服务器<br class="m-br" /><span class="grad2">一站式全搞定</span></h1>
     <p class="hero-sub reveal" data-i18n-html="hero.sub">一站式 AI 开发与运维工作平台 —— 数据库、服务器运维、接口测试、47 个常用工具与 Markdown 笔记，<b>六个工作区，一个工作台</b>。本地运行，数据不出内网；AI 全程加持，先验证再落地。</p>
     <div class="cta-row reveal">
-      <a class="btn btn-primary lp-btn-lg" href="https://gitee.com/rick-works/dbmind/releases" target="_blank" rel="noopener" data-i18n="hero.download">免费下载</a>
+      <a class="btn btn-primary lp-btn-lg" href="https://gitee.com/rick-works/devx/releases" target="_blank" rel="noopener" data-i18n="hero.download">免费下载</a>
       <a class="btn btn-ghost lp-btn-lg" href="#features" data-i18n="hero.more">探索六个工作区 ↓</a>
     </div>
     <div class="lp-hero-meta reveal">
@@ -1447,7 +1447,7 @@
   vv.className = 'video-viewer';
   vv.innerHTML = '<button class="vv-close" type="button" aria-label="关闭">✕</button>'
     + '<video controls playsinline preload="none" poster="images/promo-poster.jpg">'
-    + '<source src="video/dbmind-promo-1080p.mp4" type="video/mp4"></video>';
+    + '<source src="video/devx-promo-1080p.mp4" type="video/mp4"></video>';
   document.body.appendChild(vv);
   var vEl = vv.querySelector('video');
   function closeVideo () {
@@ -1495,7 +1495,7 @@
     var next = root.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
     if (next === 'light') root.setAttribute('data-theme', 'light');
     else root.removeAttribute('data-theme');
-    try { localStorage.setItem('dbmind-site-theme', next); } catch (e) {}
+    try { localStorage.setItem('devx-site-theme', next); } catch (e) {}
     label();
   });
 })();
@@ -1867,8 +1867,8 @@
             <li><b>AI 与体验升级</b>：AI 助手新增上下文用量环与明细，到 80% 自动把更早对话压成摘要并跨会话续接，深度思考过程可见；设置页重构为 22 个分组页签，顶栏在窄屏自动收进「更多」或收成纯图标；偏好与工作区数据（笔记、接口集合、运维会话）统一持久化到本地库。</li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://gitee.com/rick-works/dbmind/releases/tag/v2.6.0" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://gitee.com/rick-works/dbmind/releases/tag/v2.6.0" target="_blank" rel="noopener">下载 v2.6.0</a>
+            <a class="btn btn-primary" href="https://gitee.com/rick-works/devx/releases/tag/v2.6.0" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://gitee.com/rick-works/devx/releases/tag/v2.6.0" target="_blank" rel="noopener">下载 v2.6.0</a>
           </div>
         </div>
       </article>
@@ -1887,8 +1887,8 @@
             <li><b>多语句与注释更清楚</b>：无分号的中文描述自动分段成多条语句；紧贴语句上方的说明注释会跟该语句归在同一个语句框，执行结果与语句一一对应；写操作确认弹窗会区分展示你的原描述与 AI 生成的 SQL。</li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://gitee.com/rick-works/dbmind/releases/tag/v2.5.0" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://gitee.com/rick-works/dbmind/releases/tag/v2.5.0" target="_blank" rel="noopener">下载 v2.5.0</a>
+            <a class="btn btn-primary" href="https://gitee.com/rick-works/devx/releases/tag/v2.5.0" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://gitee.com/rick-works/devx/releases/tag/v2.5.0" target="_blank" rel="noopener">下载 v2.5.0</a>
           </div>
         </div>
       </article>
@@ -1907,8 +1907,8 @@
             <li><b>启动即打开 AI 助手</b>：打开软件直接进入 AI 助手页签（刷新恢复页签时只补不抢焦点）；SQL 结果区单格右键菜单恢复正常（复制 / 复制为 / 编辑此单元格）。</li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://gitee.com/rick-works/dbmind/releases/tag/v2.4.3" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://gitee.com/rick-works/dbmind/releases/tag/v2.4.3" target="_blank" rel="noopener">下载 v2.4.3</a>
+            <a class="btn btn-primary" href="https://gitee.com/rick-works/devx/releases/tag/v2.4.3" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://gitee.com/rick-works/devx/releases/tag/v2.4.3" target="_blank" rel="noopener">下载 v2.4.3</a>
           </div>
         </div>
       </article>
@@ -1927,8 +1927,8 @@
             <li><b>多语句结果取对表名</b>：多段 SQL 执行后，INSERT / UPDATE / DELETE 使用当前结果段对应的表，不再误用整篇 SQL 里的第一张表。</li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://gitee.com/rick-works/dbmind/releases/tag/v2.4.2" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://gitee.com/rick-works/dbmind/releases/tag/v2.4.2" target="_blank" rel="noopener">下载 v2.4.2</a>
+            <a class="btn btn-primary" href="https://gitee.com/rick-works/devx/releases/tag/v2.4.2" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://gitee.com/rick-works/devx/releases/tag/v2.4.2" target="_blank" rel="noopener">下载 v2.4.2</a>
           </div>
         </div>
       </article>
@@ -1947,8 +1947,8 @@
             <li><b>后台任务收尾更可靠</b>：导出失败/取消会删除半截产物，进度轮询失败不再误报任务失败，弹窗提供重试接回原任务；日志增量刷新，关窗后不再丢失最终落盘。</li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://gitee.com/rick-works/dbmind/releases/tag/v2.4.1" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://gitee.com/rick-works/dbmind/releases/tag/v2.4.1" target="_blank" rel="noopener">下载 v2.4.1</a>
+            <a class="btn btn-primary" href="https://gitee.com/rick-works/devx/releases/tag/v2.4.1" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://gitee.com/rick-works/devx/releases/tag/v2.4.1" target="_blank" rel="noopener">下载 v2.4.1</a>
           </div>
         </div>
       </article>
@@ -1969,8 +1969,8 @@
             <li><b>整库转储更顺手</b>：对象类型改成页签（带「已选/总数」）、列表按多列网格铺开；导出顺序改为「表 → 视图/例程」，勾选 DROP IF EXISTS 时表、视图、存储过程、函数、触发器、事件都会先删；只勾视图或只勾函数等按类型导出不再报「缺少参数」。</li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://gitee.com/rick-works/dbmind/releases/tag/v2.4.0" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://gitee.com/rick-works/dbmind/releases/tag/v2.4.0" target="_blank" rel="noopener">下载 v2.4.0</a>
+            <a class="btn btn-primary" href="https://gitee.com/rick-works/devx/releases/tag/v2.4.0" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://gitee.com/rick-works/devx/releases/tag/v2.4.0" target="_blank" rel="noopener">下载 v2.4.0</a>
           </div>
         </div>
       </article>
@@ -1987,8 +1987,8 @@
             <li><b>修复窄窗口下点击「AI 助手」后界面卡死：底栏自适应收敛出错导致主线程陷入死循环，发送/停止按钮现在始终可见可用。</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://gitee.com/rick-works/dbmind/releases/tag/v2.3.3" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://gitee.com/rick-works/dbmind/releases/tag/v2.3.3" target="_blank" rel="noopener">下载 v2.3.3</a>
+            <a class="btn btn-primary" href="https://gitee.com/rick-works/devx/releases/tag/v2.3.3" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://gitee.com/rick-works/devx/releases/tag/v2.3.3" target="_blank" rel="noopener">下载 v2.3.3</a>
           </div>
         </div>
       </article>
@@ -2007,8 +2007,8 @@
             <li><b>AI 助手面板底栏在窄屏和 macOS 下不再把发送/停止按钮挤出可视区域。</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://gitee.com/rick-works/dbmind/releases/tag/v2.3.2" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://gitee.com/rick-works/dbmind/releases/tag/v2.3.2" target="_blank" rel="noopener">下载 v2.3.2</a>
+            <a class="btn btn-primary" href="https://gitee.com/rick-works/devx/releases/tag/v2.3.2" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://gitee.com/rick-works/devx/releases/tag/v2.3.2" target="_blank" rel="noopener">下载 v2.3.2</a>
           </div>
         </div>
       </article>
@@ -2027,8 +2027,8 @@
             <li><b>DB2 / Derby / DuckDB / H2 补齐模式支持：同步、对比、脱敏等页面能像其它库一样选「模式」；ClickHouse / Doris / Databend 的模式声明也按真实能力修正，避免 MCP 把带点的库名拆错。</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://gitee.com/rick-works/dbmind/releases/tag/v2.3.1" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://gitee.com/rick-works/dbmind/releases/tag/v2.3.1" target="_blank" rel="noopener">下载 v2.3.1</a>
+            <a class="btn btn-primary" href="https://gitee.com/rick-works/devx/releases/tag/v2.3.1" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://gitee.com/rick-works/devx/releases/tag/v2.3.1" target="_blank" rel="noopener">下载 v2.3.1</a>
           </div>
         </div>
       </article>
@@ -2050,8 +2050,8 @@
             <li><b>设置页「缓存」不再空白，缓存项按真实目录展示与清理；不再创建无用的 exports 目录。</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://gitee.com/rick-works/dbmind/releases/tag/v2.3.0" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://gitee.com/rick-works/dbmind/releases/tag/v2.3.0" target="_blank" rel="noopener">下载 v2.3.0</a>
+            <a class="btn btn-primary" href="https://gitee.com/rick-works/devx/releases/tag/v2.3.0" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://gitee.com/rick-works/devx/releases/tag/v2.3.0" target="_blank" rel="noopener">下载 v2.3.0</a>
           </div>
         </div>
       </article>
@@ -2072,8 +2072,8 @@
             <li><b>「智能问数」不再作为内置技能重复出现，统一由已安装的问数插件提供入口（Skills 菜单「插件技能」分组，点它进入问数）。</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://gitee.com/rick-works/dbmind/releases/tag/v2.2.7" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://gitee.com/rick-works/dbmind/releases/tag/v2.2.7" target="_blank" rel="noopener">下载 v2.2.7</a>
+            <a class="btn btn-primary" href="https://gitee.com/rick-works/devx/releases/tag/v2.2.7" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://gitee.com/rick-works/devx/releases/tag/v2.2.7" target="_blank" rel="noopener">下载 v2.2.7</a>
           </div>
         </div>
       </article>
@@ -2090,8 +2090,8 @@
             <li><b>Windows Server 2012 R2 上窗口四周不再显示亮蓝色系统边框：改为与 Win11 一致的暗色细线；窗口仍可拖边缘缩放</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://gitee.com/rick-works/dbmind/releases/tag/v2.2.6" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://gitee.com/rick-works/dbmind/releases/tag/v2.2.6" target="_blank" rel="noopener">下载 v2.2.6</a>
+            <a class="btn btn-primary" href="https://gitee.com/rick-works/devx/releases/tag/v2.2.6" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://gitee.com/rick-works/devx/releases/tag/v2.2.6" target="_blank" rel="noopener">下载 v2.2.6</a>
           </div>
         </div>
       </article>
@@ -2110,8 +2110,8 @@
             <li><b>加固 AI 面板底部工具条的同类卡死风险：ResizeObserver 改为观察外层容器，压缩档位改二分且不再重复写 DOM</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://gitee.com/rick-works/dbmind/releases/tag/v2.2.5" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://gitee.com/rick-works/dbmind/releases/tag/v2.2.5" target="_blank" rel="noopener">下载 v2.2.5</a>
+            <a class="btn btn-primary" href="https://gitee.com/rick-works/devx/releases/tag/v2.2.5" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://gitee.com/rick-works/devx/releases/tag/v2.2.5" target="_blank" rel="noopener">下载 v2.2.5</a>
           </div>
         </div>
       </article>
@@ -2130,8 +2130,8 @@
             <li><b>编辑器工具条 ResizeObserver 自激修复：拖窗口/点按钮不再可能卡死；工具条级数改用二分计算，重排次数从最多 11 次降到 4 次</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://gitee.com/rick-works/dbmind/releases/tag/v2.2.4" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://gitee.com/rick-works/dbmind/releases/tag/v2.2.4" target="_blank" rel="noopener">下载 v2.2.4</a>
+            <a class="btn btn-primary" href="https://gitee.com/rick-works/devx/releases/tag/v2.2.4" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://gitee.com/rick-works/devx/releases/tag/v2.2.4" target="_blank" rel="noopener">下载 v2.2.4</a>
           </div>
         </div>
       </article>
@@ -2150,8 +2150,8 @@
             <li><b>能力透明与配置交接</b>：新建连接前就能看到该类型支持哪些能力，PDF 导出菜单不再假装可用；设置里新增配置包导入导出，偏好和规则可以整包带到另一台机器（密钥与口令不含在内）</li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://gitee.com/rick-works/dbmind/releases/tag/v2.2.3" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://gitee.com/rick-works/dbmind/releases/tag/v2.2.3" target="_blank" rel="noopener">下载 v2.2.3</a>
+            <a class="btn btn-primary" href="https://gitee.com/rick-works/devx/releases/tag/v2.2.3" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://gitee.com/rick-works/devx/releases/tag/v2.2.3" target="_blank" rel="noopener">下载 v2.2.3</a>
           </div>
         </div>
       </article>
@@ -2170,8 +2170,8 @@
             <li><b>官网产品宣传片更新为 26 种数据库引擎完整版（v2.2.1 → 26 引擎、2 分 15 秒），封面与播放页同步更换</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://gitee.com/rick-works/dbmind/releases/tag/v2.2.2" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://gitee.com/rick-works/dbmind/releases/tag/v2.2.2" target="_blank" rel="noopener">下载 v2.2.2</a>
+            <a class="btn btn-primary" href="https://gitee.com/rick-works/devx/releases/tag/v2.2.2" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://gitee.com/rick-works/devx/releases/tag/v2.2.2" target="_blank" rel="noopener">下载 v2.2.2</a>
           </div>
         </div>
       </article>
@@ -2191,8 +2191,8 @@
             <li><b>数据脱敏</b>：配了规则但「AI 上下文」出口没打开时，设置页直接给出提示并可一键打开（以前只会静默不生效）；工具展开体的「参数」标题补上条数徽标</li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://gitee.com/rick-works/dbmind/releases/tag/v2.2.1" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://gitee.com/rick-works/dbmind/releases/tag/v2.2.1" target="_blank" rel="noopener">下载 v2.2.1</a>
+            <a class="btn btn-primary" href="https://gitee.com/rick-works/devx/releases/tag/v2.2.1" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://gitee.com/rick-works/devx/releases/tag/v2.2.1" target="_blank" rel="noopener">下载 v2.2.1</a>
           </div>
         </div>
       </article>
@@ -2211,8 +2211,8 @@
             <li><b>AI 提示词做了一轮瘦身</b>：智能体每轮固定开销降 28%、智能问数降 31%，同样的问题更快也更省；问数记录额外存一份到本地库，关掉重开（窗口端口会变）不再丢</li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://gitee.com/rick-works/dbmind/releases/tag/v2.2.0" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://gitee.com/rick-works/dbmind/releases/tag/v2.2.0" target="_blank" rel="noopener">下载 v2.2.0</a>
+            <a class="btn btn-primary" href="https://gitee.com/rick-works/devx/releases/tag/v2.2.0" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://gitee.com/rick-works/devx/releases/tag/v2.2.0" target="_blank" rel="noopener">下载 v2.2.0</a>
           </div>
         </div>
       </article>
@@ -2231,8 +2231,8 @@
             <li><b>AI 对话里的技能标签与技能下拉重做：胶囊底色加图标圆底，深浅主题下都看得清；「正在执行任务」的悬浮面板改为与图标居中</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://gitee.com/rick-works/dbmind/releases/tag/v2.1.1" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://gitee.com/rick-works/dbmind/releases/tag/v2.1.1" target="_blank" rel="noopener">下载 v2.1.1</a>
+            <a class="btn btn-primary" href="https://gitee.com/rick-works/devx/releases/tag/v2.1.1" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://gitee.com/rick-works/devx/releases/tag/v2.1.1" target="_blank" rel="noopener">下载 v2.1.1</a>
           </div>
         </div>
       </article>
@@ -2256,8 +2256,8 @@
             <li><b>新建数据源弹窗改为分类标签页（全部 + 关系型 / 分析型 / 文件型 / NoSQL）并加宽到 4 列；任务中心的状态文案与「查看」还原按任务类型区分</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://gitee.com/rick-works/dbmind/releases/tag/v2.1.0" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://gitee.com/rick-works/dbmind/releases/tag/v2.1.0" target="_blank" rel="noopener">下载 v2.1.0</a>
+            <a class="btn btn-primary" href="https://gitee.com/rick-works/devx/releases/tag/v2.1.0" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://gitee.com/rick-works/devx/releases/tag/v2.1.0" target="_blank" rel="noopener">下载 v2.1.0</a>
           </div>
         </div>
       </article>
@@ -2276,8 +2276,8 @@
             <li><b>安装包 / 免安装版自带运行时无需任何配置即可受益；自备 JDK 17 的环境下行为与以前一致（只是拿不到这层加速）</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://gitee.com/rick-works/dbmind/releases/tag/v2.0.28" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://gitee.com/rick-works/dbmind/releases/tag/v2.0.28" target="_blank" rel="noopener">下载 v2.0.28</a>
+            <a class="btn btn-primary" href="https://gitee.com/rick-works/devx/releases/tag/v2.0.28" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://gitee.com/rick-works/devx/releases/tag/v2.0.28" target="_blank" rel="noopener">下载 v2.0.28</a>
           </div>
         </div>
       </article>
@@ -2302,8 +2302,8 @@
             <li><b>百万行级对比的落盘写入提速</b>：每行 3 次异步写改为 128 KB 缓冲批量落盘</li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://gitee.com/rick-works/dbmind/releases/tag/v2.0.27" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://gitee.com/rick-works/dbmind/releases/tag/v2.0.27" target="_blank" rel="noopener">下载 v2.0.27</a>
+            <a class="btn btn-primary" href="https://gitee.com/rick-works/devx/releases/tag/v2.0.27" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://gitee.com/rick-works/devx/releases/tag/v2.0.27" target="_blank" rel="noopener">下载 v2.0.27</a>
           </div>
         </div>
       </article>
@@ -2317,7 +2317,7 @@
             <span class="rel-date">2026-11-15</span>
           </div>
           <ul class="rel-notes">
-            <li><b>连接口令不再明文落盘</b>：dbmind.db 里的密码改为 AES-256-GCM 密文（enc:v2:，密钥随库保存），老用户升级后首次启动自动迁移、连接照常可用；「导出连接」勾选密码时带出的也是密文，不再是明文</li>
+            <li><b>连接口令不再明文落盘</b>：devx.db 里的密码改为 AES-256-GCM 密文（enc:v2:，密钥随库保存），老用户升级后首次启动自动迁移、连接照常可用；「导出连接」勾选密码时带出的也是密文，不再是明文</li>
             <li><b>对象树每一级「刷新」都真的重新拉：分类计数、表/视图清单、库与模式级刷新一起更新，不再出现「点了刷新还是旧数据」</b></li>
             <li><b>SQL Server 选中的模式真正生效：双击 test 模式里的表能正常加载，表总数与数据同一口径，建表 / 改表 / 建索引 / 表注释都会带上模式名（以前一律落到 dbo）</b></li>
             <li><b>连接报错不再夹带机器标识</b>：ClientConnectionId: <guid>、裸 UUID 这类内部 ID 从弹窗和结果网格里剪掉，只留「登录失败」这种能看懂的话</li>
@@ -2325,8 +2325,8 @@
             <li><b>修复自带精简 JRE 缺 jdk.net 导致 DB2 连不上（NoClassDefFoundError: jdk/net/ExtendedSocketOptions）</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://gitee.com/rick-works/dbmind/releases/tag/v2.0.26" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://gitee.com/rick-works/dbmind/releases/tag/v2.0.26" target="_blank" rel="noopener">下载 v2.0.26</a>
+            <a class="btn btn-primary" href="https://gitee.com/rick-works/devx/releases/tag/v2.0.26" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://gitee.com/rick-works/devx/releases/tag/v2.0.26" target="_blank" rel="noopener">下载 v2.0.26</a>
           </div>
         </div>
       </article>
@@ -2345,8 +2345,8 @@
             <li><b>自带精简 JRE 改用 Eclipse Temurin 21 裁剪（jlink 参数脚本化，含 jdk.charsets、jdk.unsupported），随包运行时的分发许可更明确</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://gitee.com/rick-works/dbmind/releases/tag/v2.0.25" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://gitee.com/rick-works/dbmind/releases/tag/v2.0.25" target="_blank" rel="noopener">下载 v2.0.25</a>
+            <a class="btn btn-primary" href="https://gitee.com/rick-works/devx/releases/tag/v2.0.25" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://gitee.com/rick-works/devx/releases/tag/v2.0.25" target="_blank" rel="noopener">下载 v2.0.25</a>
           </div>
         </div>
       </article>
@@ -2365,8 +2365,8 @@
             <li><b>设置页改读共享配置</b>：默认分页的一次性迁移（200 → 1000）不会再被旧缓存盖回去</li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://gitee.com/rick-works/dbmind/releases/tag/v2.0.24" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://gitee.com/rick-works/dbmind/releases/tag/v2.0.24" target="_blank" rel="noopener">下载 v2.0.24</a>
+            <a class="btn btn-primary" href="https://gitee.com/rick-works/devx/releases/tag/v2.0.24" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://gitee.com/rick-works/devx/releases/tag/v2.0.24" target="_blank" rel="noopener">下载 v2.0.24</a>
           </div>
         </div>
       </article>
@@ -2383,8 +2383,8 @@
             <li><b>修复「用域名连接的数据源（阿里云 / AWS RDS、域名转发等）测试连接必报 UnknownHostException」：数据库宿主不再强制使用自有 hosts 文件，导入或新建的域名连接可以正常建连</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://gitee.com/rick-works/dbmind/releases/tag/v2.0.23" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://gitee.com/rick-works/dbmind/releases/tag/v2.0.23" target="_blank" rel="noopener">下载 v2.0.23</a>
+            <a class="btn btn-primary" href="https://gitee.com/rick-works/devx/releases/tag/v2.0.23" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://gitee.com/rick-works/devx/releases/tag/v2.0.23" target="_blank" rel="noopener">下载 v2.0.23</a>
           </div>
         </div>
       </article>
@@ -2401,8 +2401,8 @@
             <li><b>mac 上顶栏「官网 / GitHub」两个图标改成和另外 8 个同一套图标：官网用 Element 内置的实心房子（HomeFilled，中间带拱形门洞）、GitHub 标志放进 el-icon，尺寸都由 font-size 驱动，不再出现「mac 上比同排小一圈」的问题（Windows 完全不受影响）</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://gitee.com/rick-works/dbmind/releases/tag/v2.0.22" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://gitee.com/rick-works/dbmind/releases/tag/v2.0.22" target="_blank" rel="noopener">下载 v2.0.22</a>
+            <a class="btn btn-primary" href="https://gitee.com/rick-works/devx/releases/tag/v2.0.22" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://gitee.com/rick-works/devx/releases/tag/v2.0.22" target="_blank" rel="noopener">下载 v2.0.22</a>
           </div>
         </div>
       </article>
@@ -2422,8 +2422,8 @@
             <li><b>mac 上顶栏「官网 / GitHub」两个图标比同排小一圈的问题修掉（Windows 不受影响）</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://gitee.com/rick-works/dbmind/releases/tag/v2.0.21" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://gitee.com/rick-works/dbmind/releases/tag/v2.0.21" target="_blank" rel="noopener">下载 v2.0.21</a>
+            <a class="btn btn-primary" href="https://gitee.com/rick-works/devx/releases/tag/v2.0.21" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://gitee.com/rick-works/devx/releases/tag/v2.0.21" target="_blank" rel="noopener">下载 v2.0.21</a>
           </div>
         </div>
       </article>
@@ -2442,8 +2442,8 @@
             <li><b>删掉分组后左侧树不再自己展开</b>：之前会把你手动收起的分组重新拉开</li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://gitee.com/rick-works/dbmind/releases/tag/v2.0.20" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://gitee.com/rick-works/dbmind/releases/tag/v2.0.20" target="_blank" rel="noopener">下载 v2.0.20</a>
+            <a class="btn btn-primary" href="https://gitee.com/rick-works/devx/releases/tag/v2.0.20" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://gitee.com/rick-works/devx/releases/tag/v2.0.20" target="_blank" rel="noopener">下载 v2.0.20</a>
           </div>
         </div>
       </article>
@@ -2470,8 +2470,8 @@
             <li><b>开源协议由 GPL-3.0 改为 Apache License 2.0：商用、二次分发、私有化改造都不再有传染性约束</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://gitee.com/rick-works/dbmind/releases/tag/v2.0.19" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://gitee.com/rick-works/dbmind/releases/tag/v2.0.19" target="_blank" rel="noopener">下载 v2.0.19</a>
+            <a class="btn btn-primary" href="https://gitee.com/rick-works/devx/releases/tag/v2.0.19" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://gitee.com/rick-works/devx/releases/tag/v2.0.19" target="_blank" rel="noopener">下载 v2.0.19</a>
           </div>
         </div>
       </article>
@@ -2489,8 +2489,8 @@
             <li><b>官网换了新面貌</b>：首屏直接能看到应用截图轮播，整站更清爽，加载和滚动都更轻快</li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://gitee.com/rick-works/dbmind/releases/tag/v2.0.18" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://gitee.com/rick-works/dbmind/releases/tag/v2.0.18" target="_blank" rel="noopener">下载 v2.0.18</a>
+            <a class="btn btn-primary" href="https://gitee.com/rick-works/devx/releases/tag/v2.0.18" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://gitee.com/rick-works/devx/releases/tag/v2.0.18" target="_blank" rel="noopener">下载 v2.0.18</a>
           </div>
         </div>
       </article>
@@ -2509,8 +2509,8 @@
             <li><b>开源许可证由自定义非商业协议更换为 GPL-3.0</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://gitee.com/rick-works/dbmind/releases/tag/v2.0.17" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://gitee.com/rick-works/dbmind/releases/tag/v2.0.17" target="_blank" rel="noopener">下载 v2.0.17</a>
+            <a class="btn btn-primary" href="https://gitee.com/rick-works/devx/releases/tag/v2.0.17" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://gitee.com/rick-works/devx/releases/tag/v2.0.17" target="_blank" rel="noopener">下载 v2.0.17</a>
           </div>
         </div>
       </article>
@@ -2529,8 +2529,8 @@
             <li><b>修复 SQL 尾部分号在 Oracle 上报 ORA-00911、下划线开头的表名（如 _report_xxx）打不开的问题</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://gitee.com/rick-works/dbmind/releases/tag/v2.0.16" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://gitee.com/rick-works/dbmind/releases/tag/v2.0.16" target="_blank" rel="noopener">下载 v2.0.16</a>
+            <a class="btn btn-primary" href="https://gitee.com/rick-works/devx/releases/tag/v2.0.16" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://gitee.com/rick-works/devx/releases/tag/v2.0.16" target="_blank" rel="noopener">下载 v2.0.16</a>
           </div>
         </div>
       </article>
@@ -2547,8 +2547,8 @@
             <li><b>SQL 查询结果的总数统计不再限时 10 秒：大 JOIN / 复杂 SQL 的 COUNT 再慢也会把「共 N 条」补出来（以前超 10 秒就静默不显示，分页区只剩页码，不知道到底有多少行）</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://gitee.com/rick-works/dbmind/releases/tag/v2.0.15" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://gitee.com/rick-works/dbmind/releases/tag/v2.0.15" target="_blank" rel="noopener">下载 v2.0.15</a>
+            <a class="btn btn-primary" href="https://gitee.com/rick-works/devx/releases/tag/v2.0.15" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://gitee.com/rick-works/devx/releases/tag/v2.0.15" target="_blank" rel="noopener">下载 v2.0.15</a>
           </div>
         </div>
       </article>
@@ -2567,8 +2567,8 @@
             <li><b>修一个排序方向的 bug</b>：有时点出 ↓ 却仍按升序查（箭头和结果对不上）</li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v2.0.14" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v2.0.14" target="_blank" rel="noopener">下载 v2.0.14</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v2.0.14" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v2.0.14" target="_blank" rel="noopener">下载 v2.0.14</a>
           </div>
         </div>
       </article>
@@ -2587,8 +2587,8 @@
             <li><b>数据表格数字等宽</b>：ID / 金额 / 时间戳成列对齐，滚动加载时不再左右轻微跳动</li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v2.0.13" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v2.0.13" target="_blank" rel="noopener">下载 v2.0.13</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v2.0.13" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v2.0.13" target="_blank" rel="noopener">下载 v2.0.13</a>
           </div>
         </div>
       </article>
@@ -2602,12 +2602,12 @@
             <span class="rel-date">2026-11-06</span>
           </div>
           <ul class="rel-notes">
-            <li><b>变量不再丢</b>：模板变量（变量名 / 默认值 / 备注）和执行时填过的值改存本地数据库（dbmind.db），桌面版换端口、重开、重装都还在 —— 以前存在浏览器存储里，窗口端口一变就「凭空消失」；升级后第一次打开会把老的变量自动迁移过来</li>
+            <li><b>变量不再丢</b>：模板变量（变量名 / 默认值 / 备注）和执行时填过的值改存本地数据库（devx.db），桌面版换端口、重开、重装都还在 —— 以前存在浏览器存储里，窗口端口一变就「凭空消失」；升级后第一次打开会把老的变量自动迁移过来</li>
             <li><b>变量管理里保存失败会明确报错，不再静默失败看着像已存上</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v2.0.11" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v2.0.11" target="_blank" rel="noopener">下载 v2.0.11</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v2.0.11" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v2.0.11" target="_blank" rel="noopener">下载 v2.0.11</a>
           </div>
         </div>
       </article>
@@ -2625,8 +2625,8 @@
             <li><b>拖动范围覆盖表、视图、存储过程、函数、触发器：拖到编辑器松手即写入光标处，有选区则替换选区，双击仍是打开数据预览</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v2.0.10" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v2.0.10" target="_blank" rel="noopener">下载 v2.0.10</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v2.0.10" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v2.0.10" target="_blank" rel="noopener">下载 v2.0.10</a>
           </div>
         </div>
       </article>
@@ -2645,8 +2645,8 @@
             <li><b>README 与文档的官网地址统一为 dbmind.top（GitHub Pages 旧地址已退役）</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v2.0.9" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v2.0.9" target="_blank" rel="noopener">下载 v2.0.9</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v2.0.9" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v2.0.9" target="_blank" rel="noopener">下载 v2.0.9</a>
           </div>
         </div>
       </article>
@@ -2665,8 +2665,8 @@
             <li><b>官网基建升级</b>：迁移 Cloudflare Pages（dbmind.top），访问与下载分流更稳</li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v2.0.8" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v2.0.8" target="_blank" rel="noopener">下载 v2.0.8</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v2.0.8" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v2.0.8" target="_blank" rel="noopener">下载 v2.0.8</a>
           </div>
         </div>
       </article>
@@ -2685,8 +2685,8 @@
             <li><b>修复模板变量悬浮默认值重复展示（NOW() → NOW()）与深色代码块背景</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v2.0.7" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v2.0.7" target="_blank" rel="noopener">下载 v2.0.7</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v2.0.7" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v2.0.7" target="_blank" rel="noopener">下载 v2.0.7</a>
           </div>
         </div>
       </article>
@@ -2705,8 +2705,8 @@
             <li><b>问数聚焦表不再静默丢失</b>：切页签/切技能回来选好的表还在，重选同一个库也不会清掉</li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v2.0.6" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v2.0.6" target="_blank" rel="noopener">下载 v2.0.6</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v2.0.6" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v2.0.6" target="_blank" rel="noopener">下载 v2.0.6</a>
           </div>
         </div>
       </article>
@@ -2724,8 +2724,8 @@
             <li><b>问数上下文（连接/数据库/模式）同样跨页签保留，切走再回来不用重新选</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v2.0.5" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v2.0.5" target="_blank" rel="noopener">下载 v2.0.5</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v2.0.5" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v2.0.5" target="_blank" rel="noopener">下载 v2.0.5</a>
           </div>
         </div>
       </article>
@@ -2744,8 +2744,8 @@
             <li><b>修复 SQL 美化后行首 SET 把「ALTER … SET …」语句切成两段、执行报语法错的问题</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v2.0.4" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v2.0.4" target="_blank" rel="noopener">下载 v2.0.4</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v2.0.4" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v2.0.4" target="_blank" rel="noopener">下载 v2.0.4</a>
           </div>
         </div>
       </article>
@@ -2764,8 +2764,8 @@
             <li><b>界面细节</b>：问数卡片的 token 消耗脚注与对话统一同款、右对齐；生成中的停止按钮改为正红底白色方块，去掉点击后的蓝色焦点圈</li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v2.0.3" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v2.0.3" target="_blank" rel="noopener">下载 v2.0.3</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v2.0.3" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v2.0.3" target="_blank" rel="noopener">下载 v2.0.3</a>
           </div>
         </div>
       </article>
@@ -2784,8 +2784,8 @@
             <li><b>表清单带数据库注释参与匹配，同分时优先给数据量大的表；「选表思路」会如实解释这次为什么挑这几张</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v2.0.2" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v2.0.2" target="_blank" rel="noopener">下载 v2.0.2</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v2.0.2" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v2.0.2" target="_blank" rel="noopener">下载 v2.0.2</a>
           </div>
         </div>
       </article>
@@ -2804,8 +2804,8 @@
             <li><b>模型配置表单排版优化</b>：各输入框统一等宽，字段说明收进标签旁的问号提示，界面更清爽</li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v2.0.1" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v2.0.1" target="_blank" rel="noopener">下载 v2.0.1</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v2.0.1" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v2.0.1" target="_blank" rel="noopener">下载 v2.0.1</a>
           </div>
         </div>
       </article>
@@ -2827,8 +2827,8 @@
             <li><b>关窗确认不再虚报任务数</b>：启动时把历史执行记录误当成"正在运行"（最多报 50 个），现在只统计真在跑的任务；确认弹窗也从一坨任务名改成一目一行的可滚动清单</li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v2.0.0" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v2.0.0" target="_blank" rel="noopener">下载 v2.0.0</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v2.0.0" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v2.0.0" target="_blank" rel="noopener">下载 v2.0.0</a>
           </div>
         </div>
       </article>
@@ -2847,8 +2847,8 @@
             <li><b>设置页的「默认连接 / 默认库 / 模式」下拉宽度跟着内容走：打开就按名字撑开，长库名不再被截成「information_sch…」</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.9.3" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.9.3" target="_blank" rel="noopener">下载 v1.9.3</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.9.3" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.9.3" target="_blank" rel="noopener">下载 v1.9.3</a>
           </div>
         </div>
       </article>
@@ -2867,8 +2867,8 @@
             <li><b>每次打开脚本管理都会清空搜索词，上一轮的关键字不再把列表过滤住</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.9.2" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.9.2" target="_blank" rel="noopener">下载 v1.9.2</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.9.2" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.9.2" target="_blank" rel="noopener">下载 v1.9.2</a>
           </div>
         </div>
       </article>
@@ -2884,11 +2884,11 @@
           <ul class="rel-notes">
             <li><b>修复「脚本管理」里重命名 / 删除不生效：列表行的表格 id 曾被当成脚本 id 传下去，改名弹「脚本已不存在」、删除提示成功后脚本仍在 —— 现在打开、重命名、删除三条动作都按真实脚本 id 定位</b></li>
             <li><b>MCP 不再把 SSH 隧道口令交给模型：「列出连接」返回里的 ssh.password / keyPassphrase 一律替换为三个星号的掩码（数据库口令本来就只写不读）—— 工具描述写的「不含口令」，现在名副其实</b></li>
-            <li><b>不装 JDK 也能用 CLI / Web / MCP：内核优先采用可执行文件旁自带的 jre（与桌面版同一份，≥17 才用），不必再手设 DBMIND_JAVA；Windows 安装包也把 dbmind（CLI）、dbmind-web、dbmind-mcp 与桌面版一起装进安装目录，装完四端齐用</b></li>
+            <li><b>不装 JDK 也能用 CLI / Web / MCP：内核优先采用可执行文件旁自带的 jre（与桌面版同一份，≥17 才用），不必再手设 DEVX_JAVA；Windows 安装包也把 devx（CLI）、devx-web、devx-mcp 与桌面版一起装进安装目录，装完四端齐用</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.9.1" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.9.1" target="_blank" rel="noopener">下载 v1.9.1</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.9.1" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.9.1" target="_blank" rel="noopener">下载 v1.9.1</a>
           </div>
         </div>
       </article>
@@ -2907,8 +2907,8 @@
             <li><b>SQL 编辑器右键可直接「保存片段 / 插入片段 / 清空片段」：选中 SQL 命名保存到本机、跨会话保留；顶部「片段」下拉只留查看与插入（去掉重复的「存为片段」按钮），存盘失败会明说而不是静默</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.9.0" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.9.0" target="_blank" rel="noopener">下载 v1.9.0</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.9.0" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.9.0" target="_blank" rel="noopener">下载 v1.9.0</a>
           </div>
         </div>
       </article>
@@ -2929,8 +2929,8 @@
             <li><b>问「这个库是干嘛的」不再只回一句「共 395 张表」：库级问题、以及大库里没认出具体表名的提问，改成把全库清单（表名 + 表注释）当最小上下文给模型（395 张表约 2.7k tokens，整库的列结构要几十万），能直接讲清业务；同时明确要求它「要写 SQL 先问表名」，不再照着陌生表名编字段。已经递了 SQL 的修复/解释请求仍保持精简，不塞这份清单</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.8.2" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.8.2" target="_blank" rel="noopener">下载 v1.8.2</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.8.2" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.8.2" target="_blank" rel="noopener">下载 v1.8.2</a>
           </div>
         </div>
       </article>
@@ -2949,8 +2949,8 @@
             <li><b>「复制」统一挪到弹窗右下角；建表语句、建库语句、对象详情页新增「插入编辑器」——看完 DDL 想改一改，不必再手动复制粘贴（有 SQL 页签就插到光标处，没有就新开一个脚本页签）；数据视图工具栏「生成 SQL」与「重置」换位，空态提示由「点击右上」改成「点击上方」并接进中英双语</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.8.1" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.8.1" target="_blank" rel="noopener">下载 v1.8.1</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.8.1" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.8.1" target="_blank" rel="noopener">下载 v1.8.1</a>
           </div>
         </div>
       </article>
@@ -2970,8 +2970,8 @@
             <li><b>深色主题下日期 / 时间选择面板不再整块发白：面板底、禁用日期、区间底色、时分秒列都换成了深色</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.8.0" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.8.0" target="_blank" rel="noopener">下载 v1.8.0</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.8.0" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.8.0" target="_blank" rel="noopener">下载 v1.8.0</a>
           </div>
         </div>
       </article>
@@ -2990,8 +2990,8 @@
             <li><b>数据传输第一步等位置的「请选择」占位与同列其他选择器对齐（连接选择器未选中时不再占用前缀位，此前偏右 4px）</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.7.5" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.7.5" target="_blank" rel="noopener">下载 v1.7.5</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.7.5" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.7.5" target="_blank" rel="noopener">下载 v1.7.5</a>
           </div>
         </div>
       </article>
@@ -3013,8 +3013,8 @@
             <li><b>多表对比、对象表单（索引 / 触发器 / 建表）、新建数据库、SQL 结果编辑、数据筛选、质量规则等下拉框，未选中时统一显示「请选择」</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.7.4" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.7.4" target="_blank" rel="noopener">下载 v1.7.4</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.7.4" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.7.4" target="_blank" rel="noopener">下载 v1.7.4</a>
           </div>
         </div>
       </article>
@@ -3033,8 +3033,8 @@
             <li><b>修掉 DB2「清空后导入」失败的老问题</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.7.3" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.7.3" target="_blank" rel="noopener">下载 v1.7.3</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.7.3" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.7.3" target="_blank" rel="noopener">下载 v1.7.3</a>
           </div>
         </div>
       </article>
@@ -3053,8 +3053,8 @@
             <li><b>树上每张表的行数回填提速</b>：从「一张表一次往返」改成一批合成一条语句（95 张表 2.8 秒 → 1.8 秒），碰上大表会自动缩小批量，避免整批超时</li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.7.2" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.7.2" target="_blank" rel="noopener">下载 v1.7.2</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.7.2" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.7.2" target="_blank" rel="noopener">下载 v1.7.2</a>
           </div>
         </div>
       </article>
@@ -3073,8 +3073,8 @@
             <li><b>新建表的 SQL 预览加了可拖动分隔条：上下拖动调高度、双击在最大与还原之间切换、点标题行收起；预览底色也和「编辑表结构」统一了</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.7.1" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.7.1" target="_blank" rel="noopener">下载 v1.7.1</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.7.1" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.7.1" target="_blank" rel="noopener">下载 v1.7.1</a>
           </div>
         </div>
       </article>
@@ -3093,8 +3093,8 @@
             <li><b>连接选择框宽度改为按选中的名称自适应（不再写死 180 / 260px），长名字不截断、短名字不留大片空白；顺带修掉「质量规则」页占位文字灰得看不清，工具栏统一到 12px</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.7.0" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.7.0" target="_blank" rel="noopener">下载 v1.7.0</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.7.0" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.7.0" target="_blank" rel="noopener">下载 v1.7.0</a>
           </div>
         </div>
       </article>
@@ -3113,8 +3113,8 @@
             <li><b>新建表的字段表不再一行三种字号（表头 13px / 纯文本 12px / 输入框 12px），输入框也补上字族继承 —— 不再落回浏览器的 Arial，同一字号下中文看着更小</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.6.8" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.6.8" target="_blank" rel="noopener">下载 v1.6.8</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.6.8" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.6.8" target="_blank" rel="noopener">下载 v1.6.8</a>
           </div>
         </div>
       </article>
@@ -3133,8 +3133,8 @@
             <li><b>Redis / MongoDB / Elasticsearch 的连接对话框现在能填用户名和密码（以前这两个框是藏起来的，开了认证的实例根本连不上），留空即按无认证连接</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.6.7" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.6.7" target="_blank" rel="noopener">下载 v1.6.7</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.6.7" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.6.7" target="_blank" rel="noopener">下载 v1.6.7</a>
           </div>
         </div>
       </article>
@@ -3153,8 +3153,8 @@
             <li><b>更快也更省</b>：启动时重复的请求合并成一次，catalog 探测只对 Doris 发，树重建不再重复校验刚刚确认过的连接</li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.6.6" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.6.6" target="_blank" rel="noopener">下载 v1.6.6</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.6.6" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.6.6" target="_blank" rel="noopener">下载 v1.6.6</a>
           </div>
         </div>
       </article>
@@ -3173,8 +3173,8 @@
             <li><b>连接级失败时先作废整条 SSH 隧道再重连（60 秒限频），避免新连接又被送进那条已经断掉的链路</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.6.5" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.6.5" target="_blank" rel="noopener">下载 v1.6.5</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.6.5" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.6.5" target="_blank" rel="noopener">下载 v1.6.5</a>
           </div>
         </div>
       </article>
@@ -3193,8 +3193,8 @@
             <li><b>失败原因同时写进任务日志</b>：以前空原因连日志都不写，点「详见同步日志」也是一片空白</li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.6.4" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.6.4" target="_blank" rel="noopener">下载 v1.6.4</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.6.4" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.6.4" target="_blank" rel="noopener">下载 v1.6.4</a>
           </div>
         </div>
       </article>
@@ -3213,8 +3213,8 @@
             <li><b>任务记录的过期时间改为按结束时刻计算：跑一小时的任务不会一收尾就查不到</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.6.3" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.6.3" target="_blank" rel="noopener">下载 v1.6.3</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.6.3" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.6.3" target="_blank" rel="noopener">下载 v1.6.3</a>
           </div>
         </div>
       </article>
@@ -3233,8 +3233,8 @@
             <li><b>右上角「检查更新」的图标从向上箭头（看着像上传文件）换成向下取新版，检查中 / 下载中会转圈提示</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.6.2" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.6.2" target="_blank" rel="noopener">下载 v1.6.2</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.6.2" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.6.2" target="_blank" rel="noopener">下载 v1.6.2</a>
           </div>
         </div>
       </article>
@@ -3253,8 +3253,8 @@
             <li><b>SSH 隧道的本地转发端口失效后自动重建（不再把没人监听的端口发给驱动，那会让「网络恢复了还是连不上」拖到 30 分钟）；写失败认出是连接级错误就立刻上抛，不再逐行磨（实测 25 秒断网曾磨了 659 秒）</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.6.1" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.6.1" target="_blank" rel="noopener">下载 v1.6.1</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.6.1" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.6.1" target="_blank" rel="noopener">下载 v1.6.1</a>
           </div>
         </div>
       </article>
@@ -3273,8 +3273,8 @@
             <li><b>浏览器打开的 Web 版保持原来的「后端列目录」浏览方式（浏览器不提供本机绝对路径），桌面版不再需要它</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.6.0" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.6.0" target="_blank" rel="noopener">下载 v1.6.0</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.6.0" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.6.0" target="_blank" rel="noopener">下载 v1.6.0</a>
           </div>
         </div>
       </article>
@@ -3295,8 +3295,8 @@
             <li><b>「转储 SQL 文件」「运行 SQL 文件」弹窗不再一打开按钮就是灰的：任务状态初值被写成了「运行中」，现在只有真正跑任务时才禁用；「运行 SQL 文件」执行成功后也会正常刷新左侧库节点</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.5.6" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.5.6" target="_blank" rel="noopener">下载 v1.5.6</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.5.6" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.5.6" target="_blank" rel="noopener">下载 v1.5.6</a>
           </div>
         </div>
       </article>
@@ -3312,11 +3312,11 @@
           <ul class="rel-notes">
             <li><b>「增量 / 合并 / 设了每表行数上限」的同步收尾不再比较行数、也不再清空重传目标表 —— 过去一判「不一致」就先 truncate 再灌，等于替用户删掉目标端已有的历史数据</b></li>
             <li><b>「传输数」改成只在一个地方记账（INSERT / upsert / 快速装载各记一次，引擎层不再重复累加）：与「读取数」同口径，不再偏高，也不再出现读取一路涨、传输恒为 0</b></li>
-            <li><b>同步读页按「实际拿回的行数」推进（读侧少给几行也不会跳过没读到的数据），DBMIND_SYNC_PAGE_ROWS 在链路抖动缩页后能自己爬回设定值；日志里写明「同时搬 N 张表（自动 / 界面设置）」，结果卡上的大数字也不再挤在一起</b></li>
+            <li><b>同步读页按「实际拿回的行数」推进（读侧少给几行也不会跳过没读到的数据），DEVX_SYNC_PAGE_ROWS 在链路抖动缩页后能自己爬回设定值；日志里写明「同时搬 N 张表（自动 / 界面设置）」，结果卡上的大数字也不再挤在一起</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.5.5" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.5.5" target="_blank" rel="noopener">下载 v1.5.5</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.5.5" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.5.5" target="_blank" rel="noopener">下载 v1.5.5</a>
           </div>
         </div>
       </article>
@@ -3335,8 +3335,8 @@
             <li><b>点「重新同步失败对象」时读取数 / 传输数 / 失败数归零，不再挂着上一趟的 8637 万</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.5.4" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.5.4" target="_blank" rel="noopener">下载 v1.5.4</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.5.4" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.5.4" target="_blank" rel="noopener">下载 v1.5.4</a>
           </div>
         </div>
       </article>
@@ -3355,8 +3355,8 @@
             <li><b>失败却没返回原因时显示「未返回原因（详见同步日志）」，不再是空白格</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.5.3" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.5.3" target="_blank" rel="noopener">下载 v1.5.3</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.5.3" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.5.3" target="_blank" rel="noopener">下载 v1.5.3</a>
           </div>
         </div>
       </article>
@@ -3373,8 +3373,8 @@
             <li><b>传输数不再恒为 0</b>：以前只有收尾才一次性补齐，运行中看着像「只读不写」；现在每批真落库就累加，两阶段 upsert 的更新行也计入</li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.5.2" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.5.2" target="_blank" rel="noopener">下载 v1.5.2</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.5.2" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.5.2" target="_blank" rel="noopener">下载 v1.5.2</a>
           </div>
         </div>
       </article>
@@ -3394,8 +3394,8 @@
             <li><b>重传失败有原因</b>：重传本身报错时日志会写「表 X：重传失败：…」，不再只报一个差额</li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.5.1" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.5.1" target="_blank" rel="noopener">下载 v1.5.1</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.5.1" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.5.1" target="_blank" rel="noopener">下载 v1.5.1</a>
           </div>
         </div>
       </article>
@@ -3415,8 +3415,8 @@
             <li><b>进度更清楚</b>：同步进度卡加「已传输对象」，和「对象总数」并排，几百张表搬到第几张一眼看得出</li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.5.0" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.5.0" target="_blank" rel="noopener">下载 v1.5.0</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.5.0" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.5.0" target="_blank" rel="noopener">下载 v1.5.0</a>
           </div>
         </div>
       </article>
@@ -3437,8 +3437,8 @@
             <li><b>任务中心的同步标题</b>：两端库名相同时压成「A → C / 库」，不再出现两个名字完全一样、分不清谁是谁的任务</li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.4.0" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.4.0" target="_blank" rel="noopener">下载 v1.4.0</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.4.0" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.4.0" target="_blank" rel="noopener">下载 v1.4.0</a>
           </div>
         </div>
       </article>
@@ -3457,8 +3457,8 @@
             <li><b>同步日志的「已写 N 秒，继续等待」带上表名，多表并行时能分清是哪一张在等</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.3.4" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.3.4" target="_blank" rel="noopener">下载 v1.3.4</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.3.4" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.3.4" target="_blank" rel="noopener">下载 v1.3.4</a>
           </div>
         </div>
       </article>
@@ -3477,8 +3477,8 @@
             <li><b>同步日志的「已写 N 秒，继续等待」带上表名，多表并行时能分清是哪一张在等</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.3.3" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.3.3" target="_blank" rel="noopener">下载 v1.3.3</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.3.3" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.3.3" target="_blank" rel="noopener">下载 v1.3.3</a>
           </div>
         </div>
       </article>
@@ -3497,8 +3497,8 @@
             <li><b>断网重连后，元数据与写语句的失败会被认成链路级错误：自动重连并整表重跑，而不再把这张表直接判失败（那会让整个事务里已写的行一起消失）</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.3.2" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.3.2" target="_blank" rel="noopener">下载 v1.3.2</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.3.2" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.3.2" target="_blank" rel="noopener">下载 v1.3.2</a>
           </div>
         </div>
       </article>
@@ -3517,8 +3517,8 @@
             <li><b>同步的写会话在事务中不再被会话配额回收（以前批与批的空档可能被关掉，几万行随事务回滚、任务却算成功）；万一撞上「会话不存在」，现在会自动重连并整表重跑，而不是把这张表判失败</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.3.1" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.3.1" target="_blank" rel="noopener">下载 v1.3.1</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.3.1" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.3.1" target="_blank" rel="noopener">下载 v1.3.1</a>
           </div>
         </div>
       </article>
@@ -3540,8 +3540,8 @@
             <li><b>修复同步进度卡上 MB/s 恒为 0（补上读侧字节计数）；一段结束时不再丢弃已经读回的下一页，同一个游标不会被读两遍</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.3.0" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.3.0" target="_blank" rel="noopener">下载 v1.3.0</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.3.0" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.3.0" target="_blank" rel="noopener">下载 v1.3.0</a>
           </div>
         </div>
       </article>
@@ -3561,8 +3561,8 @@
             <li><b>修复同步进度「数字越蹦越小」</b>：状态轮询改成串行、同一任务只保留一个在途请求，运行中「读取数 / 传输数」只增不减</li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.58" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.58" target="_blank" rel="noopener">下载 v1.2.58</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.2.58" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.2.58" target="_blank" rel="noopener">下载 v1.2.58</a>
           </div>
         </div>
       </article>
@@ -3581,8 +3581,8 @@
             <li><b>到这一步，同步选项里三个数字都是「显示实际生效值、可直接改」：并发表数、每批行数、超时时间</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.57" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.57" target="_blank" rel="noopener">下载 v1.2.57</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.2.57" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.2.57" target="_blank" rel="noopener">下载 v1.2.57</a>
           </div>
         </div>
       </article>
@@ -3603,8 +3603,8 @@
             <li><b>建索引这类 DDL 的上限从 180 秒放宽到 300 秒（千万行的表建二级索引，三分钟是常态；失败仍按「N 个索引未建」报出并可手工补）</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.56" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.56" target="_blank" rel="noopener">下载 v1.2.56</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.2.56" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.2.56" target="_blank" rel="noopener">下载 v1.2.56</a>
           </div>
         </div>
       </article>
@@ -3625,8 +3625,8 @@
             <li><b>任务第一行日志会写「每批最多 N 行」，界面填的值有没有生效一眼可验</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.55" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.55" target="_blank" rel="noopener">下载 v1.2.55</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.2.55" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.2.55" target="_blank" rel="noopener">下载 v1.2.55</a>
           </div>
         </div>
       </article>
@@ -3646,8 +3646,8 @@
             <li><b>与 1.2.53 配套</b>：单条 INSERT、整页写入、upsert flush 都已是探活式等待，慢不等于断</li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.54" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.54" target="_blank" rel="noopener">下载 v1.2.54</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.2.54" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.2.54" target="_blank" rel="noopener">下载 v1.2.54</a>
           </div>
         </div>
       </article>
@@ -3667,8 +3667,8 @@
             <li><b>upsert 的更新发送（flush）同样改成探活式等待，不再到点就判「发送超时」</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.53" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.53" target="_blank" rel="noopener">下载 v1.2.53</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.2.53" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.2.53" target="_blank" rel="noopener">下载 v1.2.53</a>
           </div>
         </div>
       </article>
@@ -3688,8 +3688,8 @@
             <li><b>慢语句期间界面日志不再出现「写入中断 / 自动换连接重跑」，只有真断（探活不通）才会走到那条路径，且原因会写清「探活不通」而不是「可能半开」</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.52" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.52" target="_blank" rel="noopener">下载 v1.2.52</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.2.52" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.2.52" target="_blank" rel="noopener">下载 v1.2.52</a>
           </div>
         </div>
       </article>
@@ -3712,8 +3712,8 @@
             <li><b>界面细节</b>：进度卡的「对象总数」在还没数完时不再显示 -1；点「停止」后强制结束的说明简化成一句结论（细节进文件日志）</li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.51" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.51" target="_blank" rel="noopener">下载 v1.2.51</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.2.51" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.2.51" target="_blank" rel="noopener">下载 v1.2.51</a>
           </div>
         </div>
       </article>
@@ -3737,8 +3737,8 @@
             <li><b>数据治理「查看错误数据」在 SQL Server 上报 'offset' 附近有语法错误：违规明细分页补上 order by (select null)；同时修掉 Oracle / DB2 上违规总数恒显示「未知」，以及质量分析在 Oracle / DB2 上逐行规则全部报「取数失败」的列名大小写问题</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.50" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.50" target="_blank" rel="noopener">下载 v1.2.50</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.2.50" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.2.50" target="_blank" rel="noopener">下载 v1.2.50</a>
           </div>
         </div>
       </article>
@@ -3753,14 +3753,14 @@
           </div>
           <ul class="rel-notes">
             <li><b>没主键也没唯一索引的表，现在也能「传一段、落盘一段」：中途断连只重跑当前这一小段，不再整片从头重扫（380 万行的表断一次过去要白等几十分钟）</b></li>
-            <li><b>这类表的行窗口分片默认开启</b>：不用再手动设 DBMIND_SYNC_WINDOW=1，整库 351 张表（含十几张百万级无键表）实测一次跑通、失败 0</li>
+            <li><b>这类表的行窗口分片默认开启</b>：不用再手动设 DEVX_SYNC_WINDOW=1，整库 351 张表（含十几张百万级无键表）实测一次跑通、失败 0</li>
             <li><b>修掉无键表在分片边界越界读取导致的崩溃</b></li>
-            <li><b>一页读 60 秒没回来会自动把页缩小（最低 500 行，约 80 KB），丢包链路上不再整表重跑；想固定页大小用 DBMIND_SYNC_PAGE_ROWS</b></li>
+            <li><b>一页读 60 秒没回来会自动把页缩小（最低 500 行，约 80 KB），丢包链路上不再整表重跑；想固定页大小用 DEVX_SYNC_PAGE_ROWS</b></li>
             <li><b>目标端的建表 / 清空改用一条专用连接：以前每张表各开一条，6 张表并发就把连接的并发上限占满，日志刷「等待可用连接超时」，删表重建失败后降级、灌数也跟着失败（真机整库 112 张表行数对不上）</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.49" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.49" target="_blank" rel="noopener">下载 v1.2.49</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.2.49" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.2.49" target="_blank" rel="noopener">下载 v1.2.49</a>
           </div>
         </div>
       </article>
@@ -3777,7 +3777,7 @@
             <li><b>整库同步收尾逐表对账</b>：源表数一遍行数、目标表再数一遍，不一致就清空重传一次 —— 「源有什么、目标就得有什么」不用再靠人盯</li>
             <li><b>大表先跑</b>：按源表体积从大到小调度，不再出现「最后只剩一张大表、8 路并发退化成单流」的整库拖尾</li>
             <li><b>没主键的表也能快</b>：源表上有唯一索引就拿它当翻页游标，深翻页的 O(N²) 变成「每页只扫本页」</li>
-            <li><b>既没主键也没唯一索引的表</b>：按行号切成多段并发拉（DBMIND_SYNC_WINDOW=1 开启），不再单流翻到底</li>
+            <li><b>既没主键也没唯一索引的表</b>：按行号切成多段并发拉（DEVX_SYNC_WINDOW=1 开启），不再单流翻到底</li>
             <li><b>覆盖式同步按源重建目标表</b>：字符集、长度、唯一索引全部对齐，不再一天攒出几千行「写入失败」；重建失败时退回「保留结构 + 清空灌数」并写明原因</li>
             <li><b>建索引合并成一条 ALTER（MySQL / MariaDB）：1 亿行的表 6 个索引只扫一遍，失败再退回逐条建</b></li>
             <li><b>断连时单条 INSERT 上限自动减半（32KB 起）：绕过「上行报文过 60KB 就被丢、19 秒后连接重置」的链路黑洞，健康链路不受影响</b></li>
@@ -3787,8 +3787,8 @@
             <li><b>进度数字只增不减</b>：「传输数」不再超过「读取数」，断连重跑时也不会往回跳</li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.48" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.48" target="_blank" rel="noopener">下载 v1.2.48</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.2.48" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.2.48" target="_blank" rel="noopener">下载 v1.2.48</a>
           </div>
         </div>
       </article>
@@ -3807,11 +3807,11 @@
             <li><b>多表并发时自动关闭预取</b>：在途流翻倍会把丢包链路拖成整体退避（实测两表同开从 3 万掉到 7 千）；单表、或收尾只剩一张表时自动打开</li>
             <li><b>每张表同步完打一条「耗时画像」：读/写/合计各多少秒、几路并发、页多大——瓶颈在读还是写一眼可见</b></li>
             <li><b>新增目标端写入参数检查</b>：innodb_buffer_pool_size 过小、innodb_io_capacity 过低、flush_log_at_trx_commit=1 会在任务日志里点名，并给出建议值</li>
-            <li><b>新增两个调优逃生阀</b>：DBMIND_SYNC_NO_PREFETCH=1 关读预取，DBMIND_SYNC_STMT_CAP（字节）改单条 INSERT 上限</li>
+            <li><b>新增两个调优逃生阀</b>：DEVX_SYNC_NO_PREFETCH=1 关读预取，DEVX_SYNC_STMT_CAP（字节）改单条 INSERT 上限</li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.47" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.47" target="_blank" rel="noopener">下载 v1.2.47</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.2.47" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.2.47" target="_blank" rel="noopener">下载 v1.2.47</a>
           </div>
         </div>
       </article>
@@ -3833,8 +3833,8 @@
             <li><b>修复</b>：任务日志只留 200 行，「详见任务日志」指向的失败原因早已挤出；上限提到 2000 行</li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.46" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.46" target="_blank" rel="noopener">下载 v1.2.46</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.2.46" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.2.46" target="_blank" rel="noopener">下载 v1.2.46</a>
           </div>
         </div>
       </article>
@@ -3855,8 +3855,8 @@
             <li><b>二进制（BLOB / BYTEA）读取加了双层预算：单值 8 MiB、整页 64 MiB，超出的值降级成「长度 + 预览」，不会再被「500 行 × 8 MiB」这类结果把宿主和内核一起撑爆</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.45" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.45" target="_blank" rel="noopener">下载 v1.2.45</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.2.45" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.2.45" target="_blank" rel="noopener">下载 v1.2.45</a>
           </div>
         </div>
       </article>
@@ -3877,8 +3877,8 @@
             <li><b>会话预算日志的措辞改准</b>：方言声明值是「单表独享时的写路数」，不是整个任务的连接上限</li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.44" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.44" target="_blank" rel="noopener">下载 v1.2.44</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.2.44" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.2.44" target="_blank" rel="noopener">下载 v1.2.44</a>
           </div>
         </div>
       </article>
@@ -3899,8 +3899,8 @@
             <li><b>各类型连接的默认读取超时从「永不超时」改成 600 秒：目标端把连接半开（RDS 踢连接、中间设备静默丢包）时会自己报错，不再不写也不失败</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.43" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.43" target="_blank" rel="noopener">下载 v1.2.43</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.2.43" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.2.43" target="_blank" rel="noopener">下载 v1.2.43</a>
           </div>
         </div>
       </article>
@@ -3921,8 +3921,8 @@
             <li><b>源表的唯一索引在目标端不再被建成普通索引（唯一约束与原表保持一致）</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.42" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.42" target="_blank" rel="noopener">下载 v1.2.42</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.2.42" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.2.42" target="_blank" rel="noopener">下载 v1.2.42</a>
           </div>
         </div>
       </article>
@@ -3943,8 +3943,8 @@
             <li><b>打开 H2 表结构不再误报「改了 3 处」（INTEGER 不再被拼成 integer(32,0)）</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.41" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.41" target="_blank" rel="noopener">下载 v1.2.41</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.2.41" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.2.41" target="_blank" rel="noopener">下载 v1.2.41</a>
           </div>
         </div>
       </article>
@@ -3964,8 +3964,8 @@
             <li><b>同步与对比的小优化</b>：小表对比直接在内存里做哈希（不落临时文件）；upsert 对空目标表改用 limit 1 探测；分页行数按实际行宽自动调整</li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.40" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.40" target="_blank" rel="noopener">下载 v1.2.40</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.2.40" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.2.40" target="_blank" rel="noopener">下载 v1.2.40</a>
           </div>
         </div>
       </article>
@@ -3985,8 +3985,8 @@
             <li><b>修复无分号拆分把建表末尾的 COMMENT 切成两条语句（ClickHouse 会报 failed at position 1），MySQL 的 COMMENT='…' 表选项同办</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.39" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.39" target="_blank" rel="noopener">下载 v1.2.39</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.2.39" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.2.39" target="_blank" rel="noopener">下载 v1.2.39</a>
           </div>
         </div>
       </article>
@@ -4006,8 +4006,8 @@
             <li><b>表头类型图标下移 1px，与字段名基线对齐</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.38" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.38" target="_blank" rel="noopener">下载 v1.2.38</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.2.38" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.2.38" target="_blank" rel="noopener">下载 v1.2.38</a>
           </div>
         </div>
       </article>
@@ -4027,8 +4027,8 @@
             <li><b>结果表格按字段类型对齐</b>：数字与日期靠右、布尔居中、文本靠左；排序箭头常显并提亮，表头文字与分隔线做光学居中</li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.37" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.37" target="_blank" rel="noopener">下载 v1.2.37</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.2.37" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.2.37" target="_blank" rel="noopener">下载 v1.2.37</a>
           </div>
         </div>
       </article>
@@ -4049,8 +4049,8 @@
             <li><b>结果集就地编辑</b>：标识符按各库规范加引号（中文列名、保留字不再报错），字符串按方言转义（MySQL / ClickHouse 里的反斜杠不再被吃掉）</li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.36" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.36" target="_blank" rel="noopener">下载 v1.2.36</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.2.36" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.2.36" target="_blank" rel="noopener">下载 v1.2.36</a>
           </div>
         </div>
       </article>
@@ -4069,8 +4069,8 @@
             <li><b>连接与导入</b>：重新展开已打开的连接前会先校验，连不上立即提示并收起；文件导入按目标列类型写值（Derby 数值列不再失败），Derby 表可重命名；Oracle / DM 的搜索与 ER 图按模式查询，不再枚举全部模式</li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.35" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.35" target="_blank" rel="noopener">下载 v1.2.35</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.2.35" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.2.35" target="_blank" rel="noopener">下载 v1.2.35</a>
           </div>
         </div>
       </article>
@@ -4091,8 +4091,8 @@
             <li><b>空库名的 JDBC URL 更干净：MySQL / Doris / ClickHouse 不再拖尾斜杠，PostgreSQL / Kingbase 保留（驱动语法要求）</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.34" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.34" target="_blank" rel="noopener">下载 v1.2.34</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.2.34" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.2.34" target="_blank" rel="noopener">下载 v1.2.34</a>
           </div>
         </div>
       </article>
@@ -4113,8 +4113,8 @@
             <li><b>NoSQL 的占位库 (default) 在 SQL 编辑器里显示为「默认」</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.33" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.33" target="_blank" rel="noopener">下载 v1.2.33</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.2.33" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.2.33" target="_blank" rel="noopener">下载 v1.2.33</a>
           </div>
         </div>
       </article>
@@ -4135,8 +4135,8 @@
             <li><b>修好框线的两处判定</b>：光标停在末条语句之后的空行、或文首空行上时框线不再消失（语句末尾的分号此前被算进了「间隔」里）</li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.32" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.32" target="_blank" rel="noopener">下载 v1.2.32</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.2.32" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.2.32" target="_blank" rel="noopener">下载 v1.2.32</a>
           </div>
         </div>
       </article>
@@ -4157,8 +4157,8 @@
             <li><b>清单页排版与表数据页对齐</b>：表头不加粗、四周留白一致，列多到横向滚动时操作列固定在最右；顺手修掉两处显示问题（MySQL 视图的「注释」列显示成 VIEW、引擎 MergeTree 显示成 Merge ree）</li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.31" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.31" target="_blank" rel="noopener">下载 v1.2.31</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.2.31" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.2.31" target="_blank" rel="noopener">下载 v1.2.31</a>
           </div>
         </div>
       </article>
@@ -4179,8 +4179,8 @@
             <li><b>修复编辑表结构 / 树展开等元数据调用在首次之后无限排队、30 秒超时的问题（内嵌 agent 的会话锁泄漏）</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.30" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.30" target="_blank" rel="noopener">下载 v1.2.30</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.2.30" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.2.30" target="_blank" rel="noopener">下载 v1.2.30</a>
           </div>
         </div>
       </article>
@@ -4199,8 +4199,8 @@
             <li><b>一批「长任务」不再与用户的元数据请求挤同一条数据库连接：导出、备份、数据传输、数据对比、AI 试跑、质量巡检、治理扫描、行数回填现在各走独立连接 —— 树里多库展开或跑大任务时，编辑表结构 / 树展开不再排在几十条重查询后面转半天，然后报 30 秒超时</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.29" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.29" target="_blank" rel="noopener">下载 v1.2.29</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.2.29" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.2.29" target="_blank" rel="noopener">下载 v1.2.29</a>
           </div>
         </div>
       </article>
@@ -4219,8 +4219,8 @@
             <li><b>编辑表结构页也挂上只读 / 生产环境的常驻提示条（与用户管理页同一形态）：只读连接或标注为生产的库，进页面就知道保存会被拦下，而不是改完点「保存修改」才被拒</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.28" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.28" target="_blank" rel="noopener">下载 v1.2.28</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.2.28" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.2.28" target="_blank" rel="noopener">下载 v1.2.28</a>
           </div>
         </div>
       </article>
@@ -4241,8 +4241,8 @@
             <li><b>PostgreSQL / KingbaseES 的用户详情以前打不开（详情查询里的字符串拼接与判空函数是从 SQL Server 抄来的），现在能正常查看；元数据清单去掉 5000 条的人为上限（撞上引擎硬顶时树上显示 5000+，不再装作完整），打开数据库会后台预热最近用过的连接</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.27" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.27" target="_blank" rel="noopener">下载 v1.2.27</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.2.27" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.2.27" target="_blank" rel="noopener">下载 v1.2.27</a>
           </div>
         </div>
       </article>
@@ -4261,8 +4261,8 @@
             <li><b>导入与导出</b>：xlsx 内部条目超限会明确报错（以前会把整张表的文本单元格静默变空）；导出的文件名在 Windows 上也规避了结尾的点/空格与 CON、NUL 这类保留名</li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.26" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.26" target="_blank" rel="noopener">下载 v1.2.26</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.2.26" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.2.26" target="_blank" rel="noopener">下载 v1.2.26</a>
           </div>
         </div>
       </article>
@@ -4281,8 +4281,8 @@
             <li><b>一轮前后端巡检修复</b>：备份下载改流式（大 dump 不再吃光内存）、备份与还原的子进程可被取消（取消会连子进程一起杀掉）、SQL Server 建库名与同步/对比的表名按方言加引号（保留字表名不再语法错）、导出中关掉 SQL 页签不再残留任务、切换知识库或比对表时列清单不再串数据、刷新失败不再误报成功</li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.25" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.25" target="_blank" rel="noopener">下载 v1.2.25</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.2.25" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.2.25" target="_blank" rel="noopener">下载 v1.2.25</a>
           </div>
         </div>
       </article>
@@ -4301,8 +4301,8 @@
             <li><b>「数据视图表格」扩到表数据 / NoSQL / SQL 结果三处，并改成整页跟随——表格、底栏耗时与总条数、分页、工具条一起变</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.24" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.24" target="_blank" rel="noopener">下载 v1.2.24</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.2.24" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.2.24" target="_blank" rel="noopener">下载 v1.2.24</a>
           </div>
         </div>
       </article>
@@ -4321,8 +4321,8 @@
             <li><b>精简一批提示</b>：关闭窗口只问「退出应用，还是最小化到托盘？」，更新提示按钮改为「不再提示此版本」，去掉几处多余的说明文字</li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.23" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.23" target="_blank" rel="noopener">下载 v1.2.23</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.2.23" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.2.23" target="_blank" rel="noopener">下载 v1.2.23</a>
           </div>
         </div>
       </article>
@@ -4344,8 +4344,8 @@
             <li><b>一轮前后端体检</b>：修掉 1 处功能损坏、2 处「静默假成功 / 丢数据」、4 处串数据（不同表 / 库之间的状态互相污染），以及发版脚本的错位问题</li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.22" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.22" target="_blank" rel="noopener">下载 v1.2.22</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.2.22" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.2.22" target="_blank" rel="noopener">下载 v1.2.22</a>
           </div>
         </div>
       </article>
@@ -4359,14 +4359,14 @@
             <span class="rel-date">2026-10-13</span>
           </div>
           <ul class="rel-notes">
-            <li><b>mac 在线更新后自动打开是白屏：修掉了根因 —— 更新后重启的实例只要端口上"有人应答"就直接复用那个内核，既不比对版本、也不确认它那一刻还活着；而更新脚本恰好同时把旧内核关掉，于是窗口指向了一个已经没人监听的端口（macOS 的 WebView 加载失败时什么都不画，Windows 会画一张错误页，所以只有 mac 表现为纯白）。现在复用前先比对版本、并确认确实可用，不可用就自己起一个内核；顺带修掉 mac/Linux 上残留内核清不掉（进程名写死 .exe）与启动就绪超时没有任何日志（新增 ~/.dbmind/logs/shell.log）</b></li>
+            <li><b>mac 在线更新后自动打开是白屏：修掉了根因 —— 更新后重启的实例只要端口上"有人应答"就直接复用那个内核，既不比对版本、也不确认它那一刻还活着；而更新脚本恰好同时把旧内核关掉，于是窗口指向了一个已经没人监听的端口（macOS 的 WebView 加载失败时什么都不画，Windows 会画一张错误页，所以只有 mac 表现为纯白）。现在复用前先比对版本、并确认确实可用，不可用就自己起一个内核；顺带修掉 mac/Linux 上残留内核清不掉（进程名写死 .exe）与启动就绪超时没有任何日志（新增 ~/.devx/logs/shell.log）</b></li>
             <li><b>mac 更新安装更稳</b>：应用若是在镜像窗口里直接运行（没拖进「应用程序」），不再尝试原地覆盖 —— 那等于往只读卷写，就算侥幸成功也没意义（下次还从那位置启动）；覆盖后会校验前端资源确实落地再重启；并修掉"更新完软件像是没了"（兜底打开的是已被删除的安装镜像）</li>
             <li><b>「关于」页版本说明</b>：修折叠头的「当前版本」不跟着发版走（仍显示上一版号）；修版本要点超过 12 条时后面的永远不显示（v1.2.20 有 14 条）；清理词典里 99 个重复键（同一版本存在两套要点）</li>
             <li><b>官网版本页与关于页的文案</b>：同步脚本现在会直接发布官网（不再只是提示 —— "改好源文件 ≠ 线上更新"已经漏过两次）；发布前先对齐远端分支，避免本地落后时永远推不上去；网页与关于页不再出现字面  与反引号（markdown 装饰泄漏）</li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.21" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.21" target="_blank" rel="noopener">下载 v1.2.21</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.2.21" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.2.21" target="_blank" rel="noopener">下载 v1.2.21</a>
           </div>
         </div>
       </article>
@@ -4396,8 +4396,8 @@
             <li><b>一批稳定性修复</b>：设置页每次打开都会因一个不存在的函数中断后续加载（驱动列表 / 通知 / 知识库 / 快捷键因此是空的）、词典缺键与重复键、定时器在页面重挂后叠加、切表时字段可能串到另一张表、可增删列表的行状态串位、后台读取协程异常时不再误报「成功」</li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.20" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.20" target="_blank" rel="noopener">下载 v1.2.20</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.2.20" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.2.20" target="_blank" rel="noopener">下载 v1.2.20</a>
           </div>
         </div>
       </article>
@@ -4417,8 +4417,8 @@
             <li><b>设置 → 通用 → 界面尺寸新增「TAB 栏文字（工作区页签）」：工作区那排页签（如「脚本 1 ×」）的字号从此跟随设置，改完立即生效、不需要重启</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.19" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.19" target="_blank" rel="noopener">下载 v1.2.19</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.2.19" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.2.19" target="_blank" rel="noopener">下载 v1.2.19</a>
           </div>
         </div>
       </article>
@@ -4438,8 +4438,8 @@
             <li><b>顺手修掉几处小毛病</b>：字段表选中态只剩一种样式（首行不再看起来像被选中）、注释格输入框底色与旁边一致、字段表头不再夹带 SQL 英文、在线更新的确认框改成「说明在前、问句在后」并去掉「打开所在文件夹」按钮</li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.18" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.18" target="_blank" rel="noopener">下载 v1.2.18</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.2.18" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.2.18" target="_blank" rel="noopener">下载 v1.2.18</a>
           </div>
         </div>
       </article>
@@ -4459,8 +4459,8 @@
             <li><b>新建表</b>：字段「注释」支持双击或点按钮打开多行编辑框（与编辑表一致）；数据源修复 —— 达梦与 H2 的列注释此前读不到（注释格永远是空的）、达梦不再显示一个永远勾不上的自增勾选框、MySQL 的 DEFAULT NULL 正确回显成「默认 NULL」；顺带去掉字段表头里夹带的 SQL 英文（分桶列 / 排序键 / 分区键），在线更新去掉「打开所在文件夹」按钮</li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.17" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.17" target="_blank" rel="noopener">下载 v1.2.17</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.2.17" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.2.17" target="_blank" rel="noopener">下载 v1.2.17</a>
           </div>
         </div>
       </article>
@@ -4482,8 +4482,8 @@
             <li><b>首页「快速开始」的连接名字字号与右列「常用操作」拉平</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.16" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.16" target="_blank" rel="noopener">下载 v1.2.16</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.2.16" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.2.16" target="_blank" rel="noopener">下载 v1.2.16</a>
           </div>
         </div>
       </article>
@@ -4505,8 +4505,8 @@
             <li><b>顶栏的语言钮（中 / EN）不再加粗，和旁边的图标一样重</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.15" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.15" target="_blank" rel="noopener">下载 v1.2.15</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.2.15" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.2.15" target="_blank" rel="noopener">下载 v1.2.15</a>
           </div>
         </div>
       </article>
@@ -4525,8 +4525,8 @@
             <li><b>分页器的「200 条/页」与跳页输入框也一并跟随 —— 不再出现表格字变大、旁边的字还是小字</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.14" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.14" target="_blank" rel="noopener">下载 v1.2.14</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.2.14" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.2.14" target="_blank" rel="noopener">下载 v1.2.14</a>
           </div>
         </div>
       </article>
@@ -4550,8 +4550,8 @@
             <li><b>修复「脚本页签偶发一片空白」</b>：Monaco 加载失败后不再被永久缓存，并给出可操作提示</li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.13" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.13" target="_blank" rel="noopener">下载 v1.2.13</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.2.13" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.2.13" target="_blank" rel="noopener">下载 v1.2.13</a>
           </div>
         </div>
       </article>
@@ -4571,8 +4571,8 @@
             <li><b>macOS 更新后不再需要手动放行</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.12" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.12" target="_blank" rel="noopener">下载 v1.2.12</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.2.12" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.2.12" target="_blank" rel="noopener">下载 v1.2.12</a>
           </div>
         </div>
       </article>
@@ -4592,8 +4592,8 @@
             <li><b>安装包没成功落地时会说清原因</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.11" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.11" target="_blank" rel="noopener">下载 v1.2.11</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.2.11" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.2.11" target="_blank" rel="noopener">下载 v1.2.11</a>
           </div>
         </div>
       </article>
@@ -4613,8 +4613,8 @@
             <li><b>打包流水线提速（后续版本发布更快）</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.10" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.10" target="_blank" rel="noopener">下载 v1.2.10</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.2.10" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.2.10" target="_blank" rel="noopener">下载 v1.2.10</a>
           </div>
         </div>
       </article>
@@ -4634,8 +4634,8 @@
             <li><b>页签只显示表名 / 对象名，连接与库名收进悬浮提示</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.9" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.9" target="_blank" rel="noopener">下载 v1.2.9</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.2.9" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.2.9" target="_blank" rel="noopener">下载 v1.2.9</a>
           </div>
         </div>
       </article>
@@ -4656,8 +4656,8 @@
             <li><b>macOS 安装窗口居中，说明书那行文件名不再被裁掉</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.8" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.8" target="_blank" rel="noopener">下载 v1.2.8</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.2.8" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.2.8" target="_blank" rel="noopener">下载 v1.2.8</a>
           </div>
         </div>
       </article>
@@ -4676,8 +4676,8 @@
             <li><b>两条完全不弹提示的安装方式</b>：curl 下载、Homebrew --no-quarantine</li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.7" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.7" target="_blank" rel="noopener">下载 v1.2.7</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.2.7" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.2.7" target="_blank" rel="noopener">下载 v1.2.7</a>
           </div>
         </div>
       </article>
@@ -4696,8 +4696,8 @@
             <li><b>全屏时左上角不再空一块</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.6" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.6" target="_blank" rel="noopener">下载 v1.2.6</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.2.6" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.2.6" target="_blank" rel="noopener">下载 v1.2.6</a>
           </div>
         </div>
       </article>
@@ -4716,8 +4716,8 @@
             <li><b>全屏不再留白</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.5" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.5" target="_blank" rel="noopener">下载 v1.2.5</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.2.5" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.2.5" target="_blank" rel="noopener">下载 v1.2.5</a>
           </div>
         </div>
       </article>
@@ -4736,8 +4736,8 @@
             <li><b>恢复系统红绿灯，修掉「没有标题栏也关不掉」</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.4" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.4" target="_blank" rel="noopener">下载 v1.2.4</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.2.4" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.2.4" target="_blank" rel="noopener">下载 v1.2.4</a>
           </div>
         </div>
       </article>
@@ -4755,8 +4755,8 @@
             <li><b>重做 macOS 安装界面</b>：正经的「拖进应用程序」（App 代码未动）</li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.3" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.3" target="_blank" rel="noopener">下载 v1.2.3</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.2.3" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.2.3" target="_blank" rel="noopener">下载 v1.2.3</a>
           </div>
         </div>
       </article>
@@ -4775,8 +4775,8 @@
             <li><b>macOS 安装界面重做</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.2" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.2" target="_blank" rel="noopener">下载 v1.2.2</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.2.2" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.2.2" target="_blank" rel="noopener">下载 v1.2.2</a>
           </div>
         </div>
       </article>
@@ -4795,8 +4795,8 @@
             <li><b>macOS 图标按 Apple 规范重做</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.1" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.1" target="_blank" rel="noopener">下载 v1.2.1</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.2.1" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.2.1" target="_blank" rel="noopener">下载 v1.2.1</a>
           </div>
         </div>
       </article>
@@ -4816,8 +4816,8 @@
             <li><b>表头更清晰，光标统一成手型</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.0" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.2.0" target="_blank" rel="noopener">下载 v1.2.0</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.2.0" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.2.0" target="_blank" rel="noopener">下载 v1.2.0</a>
           </div>
         </div>
       </article>
@@ -4857,8 +4857,8 @@
             <li><b>结果表格滚动不再闪白条</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.1.0" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.1.0" target="_blank" rel="noopener">下载 v1.1.0</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.1.0" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.1.0" target="_blank" rel="noopener">下载 v1.1.0</a>
           </div>
         </div>
       </article>
@@ -4877,8 +4877,8 @@
             <li><b>兜底</b>：30 分钟自动结束，日志记下停在哪一步</li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.0.4" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.0.4" target="_blank" rel="noopener">下载 v1.0.4</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.0.4" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.0.4" target="_blank" rel="noopener">下载 v1.0.4</a>
           </div>
         </div>
       </article>
@@ -4899,8 +4899,8 @@
             <li><b>关键字「前换行」不再多断一行</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.0.3" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.0.3" target="_blank" rel="noopener">下载 v1.0.3</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.0.3" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.0.3" target="_blank" rel="noopener">下载 v1.0.3</a>
           </div>
         </div>
       </article>
@@ -4922,8 +4922,8 @@
             <li><b>首页恢复 KPI（总连接数 / 已连接数 / 连接类型）；驱动下载显示实时进度</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.0.2" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.0.2" target="_blank" rel="noopener">下载 v1.0.2</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.0.2" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.0.2" target="_blank" rel="noopener">下载 v1.0.2</a>
           </div>
         </div>
       </article>
@@ -4944,8 +4944,8 @@
             <li><b>「关于」页新增目录说明</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-primary" href="https://github.com/rick-works/dbmind/releases/tag/v1.0.1" target="_blank" rel="noopener">发布说明</a>
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.0.1" target="_blank" rel="noopener">下载 v1.0.1</a>
+            <a class="btn btn-primary" href="https://github.com/rick-works/devx/releases/tag/v1.0.1" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.0.1" target="_blank" rel="noopener">下载 v1.0.1</a>
           </div>
         </div>
       </article>
@@ -4966,7 +4966,7 @@
             <li><b>智能 SQL 编辑器与超大结果集：上千万行的表也能一秒见数</b></li>
           </ul>
           <div class="rel-links">
-            <a class="btn btn-ghost" href="https://github.com/rick-works/dbmind/releases/tag/v1.0.0" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://github.com/rick-works/devx/releases/tag/v1.0.0" target="_blank" rel="noopener">发布说明</a>
           </div>
         </div>
       </article>
@@ -5046,7 +5046,7 @@
         <div class="group">
           <div class="gt">社区</div>
           <a href="#d-community">社区说明</a>
-          <a href="https://gitee.com/rick-works/dbmind/issues" target="_blank" rel="noopener">Gitee Issues</a>
+          <a href="https://gitee.com/rick-works/devx/issues" target="_blank" rel="noopener">Gitee Issues</a>
           <a href="mailto:13604181707@163.com">邮件反馈</a>
         </div>
       </nav>
@@ -5086,7 +5086,7 @@
         <ul>
           <li><b>首页</b>：左侧统一列出所有主机与数据库连接（带分组、环境标签与类型图标），支持搜索、刷新与新建；中间是「新建主机 / 新建数据库连接 / 系统设置」三个快捷入口。</li>
           <li><b>顶栏右侧</b>：官网、GitHub、AI 助手、任务中心、刷新、主题（跟随系统 → 浅色 → 深色循环）、语言（中 / En 一键切换）、检查更新、设置。窄屏时功能菜单自动收进「更多」，工作区入口收成纯图标（悬停提示）。</li>
-          <li><b>偏好全部落库</b>：主题、语言、界面尺寸、快捷键、AI 会话、笔记、接口集合、运维会话都写到本机 <code>dbmind.db</code>（<code>app_settings</code>），桌面壳换端口或重启后保持一致。</li>
+          <li><b>偏好全部落库</b>：主题、语言、界面尺寸、快捷键、AI 会话、笔记、接口集合、运维会话都写到本机 <code>devx.db</code>（<code>app_settings</code>），桌面壳换端口或重启后保持一致。</li>
         </ul>
 
         <h2 id="d-ops">服务器运维</h2>
@@ -5153,18 +5153,18 @@
         </ul>
 
         <h2 id="d-install">下载与安装</h2>
-        <p>国内推荐 <a class="dlink" href="https://gitee.com/rick-works/dbmind/releases" target="_blank" rel="noopener">Gitee Releases</a>（直连，快）；海外网络、或个别没同步的大包（如 Linux <code>AppImage</code>），去 <a class="dlink" href="https://github.com/rick-works/dbmind/releases/latest" target="_blank" rel="noopener">GitHub Releases</a> 取。双击安装，开箱即用。</p>
+        <p>国内推荐 <a class="dlink" href="https://gitee.com/rick-works/devx/releases" target="_blank" rel="noopener">Gitee Releases</a>（直连，快）；海外网络、或个别没同步的大包（如 Linux <code>AppImage</code>），去 <a class="dlink" href="https://github.com/rick-works/devx/releases/latest" target="_blank" rel="noopener">GitHub Releases</a> 取。双击安装，开箱即用。</p>
         <ul>
           <li><b>Windows</b>：安装向导 <code>setup.exe</code>（推荐）、企业批量部署用 <code>.msi</code>、不想安装就用免安装 <code>portable.zip</code>（解压即用，不写注册表）</li>
           <li><b>macOS</b>：Apple 芯片与 Intel 各一个 <code>.dmg</code>；未公证的 App 首次打开会被系统拦一次，按 DMG 里的说明到「隐私与安全性 → 仍要打开」即可，不用 sudo</li>
           <li><b>Linux</b>：Debian / Ubuntu 用 <code>.deb</code>（带开始菜单项），其余发行版用 <code>.AppImage</code>（<code>chmod +x</code> 后直接运行）</li>
-          <li><b>四种形态同一套内核</b>：桌面客户端、浏览器打开的 Web 版、命令行 <code>dbmind</code>、以及给 AI 客户端用的 MCP 服务器</li>
+          <li><b>四种形态同一套内核</b>：桌面客户端、浏览器打开的 Web 版、命令行 <code>devx</code>、以及给 AI 客户端用的 MCP 服务器</li>
           <li><b>不用注册、不用云端</b>：没有账号体系，不采集使用数据；首次连接某类型数据库时才下载对应驱动</li>
-          <li><b>本地状态集中一处</b>：默认 <code>~/.dbmind</code>，换机器把目录搬过去就是完整迁移（详见<a class="dlink" href="#d-maintenance">数据目录与自愈</a>）</li>
+          <li><b>本地状态集中一处</b>：默认 <code>~/.devx</code>，换机器把目录搬过去就是完整迁移（详见<a class="dlink" href="#d-maintenance">数据目录与自愈</a>）</li>
         </ul>
         <div class="tip"><b>macOS 首次打开</b>：未公证的 App 一定会被系统拦一次 —— 点「好」之后到
           「系统设置 → 隐私与安全性」点「<b>仍要打开</b>」即可，<b>不用 sudo、不用敲命令</b>
-          （DMG 里也附了这份说明）。想一次都不弹：<code>brew install --cask --no-quarantine rick-works/tap/dbmind</code>，
+          （DMG 里也附了这份说明）。想一次都不弹：<code>brew install --cask --no-quarantine rick-works/tap/devx</code>，
           或用 <code>curl</code> 下载 —— 那个「已下载」标记是浏览器打的，换个下载方式系统就不会检查。</div>
 
         <h2 id="d-conn">创建第一个连接</h2>
@@ -5188,17 +5188,17 @@ SELECT * FROM orders WHERE created_at &gt; :dt;</code></pre>
         </ul>
 
         <h2 id="d-clients">四种用法：桌面 / Web / CLI / MCP</h2>
-        <p>四个入口共用<b>同一个内核、同一份本地数据</b>（默认 <code>~/.dbmind</code>）：连接与设置改一处四端都看得见，可以同时开着跑。安装包把它们放在同一目录，共用一份 <code>jre/</code> 与 <code>agents/</code>。</p>
-        <pre><code>dbmind-desktop.exe   桌面版（双击）
-dbmind-web.exe       浏览器版
-dbmind.exe           命令行
-dbmind-mcp.exe       给 AI 客户端的 MCP 服务器</code></pre>
+        <p>四个入口共用<b>同一个内核、同一份本地数据</b>（默认 <code>~/.devx</code>）：连接与设置改一处四端都看得见，可以同时开着跑。安装包把它们放在同一目录，共用一份 <code>jre/</code> 与 <code>agents/</code>。</p>
+        <pre><code>devx-desktop.exe   桌面版（双击）
+devx-web.exe       浏览器版
+devx.exe           命令行
+devx-mcp.exe       给 AI 客户端的 MCP 服务器</code></pre>
 
-        <p><b>桌面版</b>：双击 <code>dbmind-desktop.exe</code>，开始菜单里也有入口。内置内核，端口自动挑 20361 附近，不需要任何参数。</p>
+        <p><b>桌面版</b>：双击 <code>devx-desktop.exe</code>，开始菜单里也有入口。内置内核，端口自动挑 20361 附近，不需要任何参数。</p>
 
         <p><b>Web 版</b>：先进入安装目录再启动 —— <code>--dist</code> 是相对路径：</p>
         <pre><code>cd D:\app\DevX
-.\dbmind-web.exe --port 8787 --dist web</code></pre>
+.\devx-web.exe --port 8787 --dist web</code></pre>
         <ul>
           <li>浏览器打开 <code>http://127.0.0.1:8787</code>；要让局域网访问再加 <code>--host 0.0.0.0</code></li>
           <li><b>别用 20361</b>：那是桌面版的地盘，两边抢同一个端口只会互相添乱</li>
@@ -5206,47 +5206,47 @@ dbmind-mcp.exe       给 AI 客户端的 MCP 服务器</code></pre>
         </ul>
 
         <p><b>CLI</b>：把安装目录加进 PATH（<code>setx PATH "$env:PATH;D:\app\DevX"</code>），之后在任意位置可用。</p>
-        <pre><code>dbmind status                 # 环境、连接数、驱动、安全开关
-dbmind types                  # 支持的数据源类型
-dbmind conn list              # 连接清单
-dbmind test --conn 测试        # 自检（耗时 + 版本）
-dbmind tables --conn 测试      # 表 / 视图（--refresh 绕过缓存）
-dbmind columns --conn 测试 --table orders   # 表结构
-dbmind query --conn 测试 --sql "select 1"   # 执行 SQL
-dbmind query --conn 测试 --file q.sql --json  # 读文件、JSON 输出
-dbmind history --limit 20     # 查询历史
-dbmind setting list           # 读写设置</code></pre>
+        <pre><code>devx status                 # 环境、连接数、驱动、安全开关
+devx types                  # 支持的数据源类型
+devx conn list              # 连接清单
+devx test --conn 测试        # 自检（耗时 + 版本）
+devx tables --conn 测试      # 表 / 视图（--refresh 绕过缓存）
+devx columns --conn 测试 --table orders   # 表结构
+devx query --conn 测试 --sql "select 1"   # 执行 SQL
+devx query --conn 测试 --file q.sql --json  # 读文件、JSON 输出
+devx history --limit 20     # 查询历史
+devx setting list           # 读写设置</code></pre>
         <ul>
           <li><b>退出码固定</b>：0 成功、2 连接不存在、3 参数或 SQL 非法、4 被安全策略拦下、5 超时、130 取消 —— 脚本可以直接分支处理</li>
           <li><code>--password</code> 会留在命令历史里，日常查询用已保存的连接名</li>
         </ul>
 
         <p><b>MCP</b>：走 stdio，本身不用手动启动，配给支持 MCP 的 AI 客户端即可。</p>
-        <pre><code>{ "mcpServers": { "dbmind": { "command": "D:\\app\\DevX\\dbmind-mcp.exe" } } }</code></pre>
+        <pre><code>{ "mcpServers": { "devx": { "command": "D:\\app\\DevX\\devx-mcp.exe" } } }</code></pre>
         <ul>
           <li>默认<b>只读</b>；要放开写入给命令加 <code>--allow-write</code>（仍受只读连接、生产保护与危险语句拦截约束）</li>
           <li>工具清单：列连接、列类型、列表 / 视图、搜表、看表结构、执行查询、取消查询、查询历史、服务器信息</li>
-          <li>Codex 写进 <code>~/.codex/config.toml</code>：<code>[mcp_servers.dbmind]</code> 加一行 <code>command = 'D:\app\DevX\dbmind-mcp.exe'</code></li>
+          <li>Codex 写进 <code>~/.codex/config.toml</code>：<code>[mcp_servers.devx]</code> 加一行 <code>command = 'D:\app\DevX\devx-mcp.exe'</code></li>
         </ul>
 
-        <div class="tip"><b>不用装 JDK</b>：自带的 <code>jre/</code> 会被四个端自动采用（版本 ≥17 才用）；只有把 exe 挪出安装目录、或想指定别的运行时，才需要设 <code>DBMIND_JAVA</code>。</div>
+        <div class="tip"><b>不用装 JDK</b>：自带的 <code>jre/</code> 会被四个端自动采用（版本 ≥17 才用）；只有把 exe 挪出安装目录、或想指定别的运行时，才需要设 <code>DEVX_JAVA</code>。</div>
 
         <h2 id="d-mcp">MCP 服务（给 AI 客户端用）</h2>
         <p>DevX 除了自带 AI 助手，还能把「连接 + 查库」这两件事以 <b>MCP（Model Context Protocol）</b>工具的形式交给外部 AI 客户端：Claude Desktop、Cursor、Codex 都能直接查你本地的库。走的是 stdio，不监听端口，也不需要联网中转。</p>
         <p>在客户端的 MCP 配置里加一段即可（<code>command</code> 换成你自己的安装路径，客户端内可一键复制）：</p>
-<pre><code>{ "mcpServers": { "dbmind": { "command": "&lt;DevX 安装目录&gt;/dbmind-mcp.exe" } } }</code></pre>
-        <p>Codex 写在 <code>~/.codex/config.toml</code>：<code>[mcp_servers.dbmind]</code> + <code>command = '...'</code>。重启客户端后，AI 就能看到下面这 10 个工具：</p>
+<pre><code>{ "mcpServers": { "devx": { "command": "&lt;DevX 安装目录&gt;/devx-mcp.exe" } } }</code></pre>
+        <p>Codex 写在 <code>~/.codex/config.toml</code>：<code>[mcp_servers.devx]</code> + <code>command = '...'</code>。重启客户端后，AI 就能看到下面这 10 个工具：</p>
         <ul>
-          <li><code>dbmind_list_connections</code> 列出已配置的连接（不含口令），拿到 id 给其它工具用</li>
-          <li><code>dbmind_list_types</code> 列出支持的数据源类型与运行时能力</li>
-          <li><code>dbmind_list_databases</code> 列出连接上的库；连接已绑库时附带模式清单</li>
-          <li><code>dbmind_list_tables</code> 列出某个库下的表与视图（未绑库时必须带上库名）</li>
-          <li><code>dbmind_search_tables</code> 按关键字模糊搜表 / 视图，最多 50 条</li>
-          <li><code>dbmind_describe_table</code> 看表结构：列名、类型、可空、主键、默认值</li>
-          <li><code>dbmind_execute_query</code> 执行 SQL；默认只读，行数与超时受设置页限制</li>
-          <li><code>dbmind_cancel_query</code> 用 executionId 取消正在跑的查询</li>
-          <li><code>dbmind_list_history</code> 看近期查询历史（含失败与取消）</li>
-          <li><code>dbmind_server_info</code> 看服务版本、AI 写入 / 生产保护等开关状态</li>
+          <li><code>devx_list_connections</code> 列出已配置的连接（不含口令），拿到 id 给其它工具用</li>
+          <li><code>devx_list_types</code> 列出支持的数据源类型与运行时能力</li>
+          <li><code>devx_list_databases</code> 列出连接上的库；连接已绑库时附带模式清单</li>
+          <li><code>devx_list_tables</code> 列出某个库下的表与视图（未绑库时必须带上库名）</li>
+          <li><code>devx_search_tables</code> 按关键字模糊搜表 / 视图，最多 50 条</li>
+          <li><code>devx_describe_table</code> 看表结构：列名、类型、可空、主键、默认值</li>
+          <li><code>devx_execute_query</code> 执行 SQL；默认只读，行数与超时受设置页限制</li>
+          <li><code>devx_cancel_query</code> 用 executionId 取消正在跑的查询</li>
+          <li><code>devx_list_history</code> 看近期查询历史（含失败与取消）</li>
+          <li><code>devx_server_info</code> 看服务版本、AI 写入 / 生产保护等开关状态</li>
         </ul>
         <ul>
           <li><b>默认只读</b>：要写数据得给进程加 <code>--allow-write</code>，加上之后仍然受「只读连接 / 生产保护 / 危险语句拦截」三道闸门约束，开关在 <a class="dlink" href="#d-settings">设置 → 安全与会话</a></li>
@@ -5272,7 +5272,7 @@ dbmind setting list           # 读写设置</code></pre>
           <li><b>新建 / 重命名 / 删除</b>都在列表里完成，改名与删除按真实脚本 id 定位，改完立刻生效；内容自动保存，不用记得按 Ctrl+S</li>
           <li><b>打开即编辑</b>：双击（或右键打开）脚本会开成一个普通 SQL 页签，补全、格式化、分块执行、模板变量全部可用 —— 脚本库只是「存放处」，编辑体验与手写脚本完全一致</li>
           <li><b>与片段 / 执行历史的分工</b>：临时贴一段用「片段」；查「那天跑过什么」用「执行历史」；要长期维护、反复修改的成套 SQL 放「脚本管理」</li>
-          <li><b>存本机</b>：脚本落在本地数据目录，跟着 <code>~/.dbmind</code> 一起迁移，不经过任何云端</li>
+          <li><b>存本机</b>：脚本落在本地数据目录，跟着 <code>~/.devx</code> 一起迁移，不经过任何云端</li>
         </ul>
 
         <h2 id="d-shortcuts">快捷键</h2>
@@ -5303,7 +5303,7 @@ dbmind setting list           # 读写设置</code></pre>
         <h2 id="d-plugins">插件与技能</h2>
         <p>把团队反复讲的那套「审查清单」做成技能：装一次，之后在对话里选中就生效。插件是<b>声明式</b>的 —— 一份清单加提示词，<b>不含任何可执行文件</b>。</p>
         <ul>
-          <li><b>入口与位置</b>：顶栏「更多 → 插件中心」打开弹窗；已装插件落在 <code>~/.dbmind/plugins/&lt;id&gt;/</code>，实际路径在「设置 → 关于 → 目录说明 → 插件目录」里能直接看到</li>
+          <li><b>入口与位置</b>：顶栏「更多 → 插件中心」打开弹窗；已装插件落在 <code>~/.devx/plugins/&lt;id&gt;/</code>，实际路径在「设置 → 关于 → 目录说明 → 插件目录」里能直接看到</li>
           <li><b>三种来源</b>：官网插件市场一键安装、从本地 zip 安装（内网或自研插件发给同事）、或去官网插件页下载 zip 再装</li>
           <li><b>启停与升级</b>：每个插件单独开关；市场里出现更高版本时，卡片上直接给「升级到 vX」，就地覆盖，不用先卸再装</li>
           <li><b>技能活在对话里</b>：AI 助手输入框的 Skills 里选中技能，气泡上会标出「谁在答」，之后每一轮都按它的人格与清单来；内置能力（解释 / 优化 / 问数…）和插件技能在同一个列表里，摘掉即回到自由对话</li>
@@ -5324,11 +5324,11 @@ dbmind setting list           # 读写设置</code></pre>
           <li><b>会发 · 全库清单</b>：只在你问「这个库是干嘛的」这类库级问题时，给表名 + 表注释，一行数据都不带</li>
           <li><b>会发 · 你自己配过的</b>：团队术语与采纳示例、长期记忆（你说过的口径）、以及你选中的插件技能提示词（清单与 Markdown，不含你的数据）；没配就是空的</li>
           <li><b>不发 · 整表数据与结果集</b>：只有上面那 1 行样例。唯一例外是「自主排查」——它执行的只读 SQL 最多返回 100 行、裁到 3200 字符进入对话，它要「自己看数据」就得付这个代价，这一点写在明面上</li>
-          <li><b>不发 · 密码与密钥</b>：连接密码、SSH 口令、API Key 只存本机 <code>~/.dbmind/dbmind.db</code>，接口只回「已保存」、不回显</li>
+          <li><b>不发 · 密码与密钥</b>：连接密码、SSH 口令、API Key 只存本机 <code>~/.devx/devx.db</code>，接口只回「已保存」、不回显</li>
           <li><b>不发 · 遥测</b>：没有使用统计、没有崩溃上报、不请求 DevX 的任何服务器（「检查更新」只读版本号，与 AI 无关）</li>
         </ul>
         <div class="tip"><b>连样例都不想发？先开字段脱敏</b>：设置 →「数据脱敏」按「表 + 列」配规则，手机号变 <code>f3a9c2…</code>（MD5）、换成 AES 密文也一样，模型照样写得出对的 SQL，但永远拿不回明文；选了 AES 的话密钥就在本机，你想解回去随时能解。「加入常见敏感列」能一键补齐手机号 / 身份证 / 邮箱 / 密码 / Token / 银行卡这类列名，改完下一次提问立即生效。</div>
-        <div class="tip"><b>再狠一点：把端点锁死在内网</b>：设置里打开「仅本地模型」，只要接口地址不是内网 / 本机就直接拒绝，并报出被拦的 host。放行回环、IPv4 私有段（10 / 172.16–31 / 192.168 / 169.254）、IPv6 ULA、<code>.local / .internal / .lan / .corp / .intra</code> 后缀，以及 <code>DBMIND_AI_LOCAL_HOSTS</code> 里你自己加的域名 —— 内网起的 Ollama / vLLM 照样能用，云端模型彻底出不去。对话与知识库向量化<b>都</b>受这条约束，且是硬拦，不是只在文档里生效。</div>
+        <div class="tip"><b>再狠一点：把端点锁死在内网</b>：设置里打开「仅本地模型」，只要接口地址不是内网 / 本机就直接拒绝，并报出被拦的 host。放行回环、IPv4 私有段（10 / 172.16–31 / 192.168 / 169.254）、IPv6 ULA、<code>.local / .internal / .lan / .corp / .intra</code> 后缀，以及 <code>DEVX_AI_LOCAL_HOSTS</code> 里你自己加的域名 —— 内网起的 Ollama / vLLM 照样能用，云端模型彻底出不去。对话与知识库向量化<b>都</b>受这条约束，且是硬拦，不是只在文档里生效。</div>
         <pre><code>【目标数据库】类型 MYSQL ｜ 版本 5.7.42 ｜ 标识符引用风格 反引号 ｜ 分页写法 `limit {offset}, {limit}`
 【表清单】共 42 张表，仅展开用到的那几张（需要其它表的字段请先说明表名）
 【表 orders】
@@ -5428,7 +5428,7 @@ dbmind setting list           # 读写设置</code></pre>
         </ul>
 
         <h2 id="d-maintenance">数据目录与自愈</h2>
-        <p>所有本地状态都在一个目录里：默认 <code>~/.dbmind</code>（元数据库 <code>dbmind.db</code>、驱动缓存 <code>drivers/</code>、日志 <code>logs/</code>、任务快照 <code>tasks/</code>、导出临时目录），可用 <code>DBMIND_HOME</code> 改位置。</p>
+        <p>所有本地状态都在一个目录里：默认 <code>~/.devx</code>（元数据库 <code>devx.db</code>、驱动缓存 <code>drivers/</code>、日志 <code>logs/</code>、任务快照 <code>tasks/</code>、导出临时目录），可用 <code>DEVX_HOME</code> 改位置。</p>
         <ul>
           <li><b>开机后台自愈</b>：回收元数据库的空闲页（删了又写的表只把页挂回空闲链，文件不会自己变小）、清理超过 24 小时的装载残留临时文件、任务快照只留最新 500 份 —— 全部在后台线程做，失败只记日志，绝不影响启动和查询</li>
           <li><b>回收有门槛</b>：空闲空间达到 8 MB 且占比超过 20% 才动手，避免为了几百 KB 反复重写整个库文件</li>
@@ -5564,7 +5564,7 @@ WHERE dt = :dt AND org = :org;</code></pre>
           <li><b>按需下载</b>：首次连接某类型时自动从 Maven 取对应 JDBC 驱动并缓存到本地，不预装一堆用不到的 jar</li>
           <li><b>进度可见</b>：下载中在连接弹窗底部与设置页显示文件名、第几个、已下载多少，长驱动不会「卡住没反应」</li>
           <li><b>可替换可修复</b>：设置里能重新下载 / 修复某个驱动；内网可把镜像换成私有仓库，或直接把 jar 放进数据目录的 <code>drivers/</code></li>
-          <li><b>驱动跑在独立 Java 宿主</b>：JDBC 驱动由单独的 Java 进程加载，驱动崩溃不会带倒客户端；宿主需要 Java 17+，启动脚本会自动探测并固定（也可用 <code>DBMIND_JAVA</code> 指定）</li>
+          <li><b>驱动跑在独立 Java 宿主</b>：JDBC 驱动由单独的 Java 进程加载，驱动崩溃不会带倒客户端；宿主需要 Java 17+，启动脚本会自动探测并固定（也可用 <code>DEVX_JAVA</code> 指定）</li>
         </ul>
 
         <h2 id="d-audit">执行审计</h2>
@@ -5579,8 +5579,8 @@ WHERE dt = :dt AND org = :org;</code></pre>
         <h2 id="d-faq">常见问题</h2>
         <ul>
           <li><b>需要联网吗？</b>除了「第一次连接某类型时下载驱动」和「检查更新」，其余全部本地完成；AI 也要你自己配了模型才会发请求</li>
-          <li><b>我的数据存在哪？</b>默认 <code>~/.dbmind</code>（元数据库、驱动、日志、任务快照），可用 <code>DBMIND_HOME</code> 改到别处 —— 备份与迁移搬这一个目录就够了</li>
-          <li><b>「驱动宿主未就绪」？</b>宿主需要 Java 17+，启动脚本会自动探测并固定；也可设 <code>DBMIND_JAVA</code> 指向 Java 17+ 的 <code>java</code> 可执行文件</li>
+          <li><b>我的数据存在哪？</b>默认 <code>~/.devx</code>（元数据库、驱动、日志、任务快照），可用 <code>DEVX_HOME</code> 改到别处 —— 备份与迁移搬这一个目录就够了</li>
+          <li><b>「驱动宿主未就绪」？</b>宿主需要 Java 17+，启动脚本会自动探测并固定；也可设 <code>DEVX_JAVA</code> 指向 Java 17+ 的 <code>java</code> 可执行文件</li>
           <li><b>内网无法下载驱动？</b>切换驱动镜像到内网仓库，或手动放入数据目录的 <code>drivers/</code></li>
           <li><b>事务按钮不显示？</b>SQLite 等嵌入式引擎没有会话级事务，按钮自动隐藏；不是坏了</li>
           <li><b>编辑提交报「缓冲已失效」？</b>翻页 / 重跑后行号基准变了，重新双击编辑即可 —— 这是防改错行的保护</li>
@@ -5601,8 +5601,8 @@ WHERE dt = :dt AND org = :org;</code></pre>
           </div>
           <div class="wq-side">
             <ul>
-              <li><b>Gitee Issues</b>：<a class="dlink" href="https://gitee.com/rick-works/dbmind/issues" target="_blank" rel="noopener">https://gitee.com/rick-works/dbmind/issues</a></li>
-              <li><b>GitHub Issues</b>：<a class="dlink" href="https://github.com/rick-works/dbmind/issues" target="_blank" rel="noopener">https://github.com/rick-works/dbmind/issues</a></li>
+              <li><b>Gitee Issues</b>：<a class="dlink" href="https://gitee.com/rick-works/devx/issues" target="_blank" rel="noopener">https://gitee.com/rick-works/devx/issues</a></li>
+              <li><b>GitHub Issues</b>：<a class="dlink" href="https://github.com/rick-works/devx/issues" target="_blank" rel="noopener">https://github.com/rick-works/devx/issues</a></li>
               <li><b>邮件</b>：<a class="dlink" href="mailto:13604181707@163.com">13604181707@163.com</a></li>
             </ul>
             <p>也欢迎加入我们一起建设 DevX —— 文档、翻译、驱动适配、功能开发，每一份贡献都算数。</p>
@@ -5619,7 +5619,7 @@ WHERE dt = :dt AND org = :org;</code></pre>
     <h2 data-i18n="final.title">准备把开发与运维收进一个平台了吗？</h2>
     <p data-i18n="final.sub">免费 · 开源 · Windows / macOS / Linux · 无需注册，下载即用</p>
     <div class="cta-row">
-      <a class="btn btn-primary" href="https://gitee.com/rick-works/dbmind/releases" target="_blank" rel="noopener" data-i18n="final.cta">前往下载</a>
+      <a class="btn btn-primary" href="https://gitee.com/rick-works/devx/releases" target="_blank" rel="noopener" data-i18n="final.cta">前往下载</a>
       <a class="btn btn-ghost" href="#docs" data-i18n="final.docs">先看文档</a>
     </div>
   </div>
@@ -5632,7 +5632,7 @@ WHERE dt = :dt AND org = :org;</code></pre>
       <span class="foot-tag" data-i18n="foot.tagline">一站式 AI 开发与运维工作平台 · 本地运行，数据不出内网</span>
     </div>
     <div class="foot-links">
-      <a href="https://github.com/rick-works/dbmind" target="_blank" rel="noopener">
+      <a href="https://github.com/rick-works/devx" target="_blank" rel="noopener">
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>
         GitHub
       </a>
@@ -5873,13 +5873,13 @@ WHERE dt = :dt AND org = :org;</code></pre>
   }
 
   var saved = 'zh';
-  try { saved = localStorage.getItem('dbmind-site-lang') || 'zh'; } catch (e) {}
+  try { saved = localStorage.getItem('devx-site-lang') || 'zh'; } catch (e) {}
   apply(saved);
 
   if (btn) btn.addEventListener('click', function () {
     var next = root.getAttribute('data-lang') === 'en' ? 'zh' : 'en';
     apply(next);
-    try { localStorage.setItem('dbmind-site-lang', next); } catch (e) {}
+    try { localStorage.setItem('devx-site-lang', next); } catch (e) {}
   });
 })();
 </script>
@@ -6168,7 +6168,7 @@ WHERE dt = :dt AND org = :org;</code></pre>
   ;(() => {
     const box = document.getElementById('thanksBody')
     if (!box) return
-    const list = (Array.isArray(window.DBMIND_SPONSORS) ? window.DBMIND_SPONSORS : [])
+    const list = (Array.isArray(window.DEVX_SPONSORS) ? window.DEVX_SPONSORS : [])
       .filter(s => s && typeof s === 'object' && (s.name || s.message))
     if (!list.length) {
       const p = document.createElement('p')
@@ -6282,14 +6282,14 @@ WHERE dt = :dt AND org = :org;</code></pre>
     })
     if (n) console.log(log + n + ' 个链接')
   }
-  const G = 'https://gitee.com/rick-works/dbmind'
-  const H = 'https://github.com/rick-works/dbmind'
+  const G = 'https://gitee.com/rick-works/devx'
+  const H = 'https://github.com/rick-works/devx'
   window.addEventListener('load', () => {
     Promise.all([probe('https://gitee.com/robots.txt', 2500), probe('https://github.com/robots.txt', 2500)])
       .then(([gitee, github]) => {
         // 只有一个方向：Gitee 不通、GitHub 通（典型海外）才把下载链接切到 GitHub；
         // 反方向的「GitHub 改成 Gitee」已去掉 —— GitHub 链接必须就是 GitHub
-        if (github && !gitee) swap(G, H, '[dbmind] 海外网络，下载链接已切到 GitHub：')
+        if (github && !gitee) swap(G, H, '[devx] 海外网络，下载链接已切到 GitHub：')
       })
   })
 })()

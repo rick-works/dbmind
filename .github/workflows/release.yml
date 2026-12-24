@@ -6,7 +6,7 @@
 #            devx-<版本>-portable.zip（**免安装版**：解压即用，含 jre/ 与 agents/）
 #   macOS    DevX_<版本>_aarch64.dmg / _x64.dmg（+ 同名 .app，.app 本身就是免安装形态：拖进
 #            「应用程序」即可，不写任何安装记录）
-#   Linux    dbmind_<版本>_amd64.deb（apt 装）、*.AppImage（**免安装**：chmod +x 后直接跑）
+#   Linux    devx_<版本>_amd64.deb（apt 装）、*.AppImage（**免安装**：chmod +x 后直接跑）
 #
 # 签名：有证书就自动签；没配证书也**不是裸奔** —— macOS 侧会退到 ad-hoc 签名
 #   （Apple 芯片要求所有可执行代码至少带 ad-hoc 签名，否则用户双击会被系统拦成"已损坏"），
@@ -205,7 +205,7 @@ jobs:
           path: |
             ~/.cache/tauri
             ~/AppData/Local/tauri
-          key: tauri-tools-${{ runner.os }}-${{ hashFiles('crates/dbmind-desktop/tauri.conf.json') }}
+          key: tauri-tools-${{ runner.os }}-${{ hashFiles('crates/devx-desktop/tauri.conf.json') }}
           restore-keys: |
             tauri-tools-${{ runner.os }}-
 
@@ -231,16 +231,16 @@ jobs:
           npm run build
 
       # [2] 四个 Java 宿主 jar —— 缺了它们，装完只有 SQLite 能用（其它类型全报「驱动未就绪」）
-      #     dbmind-host-resolver 必须先 install：dbmind-agent-jdbc 依赖它（自有 hosts 解析器，
+      #     devx-host-resolver 必须先 install：devx-agent-jdbc 依赖它（自有 hosts 解析器，
       #     消除 MySQL 驱动建连时 ~4.6s 的 IP 反解等待），shade 会把它的类合并进 fat jar
       - name: 构建 Java 宿主
         shell: bash
         run: |
-          echo "== dbmind-host-resolver"
-          mvn -B -q -DskipTests install -f "agents/dbmind-host-resolver/pom.xml"
+          echo "== devx-host-resolver"
+          mvn -B -q -DskipTests install -f "agents/devx-host-resolver/pom.xml"
           for m in jdbc mongodb redis elasticsearch; do
-            echo "== dbmind-agent-$m"
-            mvn -B -q -DskipTests package -f "agents/dbmind-agent-$m/pom.xml"
+            echo "== devx-agent-$m"
+            mvn -B -q -DskipTests package -f "agents/devx-agent-$m/pom.xml"
           done
 
       # [3] 自带 JRE（jlink 精简运行时）—— 目标机器不装 Java 也能连库。
@@ -256,8 +256,8 @@ jobs:
             --strip-debug --no-header-files --no-man-pages --compress=zip-6 --output dist/jre
           du -sh dist/jre
 
-      # [3b] **全工作区**的 release 产物：dbmind.exe（CLI）、dbmind-web.exe、dbmind-mcp.exe、
-      #      dbmind-desktop.exe。tauri build 只编桌面壳那一个，所以这一步单独跑
+      # [3b] **全工作区**的 release 产物：devx.exe（CLI）、devx-web.exe、devx-mcp.exe、
+      #      devx-desktop.exe。tauri build 只编桌面壳那一个，所以这一步单独跑
       #      （增量，tauri build 会复用同一批产物）。
       #      两个用途：① 免安装 zip 的全套 exe；② **Windows 安装包的 resources** ——
       #      tauri.windows.conf.json 把 CLI / Web / MCP 三个壳也映射进安装目录，装完四端齐用；
@@ -269,12 +269,12 @@ jobs:
         if: runner.os == 'Windows'
         # **必须分两段**：tauri-build 在编译 desktop 时会校验 resources 是否真实存在，
         # 而这三个 exe 正是本次构建的产物 —— 一次编完就会鸡生蛋：
-        #   resource path `..\..\target\release\dbmind-web.exe` doesn't exist
+        #   resource path `..\..\target\release\devx-web.exe` doesn't exist
         # （v1.9.1 真踩过，Windows 两个 job 全挂）。先单编三个壳（不触发 desktop 的
         #  build.rs），再全量编，build.rs 那时才校验得到文件。
         shell: pwsh
         run: |
-          cargo build --release -p dbmind-cli -p dbmind-web -p dbmind-mcp
+          cargo build --release -p devx-cli -p devx-web -p devx-mcp
           cargo build --release
 
       # [3c] 代码签名。证书放 Actions secrets，**没配就跳过并照常出未签名包** ——
@@ -409,7 +409,7 @@ jobs:
       #      真踩过）。tauri.ci.json 与 tauri.conf.json 同目录，里面 ../.. 这类相对路径照旧成立。
       - name: 生成 CI 用 Tauri 配置
         shell: bash
-        working-directory: crates/dbmind-desktop
+        working-directory: crates/devx-desktop
         run: |
           node -e '
             const fs = require("fs");
@@ -467,7 +467,7 @@ jobs:
       # 包型用 --bundles 而不是 --config '{"bundle":{"targets":[…]}}'：后者要塞 JSON，
       # 双引号会被 shell 吃掉（CLI 收到 `[dmg,app]` 报 JSON 解析错）。
       - name: Tauri 打包
-        working-directory: crates/dbmind-desktop
+        working-directory: crates/devx-desktop
         env:
           # linuxdeploy / linuxdeploy-plugin-appimage 都是 AppImage：让它们解包运行，
           # 不依赖挂载（FUSE）—— CI 容器里挂载经常不可用。
@@ -505,7 +505,7 @@ jobs:
       #        OpenSSL，CI 里就链到 Homebrew 的 /opt/homebrew/opt/openssl@3/lib/libssl.3.dylib，
       #        用户的 M1 上要么没有它、要么 hardened runtime 的库校验不认它的 Team ID，
       #        双击直接崩在 DYLD 的 Library not loaded。
-      #        现在由 dbmind-core 的 ssh2/vendored-openssl 静态链（见 crates/dbmind-core/Cargo.toml），
+      #        现在由 devx-core 的 ssh2/vendored-openssl 静态链（见 crates/devx-core/Cargo.toml），
       #        这里守住别退回去。纯读 otool，不依赖网络、不依赖证书。
       - name: 检查 macOS 二进制不含本机第三方动态库
         if: runner.os == 'macOS'

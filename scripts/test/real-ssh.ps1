@@ -1,6 +1,6 @@
 <#
   DevX real-SSH check: runs the one #[ignore]d test that talks to a REAL SSH
-  jump host (crates/dbmind-core/tests/real_ssh.rs).
+  jump host (crates/devx-core/tests/real_ssh.rs).
 
   Why it is separate from scripts/test/host-tests.ps1:
     The host layer starts its own stubs and needs a JDK. This one talks to a
@@ -15,9 +15,9 @@
       intentionally wrong password at the end, to prove auth errors surface).
 
   Usage (password auth):
-    $env:DBMIND_TEST_SSH_HOST = 'jump.example.com'
-    $env:DBMIND_TEST_SSH_USER = 'deploy'
-    $env:DBMIND_TEST_SSH_PASSWORD = '...'
+    $env:DEVX_TEST_SSH_HOST = 'jump.example.com'
+    $env:DEVX_TEST_SSH_USER = 'deploy'
+    $env:DEVX_TEST_SSH_PASSWORD = '...'
     powershell -ExecutionPolicy Bypass -File .\scripts\test\real-ssh.ps1
 
   Usage (key auth, all in one line):
@@ -65,29 +65,29 @@ function Check {
 # --- parameters -> environment --------------------------------------------
 # Explicit parameters win, but anything already in the environment is respected,
 # so the test can be driven by hand without going through this script at all.
-if ($SshHost) { $env:DBMIND_TEST_SSH_HOST = $SshHost }
-if ($SshUser) { $env:DBMIND_TEST_SSH_USER = $SshUser }
-if ($Password) { $env:DBMIND_TEST_SSH_PASSWORD = $Password }
-if ($KeyPath) { $env:DBMIND_TEST_SSH_KEY = $KeyPath }
-if ($KeyPassphrase) { $env:DBMIND_TEST_SSH_KEY_PASSPHRASE = $KeyPassphrase }
-if ($TargetHost) { $env:DBMIND_TEST_SSH_TARGET_HOST = $TargetHost }
-if ($TargetPort -gt 0) { $env:DBMIND_TEST_SSH_TARGET_PORT = "$TargetPort" }
-if ($SshPort -ne 22) { $env:DBMIND_TEST_SSH_PORT = "$SshPort" }
+if ($SshHost) { $env:DEVX_TEST_SSH_HOST = $SshHost }
+if ($SshUser) { $env:DEVX_TEST_SSH_USER = $SshUser }
+if ($Password) { $env:DEVX_TEST_SSH_PASSWORD = $Password }
+if ($KeyPath) { $env:DEVX_TEST_SSH_KEY = $KeyPath }
+if ($KeyPassphrase) { $env:DEVX_TEST_SSH_KEY_PASSPHRASE = $KeyPassphrase }
+if ($TargetHost) { $env:DEVX_TEST_SSH_TARGET_HOST = $TargetHost }
+if ($TargetPort -gt 0) { $env:DEVX_TEST_SSH_TARGET_PORT = "$TargetPort" }
+if ($SshPort -ne 22) { $env:DEVX_TEST_SSH_PORT = "$SshPort" }
 
 Write-Host ""
-Write-Host "=== real-SSH check: $($env:DBMIND_TEST_SSH_HOST):$(if ($env:DBMIND_TEST_SSH_PORT) { $env:DBMIND_TEST_SSH_PORT } else { 22 }) ===" -ForegroundColor Cyan
-Write-Host "  user: $($env:DBMIND_TEST_SSH_USER)" -ForegroundColor Gray
-Write-Host "  auth: $(if ($env:DBMIND_TEST_SSH_KEY) { 'private key' } else { 'password' })" -ForegroundColor Gray
+Write-Host "=== real-SSH check: $($env:DEVX_TEST_SSH_HOST):$(if ($env:DEVX_TEST_SSH_PORT) { $env:DEVX_TEST_SSH_PORT } else { 22 }) ===" -ForegroundColor Cyan
+Write-Host "  user: $($env:DEVX_TEST_SSH_USER)" -ForegroundColor Gray
+Write-Host "  auth: $(if ($env:DEVX_TEST_SSH_KEY) { 'private key' } else { 'password' })" -ForegroundColor Gray
 Write-Host "  read-only: it reads a banner from the forward target and writes nothing." -ForegroundColor Yellow
 Write-Host ""
 
 # --- preconditions --------------------------------------------------------
-Check 'SSH host is set' ([bool]$env:DBMIND_TEST_SSH_HOST) 'pass -SshHost or set DBMIND_TEST_SSH_HOST'
-Check 'SSH user is set' ([bool]$env:DBMIND_TEST_SSH_USER) 'pass -SshUser or set DBMIND_TEST_SSH_USER'
-Check 'credentials are set (password or private key)' ([bool]$env:DBMIND_TEST_SSH_PASSWORD -or [bool]$env:DBMIND_TEST_SSH_KEY) 'pass -Password or -KeyPath'
+Check 'SSH host is set' ([bool]$env:DEVX_TEST_SSH_HOST) 'pass -SshHost or set DEVX_TEST_SSH_HOST'
+Check 'SSH user is set' ([bool]$env:DEVX_TEST_SSH_USER) 'pass -SshUser or set DEVX_TEST_SSH_USER'
+Check 'credentials are set (password or private key)' ([bool]$env:DEVX_TEST_SSH_PASSWORD -or [bool]$env:DEVX_TEST_SSH_KEY) 'pass -Password or -KeyPath'
 
-if ($env:DBMIND_TEST_SSH_KEY -and -not (Test-Path $env:DBMIND_TEST_SSH_KEY)) {
-    Check 'private key file exists' $false "not found: $($env:DBMIND_TEST_SSH_KEY)"
+if ($env:DEVX_TEST_SSH_KEY -and -not (Test-Path $env:DEVX_TEST_SSH_KEY)) {
+    Check 'private key file exists' $false "not found: $($env:DEVX_TEST_SSH_KEY)"
 }
 else {
     Check 'private key file exists (or password auth)' $true ''
@@ -95,16 +95,16 @@ else {
 
 # A quick TCP reachability probe: it turns "SSH is not even reachable" into a
 # clear precondition failure instead of a puzzling test failure later on.
-if ($env:DBMIND_TEST_SSH_HOST) {
-    $port = if ($env:DBMIND_TEST_SSH_PORT) { [int]$env:DBMIND_TEST_SSH_PORT } else { 22 }
+if ($env:DEVX_TEST_SSH_HOST) {
+    $port = if ($env:DEVX_TEST_SSH_PORT) { [int]$env:DEVX_TEST_SSH_PORT } else { 22 }
     $reachable = $false
     try {
         $client = New-Object System.Net.Sockets.TcpClient
-        $reachable = $client.ConnectAsync($env:DBMIND_TEST_SSH_HOST, $port).Wait(5000)
+        $reachable = $client.ConnectAsync($env:DEVX_TEST_SSH_HOST, $port).Wait(5000)
         $client.Close()
     }
     catch { $reachable = $false }
-    Check "jump host is reachable on tcp/$port" $reachable "cannot open a TCP connection to $($env:DBMIND_TEST_SSH_HOST):$port"
+    Check "jump host is reachable on tcp/$port" $reachable "cannot open a TCP connection to $($env:DEVX_TEST_SSH_HOST):$port"
 }
 
 if ($script:failed -gt 0) {
@@ -115,11 +115,11 @@ if ($script:failed -gt 0) {
 
 # --- the check itself ------------------------------------------------------
 
-$env:DBMIND_TEST_SSH = '1'
+$env:DEVX_TEST_SSH = '1'
 
 Write-Host "=== running the real-SSH test ===" -ForegroundColor Cyan
 Push-Location $root
-$output = (& cargo test -p dbmind-core --test real_ssh -- --ignored --nocapture 2>&1 | Out-String)
+$output = (& cargo test -p devx-core --test real_ssh -- --ignored --nocapture 2>&1 | Out-String)
 $exit = $LASTEXITCODE
 Pop-Location
 

@@ -481,7 +481,7 @@ const exportReport = () => {
   const j = job.value
   if (!j) return
   const report = {
-    tool: 'dbmind-apitest-load',
+    tool: 'devx-apitest-load',
     exportedAt: new Date().toISOString(),
     jobId: jobId.value,
     target: { method: props.request?.method, url: targetUrl.value },

@@ -184,8 +184,8 @@ Save-Png $img 192 (Join-Path $Root 'frontend\public\favicon.png') '浏览器标�
 Save-Png $img 64 (Join-Path $Root 'frontend\src\assets\logo-sm.png') '顶栏 logo'
 # 「关于」页的品牌图显示 40~44px，128 覆盖 2~3 倍屏
 Save-Png $img 128 (Join-Path $Root 'frontend\src\assets\logo-md.png') '关于页品牌图'
-Save-Png $img 256 (Join-Path $Root 'crates\dbmind-desktop\icons\icon.png') '桌面端图标'
-Save-Ico $img @(16, 24, 32, 48, 64, 128, 256) (Join-Path $Root 'crates\dbmind-desktop\icons\icon.ico')
+Save-Png $img 256 (Join-Path $Root 'crates\devx-desktop\icons\icon.png') '桌面端图标'
+Save-Ico $img @(16, 24, 32, 48, 64, 128, 256) (Join-Path $Root 'crates\devx-desktop\icons\icon.ico')
 
 $img.Dispose()
 Write-Host '  完成'

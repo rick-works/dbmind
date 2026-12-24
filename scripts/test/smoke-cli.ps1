@@ -11,7 +11,7 @@
     3. safety gates: read-only connection blocks writes, error codes, exit codes
     4. history recording (including failures)
 
-  Runs entirely under a temporary DBMIND_HOME, so your real ~/.dbmind is untouched.
+  Runs entirely under a temporary DEVX_HOME, so your real ~/.devx is untouched.
 
   Usage: powershell -ExecutionPolicy Bypass -File .\scripts\test\smoke-cli.ps1
 #>
@@ -20,13 +20,13 @@ $ErrorActionPreference = 'Continue'
 
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $stamp = Get-Date -Format 'yyyyMMddHHmmss'
-$work = Join-Path $env:TEMP "dbmind-smoke-$stamp"
+$work = Join-Path $env:TEMP "devx-smoke-$stamp"
 $homeDir = Join-Path $work 'home'
 $dataDir = Join-Path $work 'data'
 New-Item -ItemType Directory -Path $homeDir, $dataDir -Force | Out-Null
-$env:DBMIND_HOME = $homeDir
+$env:DEVX_HOME = $homeDir
 
-$exe = Join-Path $root 'target\debug\dbmind.exe'
+$exe = Join-Path $root 'target\debug\devx.exe'
 if (-not (Test-Path $exe)) {
     Write-Host "Cannot find $exe -- run 'cargo build' first." -ForegroundColor Red
     exit 1
@@ -90,10 +90,10 @@ Invoke-Step 'unknown connection (expect exit=2)' @('query', '--conn', 'ghost', '
 Invoke-Step 'history' @('history', '--limit', '5')
 
 # --- optional: agent runtime (JDBC) -------------------------------------------
-# 需要 Java + 网络（下载驱动）。默认跳过，用 DBMIND_SMOKE_AGENT=1 打开。
+# 需要 Java + 网络（下载驱动）。默认跳过，用 DEVX_SMOKE_AGENT=1 打开。
 # 这条链路刻意用「两个独立进程」验证持久化：嵌入式引擎最容易在这里出错
 # （先回执后落盘、父目录不存在时静默给空库，都踩过）。
-if ($env:DBMIND_SMOKE_AGENT -eq '1') {
+if ($env:DEVX_SMOKE_AGENT -eq '1') {
     Write-Host ""
     Write-Host "--- agent runtime (H2) ---" -ForegroundColor Magenta
     $h2File = Join-Path $dataDir 'agent-h2\deep\demo'
@@ -109,13 +109,13 @@ if ($env:DBMIND_SMOKE_AGENT -eq '1') {
 
     # DuckDB 单独开关：驱动约 70MB。
     #
-    # 注意：冒烟用的是**临时 DBMIND_HOME**，所以驱动商店每次都是空的
+    # 注意：冒烟用的是**临时 DEVX_HOME**，所以驱动商店每次都是空的
     # ⇒ 打开这个开关就会**每次重新下载 ~70MB**，看起来像卡死。
     # 因此这里先明确告诉用户要等多久，而不是静默下载。
-    if ($env:DBMIND_SMOKE_DUCKDB -eq '1') {
+    if ($env:DEVX_SMOKE_DUCKDB -eq '1') {
         Write-Host ""
         Write-Host "  [NOTE] duckdb: 本次会下载约 70MB 驱动（临时 HOME 每次都要重下），可能需要 1-3 分钟" -ForegroundColor DarkYellow
-        Write-Host "         只想快速回归时不要带 DBMIND_SMOKE_DUCKDB=1" -ForegroundColor DarkYellow
+        Write-Host "         只想快速回归时不要带 DEVX_SMOKE_DUCKDB=1" -ForegroundColor DarkYellow
 
         Write-Host ""
         Write-Host "--- file-based engine (DuckDB) ---" -ForegroundColor Magenta
@@ -132,11 +132,11 @@ if ($env:DBMIND_SMOKE_AGENT -eq '1') {
     }
 
     # MongoDB：专属协议宿主。需要先起 deploy/mongo-test-server（或本机 Mongo），
-    # 并用 DBMIND_SMOKE_MONGO_PORT 指定端口。
-    if ($env:DBMIND_SMOKE_MONGO_PORT) {
+    # 并用 DEVX_SMOKE_MONGO_PORT 指定端口。
+    if ($env:DEVX_SMOKE_MONGO_PORT) {
         Write-Host ""
         Write-Host "--- specialised host (MongoDB) ---" -ForegroundColor Magenta
-        $mongoPort = $env:DBMIND_SMOKE_MONGO_PORT
+        $mongoPort = $env:DEVX_SMOKE_MONGO_PORT
         Invoke-Step 'mongo: add connection' @('conn', 'add', '--name', 'mongosmoke', '--kind', 'mongodb', '--host', '127.0.0.1', '--port', $mongoPort, '--database', 'smoke')
         Invoke-Step 'mongo: test (spawns Mongo host)' @('test', '--conn', 'mongosmoke')
         Invoke-Step 'mongo: insertMany' @('query', '--conn', 'mongosmoke', '--sql', (Esc 'db.users.insertMany([{ name: "a", age: 1 }, { name: "b", age: 2 }])'))
@@ -152,11 +152,11 @@ if ($env:DBMIND_SMOKE_AGENT -eq '1') {
         Invoke-Step 'mongo: read still allowed' @('query', '--conn', 'mongosmoke', '--sql', (Esc 'db.users.find({}).limit(1)'))
     }
 
-    # Redis：需要一个真实的 redis-server（用 DBMIND_SMOKE_REDIS_PORT 指定端口）
-    if ($env:DBMIND_SMOKE_REDIS_PORT) {
+    # Redis：需要一个真实的 redis-server（用 DEVX_SMOKE_REDIS_PORT 指定端口）
+    if ($env:DEVX_SMOKE_REDIS_PORT) {
         Write-Host ""
         Write-Host "--- specialised host (Redis) ---" -ForegroundColor Magenta
-        $redisPort = $env:DBMIND_SMOKE_REDIS_PORT
+        $redisPort = $env:DEVX_SMOKE_REDIS_PORT
         Invoke-Step 'redis: add connection' @('conn', 'add', '--name', 'redissmoke', '--kind', 'redis', '--host', '127.0.0.1', '--port', $redisPort, '--database', '0')
         Invoke-Step 'redis: test (spawns Redis host)' @('test', '--conn', 'redissmoke')
         Invoke-Step 'redis: SET' @('query', '--conn', 'redissmoke', '--sql', 'SET smoke:1 hello')
@@ -166,7 +166,7 @@ if ($env:DBMIND_SMOKE_AGENT -eq '1') {
         Invoke-Step 'redis: list databases' @('tables', '--conn', 'redissmoke')
         Invoke-Step 'redis: list keys' @('columns', '--conn', 'redissmoke', '--table', 'db0')
         # 流式/阻塞命令必须明确拒绝，而不是挂住
-        # 退出码 3 = DBMIND-QUERY-0001（命令被拒），与「多条语句」同一档
+        # 退出码 3 = DEVX-QUERY-0001（命令被拒），与「多条语句」同一档
         Invoke-Step 'redis: streaming rejected (expect exit=3)' @('query', '--conn', 'redissmoke', '--sql', 'SUBSCRIBE news') -ExpectExit 3
         Invoke-Step 'redis: mark read-only' @('conn', 'read-only', 'redissmoke', '--value', 'true')
         Invoke-Step 'redis: write blocked by gate (expect exit=4)' @('query', '--conn', 'redissmoke', '--sql', 'SET k v') -ExpectExit 4
@@ -176,10 +176,10 @@ if ($env:DBMIND_SMOKE_AGENT -eq '1') {
     }
 
     # Elasticsearch：契约级替身（deploy/es-test-server）或真实集群
-    if ($env:DBMIND_SMOKE_ES_PORT) {
+    if ($env:DEVX_SMOKE_ES_PORT) {
         Write-Host ""
         Write-Host "--- specialised host (Elasticsearch) ---" -ForegroundColor Magenta
-        $esPort = $env:DBMIND_SMOKE_ES_PORT
+        $esPort = $env:DEVX_SMOKE_ES_PORT
         Invoke-Step 'es: add connection' @('conn', 'add', '--name', 'essmoke', '--kind', 'elasticsearch', '--host', '127.0.0.1', '--port', $esPort)
         Invoke-Step 'es: test' @('test', '--conn', 'essmoke')
         Invoke-Step 'es: _cat indices' @('query', '--conn', 'essmoke', '--sql', 'GET /_cat/indices?format=json')
@@ -197,7 +197,7 @@ if ($env:DBMIND_SMOKE_AGENT -eq '1') {
 }
 else {
     Write-Host ""
-    Write-Host "  [SKIP] agent runtime: set DBMIND_SMOKE_AGENT=1 (needs Java + network) to run it" -ForegroundColor DarkYellow
+    Write-Host "  [SKIP] agent runtime: set DEVX_SMOKE_AGENT=1 (needs Java + network) to run it" -ForegroundColor DarkYellow
 }
 
 Write-Host ""

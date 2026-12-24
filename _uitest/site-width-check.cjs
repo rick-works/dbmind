@@ -1,7 +1,7 @@
 // 宽度体系核对：全站所有内容块必须落在同一条左右边线上（只有背景色通栏）
 const { chromium } = require('playwright-core')
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
-const URL = 'file:///d:/develop/workspace/product/DBMind/website/index.html'
+const URL = 'file:///d:/develop/workspace/product/DevX/website/index.html'
 
 const BLOCKS = [
   '.nav-inner', 'header .wrap', '.hero-shots .shots', '.marquee',

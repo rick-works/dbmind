@@ -43,7 +43,7 @@
           v-model="text"
           class="tool-textarea"
           spellcheck="false"
-          :placeholder="tab === 'encrypt' ? tt('tools.inputPlaceholder') : 'DBMIND-AES1.…'"
+          :placeholder="tab === 'encrypt' ? tt('tools.inputPlaceholder') : 'DEVX-AES1.…'"
           @keydown.ctrl.enter.prevent="run"
         ></textarea>
       </section>

@@ -165,8 +165,8 @@ const props = defineProps({
 })
 const emit = defineEmits(['insert-sql'])
 
-const FAV_KEY = 'dbmind.chatbi.favorites'
-const SRC_KEY = 'dbmind.chatbi.source'
+const FAV_KEY = 'devx.chatbi.favorites'
+const SRC_KEY = 'devx.chatbi.source'
 const FAV_BACKEND_KEY = 'chatbi.favorites'
 const SRC_BACKEND_KEY = 'chatbi.source'
 let favoritesTouched = false

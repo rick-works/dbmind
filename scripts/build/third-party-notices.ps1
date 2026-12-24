@@ -57,7 +57,7 @@ $javaLic = @{
 }
 
 $jarRows = New-Object System.Collections.Generic.List[string]
-$jars = Get-ChildItem (Join-Path $Root 'agents') -Recurse -Filter 'dbmind-agent-*.jar' |
+$jars = Get-ChildItem (Join-Path $Root 'agents') -Recurse -Filter 'devx-agent-*.jar' |
     Where-Object { $_.Name -notlike 'original-*' -and $_.Name -notlike '*-shaded.jar' } |
     Sort-Object Name
 
@@ -77,7 +77,7 @@ $prefixMap = [ordered]@{
 # 版本从各 agent 的 pom.xml 里取（依赖声明都写了显式版本）
 $depVer = @{}
 foreach ($m in @('jdbc', 'mongodb', 'redis', 'elasticsearch')) {
-    $pomPath = Join-Path $Root "agents\dbmind-agent-$m\pom.xml"
+    $pomPath = Join-Path $Root "agents\devx-agent-$m\pom.xml"
     if (-not (Test-Path $pomPath)) { continue }
     $xml = Get-Content $pomPath -Raw -Encoding UTF8
     foreach ($hit in [regex]::Matches($xml, '<groupId>([^<]+)</groupId>\s*<artifactId>([^<]+)</artifactId>\s*<version>([^<]+)</version>')) {
@@ -97,7 +97,7 @@ foreach ($jar in $jars) {
         $g = ((($txt -split "`n") | Where-Object { $_ -like 'groupId=*' }) -replace 'groupId=', '').Trim()
         $a = ((($txt -split "`n") | Where-Object { $_ -like 'artifactId=*' }) -replace 'artifactId=', '').Trim()
         $v = ((($txt -split "`n") | Where-Object { $_ -like 'version=*' }) -replace 'version=', '').Trim()
-        if ($g -eq 'com.dbmind') { continue }   # 自己
+        if ($g -eq 'com.devx') { continue }   # 自己
         $key = "$g`:$a"
         $lic = $javaLic[$key]
         if (-not $lic) { $lic = '见组件源码' }
@@ -236,7 +236,7 @@ W '## 6. 不随本产品分发的组件'
 W ''
 W '| 组件 | 说明 |'
 W '|---|---|'
-W '| 各数据库 JDBC 驱动 | 运行时由用户在本机从厂商渠道下载，存放于用户目录的 .dbmind/drivers 下，适用厂商自身许可（例如 MySQL Connector/J 的 GPLv2 + FOSS Exception、Oracle ojdbc 的 UPL、IBM Db2 的 IBM 许可） |'
+W '| 各数据库 JDBC 驱动 | 运行时由用户在本机从厂商渠道下载，存放于用户目录的 .devx/drivers 下，适用厂商自身许可（例如 MySQL Connector/J 的 GPLv2 + FOSS Exception、Oracle ojdbc 的 UPL、IBM Db2 的 IBM 许可） |'
 W '| Microsoft Edge WebView2 运行时 | 使用系统已安装的运行时（Windows 10/11 自带或由微软分发），不随包分发 |'
 W ''
 W '---'

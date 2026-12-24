@@ -675,7 +675,7 @@ const defaultLiteral = (v) => {
  *
  * 整段必须包在 `BEGIN … END` 里：① `DECLARE` 的变量只在同一批次内可见，
  * 拆成多条语句就是 `Must declare the scalar variable`；② 本项目的 SQL 分割器
- * （crates/dbmind-core/src/sql.rs 的 split_statements）会在「行首 SELECT/ALTER… 且
+ * （crates/devx-core/src/sql.rs 的 split_statements）会在「行首 SELECT/ALTER… 且
  * 上一句已收尾」处自动断句 —— 只有 BEGIN…END 块内不切（depth ≠ 0 且 head == BEGIN）。
  * 旧约束不存在时变量是 NULL，`EXEC(NULL)` 是空操作，不会报错（实测）。
  */
@@ -685,11 +685,11 @@ const mssqlDefaultBlock = (columnName, literal) => {
   const col = String(columnName).replace(/]/g, ']]')
   const lines = [
     'BEGIN',
-    'DECLARE @dbmindDf sysname',
-    'SELECT @dbmindDf = dc.name FROM sys.default_constraints dc',
+    'DECLARE @devxDf sysname',
+    'SELECT @devxDf = dc.name FROM sys.default_constraints dc',
     'JOIN sys.columns c ON c.object_id = dc.parent_object_id AND c.column_id = dc.parent_column_id',
     `WHERE dc.parent_object_id = OBJECT_ID(N'${sq(obj)}') AND c.name = N'${sq(col)}'`,
-    `IF @dbmindDf IS NOT NULL EXEC('ALTER TABLE ${obj} DROP CONSTRAINT [' + @dbmindDf + ']')`
+    `IF @devxDf IS NOT NULL EXEC('ALTER TABLE ${obj} DROP CONSTRAINT [' + @devxDf + ']')`
   ]
   if (literal) {
     // 约束名全库唯一即可；带上表名/列名方便人工辨认，超长截断到 128 字符以内
@@ -1320,7 +1320,7 @@ const exprHasCol = (expr, name) => {
 }
 // 排序键：只从基本信息那段排序键表达式里认列名。
 // 注意**不要**再去看 `c.sortKey` —— 后端的 column_json 把这个字段写死成 false，从来没人回填
-// （见 dbmind-core 的 shape.rs），拿它当判据就是"永远是「—」"（用户实测踩过）。
+// （见 devx-core 的 shape.rs），拿它当判据就是"永远是「—」"（用户实测踩过）。
 const isSortCol = (c) => exprHasCol(tableForm.value.sortingKey, c.name)
 // 分区键：注意 tableForm 是 ref，脚本里必须写 .value ——
 // 漏掉就会读到 undefined、整列永远显示「—」（基本信息明明写着 id，字段列表却说没有，用户反馈）
@@ -2043,7 +2043,7 @@ const usesTempNameIndexSwap = computed(() => tmpIndexSwapDialects.includes(ddlSt
 const tmpIndexName = (name) => {
   const limit = ddlStyle.value === 'oracle' ? 10 : 40
   const safe = String(name || 'idx').replace(/[^\x20-\x7E]/g, '_')
-  return safe.slice(0, limit) + '__dbmind_new'
+  return safe.slice(0, limit) + '__devx_new'
 }
 
 const idxDropParts = () => {
@@ -2419,7 +2419,7 @@ const onSqlResizeDblClick = () => {
 }
 onBeforeUnmount(() => {
   onSqlResizeEnd()
-  window.removeEventListener('dbmind-safety-changed', onSafetyChanged)
+  window.removeEventListener('devx-safety-changed', onSafetyChanged)
 })
 
 const onSafetyChanged = async () => { prodProtect.value = await loadProtectProd() }
@@ -3088,7 +3088,7 @@ watch(pendingCount, (n) => { if (n > 0 && ddlMode.value) ddlMode.value = false }
 onMounted(async () => {
   // 设置页保存「安全与会话」后立即重读生产保护开关：常驻提示条与点击闸门同步刷新，
   // 不等页面重载（与 MainView / 用户管理同一机制，见 SettingsView.saveSafety 的广播）
-  window.addEventListener('dbmind-safety-changed', onSafetyChanged)
+  window.addEventListener('devx-safety-changed', onSafetyChanged)
   await load()
   // 首屏就把预览高度收敛到容器可用高度内：窗口不高时默认 260px 会顶出去。
   //

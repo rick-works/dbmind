@@ -10,7 +10,7 @@ netstat -ano | findstr /r /c:"LISTENING.*:8787" >nul 2>&1
 if %errorlevel%==0 goto :open
 
 rem Start the shell (it serves both the API and the UI), then open the browser.
-start "DevX" /min "dbmind-web.exe" --port 8787 --dist web
+start "DevX" /min "devx-web.exe" --port 8787 --dist web
 timeout /t 3 /nobreak >nul
 
 :open

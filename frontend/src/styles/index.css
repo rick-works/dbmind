@@ -282,7 +282,7 @@ html, body, #app { height: 100%; width: 100%; overflow: hidden; }
    1) html/body 背景透明 + 圆角裁切 → 四角露出桌面，圆角就出来了；
    2) #app 铺应用底色、也圆角 → 内容不会从角上漏出去；
    3) fixed 伪元素沿圆角画一条 1px 边框 → 模拟 DWM 那条原生细边。
-   ⚠️ 新系统（Win10/11）壳不注入 __DBMIND_LEGACY_FRAME__，body 没有这个类，
+   ⚠️ 新系统（Win10/11）壳不注入 __DEVX_LEGACY_FRAME__，body 没有这个类，
    全部走原生边框 + DWM 圆角（v2.2.1 观感），这段完全不生效。 */
 body.dc-desktop-frame {
   background: transparent;

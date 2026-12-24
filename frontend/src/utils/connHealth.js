@@ -11,7 +11,7 @@
  * 而一个真的下线的库也不会每次启动都拖一遍。
  */
 
-const KEY = 'dbmind.prewarm-unreachable'
+const KEY = 'devx.prewarm-unreachable'
 /** 记忆时长：超过它就允许再试一次 */
 export const UNREACHABLE_TTL_MS = 30 * 60 * 1000
 

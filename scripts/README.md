@@ -36,8 +36,8 @@
 
 | 脚本 | 用途 | 前提 |
 |---|---|---|
-| `smoke-cli.ps1` | CLI 全链路端到端：连接增删查、建表写入、安全闸门、历史记录、退出码；全程临时 `DBMIND_HOME` | 已构建后端 |
-| `smoke-api.ps1` | 上游兼容层 HTTP 端到端（68 项，SQLite 真库）；自己起服务、跑完清理，不碰 `~/.dbmind` | 已构建后端 |
+| `smoke-cli.ps1` | CLI 全链路端到端：连接增删查、建表写入、安全闸门、历史记录、退出码；全程临时 `DEVX_HOME` | 已构建后端 |
+| `smoke-api.ps1` | 上游兼容层 HTTP 端到端（68 项，SQLite 真库）；自己起服务、跑完清理，不碰 `~/.devx` | 已构建后端 |
 | `host-tests.ps1` | 内核 ↔ Java 宿主真机回归（起真 JVM，缺环境直接失败） | 宿主 jar 已构建 + 可用 Java |
 | `real-redis.ps1` | 跑被 `#[ignore]` 的真 Redis 测试（`-RedisHost` / `-Port`）；会 `DEBUG SLEEP 2`，勿指向共享实例 | 可连的 Redis |
 | `real-ssh.ps1` | 跑真 SSH 跳板测试（`-SshHost` / `-SshPort` / `-SshUser` / `-Password` / `-KeyPath`） | 可连的 SSH |

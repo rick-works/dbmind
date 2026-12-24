@@ -48,7 +48,7 @@ JDK 21+ 只认 `--compress=zip-6`，老版本是 `--compress=2`，传错直接�
 ## 数据
 
 ### 元数据库裸拷可能拿到不一致快照
-库开着（WAL 模式）时不要直接复制 `dbmind.db`，要用迁移功能（它走 SQLite 的
+库开着（WAL 模式）时不要直接复制 `devx.db`，要用迁移功能（它走 SQLite 的
 backup API）。详见 [storage.md](storage.md)。
 
 ### 磁盘占用大头

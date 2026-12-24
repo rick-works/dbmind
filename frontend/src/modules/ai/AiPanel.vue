@@ -1231,18 +1231,18 @@ const mateError = ref('')
 /** 加载失败的部分：'changes' / 'memory'（空态只在对应部分**真的**拉下来后才显示） */
 const mateFailed = ref([])
 /** 审批流水里记的名字：桌面端没有登录，名字让用户自己填（真身存 app_settings，localStorage 作缓存） */
-const approverName = ref(localStorage.getItem('dbmind.ai.approver') || 'user')
+const approverName = ref(localStorage.getItem('devx.ai.approver') || 'user')
 let approverTouched = false
 const rememberApprover = (who) => {
   approverTouched = true
-  try { localStorage.setItem('dbmind.ai.approver', who) } catch { /* ignore */ }
+  try { localStorage.setItem('devx.ai.approver', who) } catch { /* ignore */ }
   writeBackendSettingNow('ai.approver', who)
 }
 readBackendSetting('ai.approver').then((v) => {
   if (approverTouched) return
   if (v) {
     approverName.value = v
-    try { localStorage.setItem('dbmind.ai.approver', v) } catch { /* ignore */ }
+    try { localStorage.setItem('devx.ai.approver', v) } catch { /* ignore */ }
   } else if (approverName.value && approverName.value !== 'user') {
     writeBackendSettingNow('ai.approver', approverName.value)
   }
@@ -1937,7 +1937,7 @@ const syncCtxFromProps = () => {
 watch([() => props.conn?.id, () => props.database], syncCtxFromProps, { immediate: true })
 
 // ===== 底栏已选状态的持久化（刷新 / 重启 / 换端口都还在）=====
-// 存 dbmind.db 的 app_settings（见 panelPrefs.js）：localStorage 按 origin 隔离，
+// 存 devx.db 的 app_settings（见 panelPrefs.js）：localStorage 按 origin 隔离，
 // 桌面壳换端口就丢，所以不放在那儿。
 let prefsHydrated = false
 
@@ -2209,7 +2209,7 @@ const loadAiModels = async () => {
   } catch (e) { /* ignore */ }
 }
 
-// 设置页保存了 AI 配置（模型/Key/启用开关）会广播 dbmind-ai-changed：
+// 设置页保存了 AI 配置（模型/Key/启用开关）会广播 devx-ai-changed：
 // 面板是常驻组件，只在挂载时读过一次配置 —— 不重读的话「刚配好却仍提示未配置、
 // 新建的模型也不在下拉里」，用户得关掉面板再打开才行。
 const onAiChanged = () => { loadAiModels() }
@@ -2219,8 +2219,8 @@ onMounted(() => {
   loadAiModels()
   loadPluginSkills(true)
   loadSendPreviewSetting()
-  window.addEventListener('dbmind-ai-changed', onAiChanged)
-  window.addEventListener('dbmind-plugins-changed', onPluginsChanged)
+  window.addEventListener('devx-ai-changed', onAiChanged)
+  window.addEventListener('devx-plugins-changed', onPluginsChanged)
 })
 
 // ===== 面板宽度拖拽（与服务器工作区 AI 侧栏共用宽度偏好：utils/aiPanelWidth.js）=====
@@ -2249,8 +2249,8 @@ const startResize = (e) => {
 }
 onBeforeUnmount(() => {
   if (resizeCleanup) resizeCleanup()
-  window.removeEventListener('dbmind-ai-changed', onAiChanged)
-  window.removeEventListener('dbmind-plugins-changed', onPluginsChanged)
+  window.removeEventListener('devx-ai-changed', onAiChanged)
+  window.removeEventListener('devx-plugins-changed', onPluginsChanged)
   // 统一走停止入口：除普通 chat 流外，问数/字典/智能体走的是 stopCtrl（axios），
   // 只停 streamCtrl 会在切走 studio 页签后继续烧 token、回调写已卸载组件。
   stopGenerating()
@@ -3269,7 +3269,7 @@ const removeTask = async (row) => {
 const exportEvents = () => {
   const a = document.createElement('a')
   a.href = aiEventExportUrl
-  a.download = 'dbmind-ai-audit.csv'
+  a.download = 'devx-ai-audit.csv'
   document.body.appendChild(a)
   a.click()
   a.remove()

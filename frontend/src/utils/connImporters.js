@@ -17,7 +17,7 @@ import { CONN_FILE_FORMAT } from './connTransfer'
  */
 
 /** 支持的来源（顺序 = 检测优先级） */
-export const IMPORT_SOURCES = ['dbmind', 'navicat', 'dbeaver']
+export const IMPORT_SOURCES = ['devx', 'navicat', 'dbeaver']
 
 /** 来源展示名（i18n） */
 export const sourceLabel = (source) => t('ci.src.' + (IMPORT_SOURCES.includes(source) ? source : 'unknown'))
@@ -103,7 +103,7 @@ export const PWD_ENCRYPTED = 'encrypted'
 
 /**
  * 识别来源。只看内容形态，不看扩展名（用户常把 .ncx 改名成 .xml，反过来也一样）。
- * @returns {'dbmind'|'navicat'|'dbeaver'|''}
+ * @returns {'devx'|'navicat'|'dbeaver'|''}
  */
 export function detectSource(text) {
   const body = String(text || '').trim()
@@ -115,10 +115,10 @@ export function detectSource(text) {
   } catch (e) {
     return ''
   }
-  if (Array.isArray(data)) return 'dbmind'
+  if (Array.isArray(data)) return 'devx'
   if (!data || typeof data !== 'object') return ''
-  if (data.format === CONN_FILE_FORMAT) return 'dbmind'
-  if (Array.isArray(data.connections)) return 'dbmind'
+  if (data.format === CONN_FILE_FORMAT) return 'devx'
+  if (Array.isArray(data.connections)) return 'devx'
   // DBeaver：project 导出是 `connections: { id: "<JSON 字符串>" }`，单连接导出是顶层 provider/configuration
   if (data.connections && typeof data.connections === 'object') return 'dbeaver'
   if (data.provider || data.configuration || data.driver) return 'dbeaver'
@@ -130,7 +130,7 @@ export function detectSource(text) {
 /** DevX 自己导出的口令是密文：`enc:v2:<base64>`（早期 `enc:v1:` 也认） */
 const isSealedPwd = (value) => /^enc:v\d+:/.test(String(value || ''))
 
-function parseDbmind(data) {
+function parseDevX(data) {
   const list = Array.isArray(data) ? data : (data && data.connections) || []
   const out = []
   for (const item of list) {
@@ -141,7 +141,7 @@ function parseDbmind(data) {
     out.push({
       ...item,
       name,
-      // 密文照样**带过去**：同一台机器（同一个 dbmind.db 的密钥）导入后能直接连；
+      // 密文照样**带过去**：同一台机器（同一个 devx.db 的密钥）导入后能直接连；
       // 换台机器解不开，所以标成 PWD_ENCRYPTED 让预览里提醒一句，而不是假装"有口令"。
       type,
       pwd: isSealedPwd(item.password)
@@ -355,7 +355,7 @@ export function parseImportFile(text, filename = '', opts = {}) {
       return { error: t('ci.badJson') }
     }
     // opts.creds：.dbp 里 credentials-config.json 解出来的凭据表（用户名从这里补）
-    list = source === 'dbmind' ? parseDbmind(data) : parseDbeaver(data, opts.creds)
+    list = source === 'devx' ? parseDevX(data) : parseDbeaver(data, opts.creds)
   }
   if (!list.length) return { error: t('ci.noConnInFile') }
 
@@ -364,7 +364,7 @@ export function parseImportFile(text, filename = '', opts = {}) {
   return {
     source,
     list,
-    warnings: buildWarnings(list, source === 'dbmind' ? 'ci.warnDbmindPwd' : 'ci.warnNavicatPwd'),
+    warnings: buildWarnings(list, source === 'devx' ? 'ci.warnDevXPwd' : 'ci.warnNavicatPwd'),
     name: filename
   }
 }

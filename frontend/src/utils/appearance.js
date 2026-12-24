@@ -1,7 +1,7 @@
 /**
  * 界面尺寸偏好：顶部菜单文字 / 顶部菜单图标 / 左侧树文字。
  *
- * 存放：localStorage 的 `dbmind_appearance`，并按 settings.js 的 UI_BACKEND_KEYS 镜像到后端
+ * 存放：localStorage 的 `devx_appearance`，并按 settings.js 的 UI_BACKEND_KEYS 镜像到后端
  * （与主题、语言、顶栏菜单同一套机制）。
  *
  * 应用方式：写到 :root 上的三个 CSS 变量，组件样式里用
@@ -10,7 +10,7 @@
  */
 import { persistUI, editorDefaults } from './settings'
 
-export const APPEARANCE_KEY = 'dbmind_appearance'
+export const APPEARANCE_KEY = 'devx_appearance'
 
 export const appearanceDefaults = {
   navFontSize: 14, // 顶部菜单文字（px）

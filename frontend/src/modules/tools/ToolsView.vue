@@ -150,7 +150,7 @@ const COMP_MAP = {
   reference: ReferenceTool
 }
 
-const ACTIVE_KEY = 'dbmind-tools-active'
+const ACTIVE_KEY = 'devx-tools-active'
 const ACTIVE_BACKEND_KEY = 'ui.toolsActive'
 const readActive = () => {
   try {

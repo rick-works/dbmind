@@ -3,7 +3,7 @@
  *
  * 为什么单独抽这一层
  * ------------------
- * 后端真正拿去连库的 URL 由三部分决定（见 crates/dbmind-core/src/agent.rs 的
+ * 后端真正拿去连库的 URL 由三部分决定（见 crates/devx-core/src/agent.rs 的
  * `render_jdbc_url` 与 drivers/agent_driver.rs 的 `connect_params`）：
  *
  *   1. 类型模板 `urlTemplate` —— 就在 plugins/connection-types/<type>.yaml，

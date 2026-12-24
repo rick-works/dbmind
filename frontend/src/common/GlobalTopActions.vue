@@ -4,7 +4,7 @@
       <span class="ga-btn" @click="openExternal('https://www.dbmind.top/')"><NavIcon name="home" /></span>
     </el-tooltip>
     <el-tooltip :content="$t('nav.githubSite')" placement="bottom">
-      <span class="ga-btn" @click="openExternal('https://github.com/rick-works/dbmind')"><NavIcon name="github" /></span>
+      <span class="ga-btn" @click="openExternal('https://github.com/rick-works/devx')"><NavIcon name="github" /></span>
     </el-tooltip>
     <!-- 资料库 / 知识库入口暂时隐藏（与 MainView 的 KNOWLEDGE_ENABLED 同步） -->
     <el-tooltip :content="$t('nav.ai')" placement="bottom">

@@ -53,7 +53,7 @@ import { isSafetyBlock, showSafetyNotice } from '../utils/safetyNotice'
  * **并发去重**：同一时刻发起的同一个 GET 只发一次，后来者等同一个结果。
  *
  * 为什么需要（2026-10-27 实测）：一次页面加载里 `/api/connections` 被打了 5 次、
- * `/api/dbmind/settings` 4 次、`/api/drivers/types|status` 各 2 次 —— 全是不同组件
+ * `/api/devx/settings` 4 次、`/api/drivers/types|status` 各 2 次 —— 全是不同组件
  * 各自 mount 时各取一份，时间都挤在同一个 50ms 窗口里。树/首页/设置页各自实现一遍
  * "只取一次"既散又容易漏，索性在这一层合并。
  *
@@ -129,7 +129,7 @@ http.interceptors.response.use(
     // 「AI 服务未配置」这类引导性错误：界面会弹确认框/链接引导去设置，
     // 拦截器里再打一行 error 级堆栈纯属控制台噪音 —— 降为 debug。
     if (/请先在「设置」|Enable and configure the AI service/.test(String(error.message || ''))) {
-      console.debug('[dbmind] AI 服务未配置（界面已引导）:', error.message)
+      console.debug('[devx] AI 服务未配置（界面已引导）:', error.message)
       return Promise.reject(error)
     }
     console.error('axios response error:', error)
@@ -231,12 +231,12 @@ export const testConnectionById = async (id) => {
 // 断开某连接的缓存会话（不动连接记录）。数据库侧改了权限/密码后调用 ——
 // MySQL 的全局权限变更只对新建连接生效，断开重连才能拿到新权限，免去重启应用
 export const disconnectSessions = async (id) => {
-  return http.post(`/api/dbmind/connections/${id}/disconnect-sessions`).then(r => r.data)
+  return http.post(`/api/devx/connections/${id}/disconnect-sessions`).then(r => r.data)
 }
 // 只断**某个库**的会话（界面「关闭数据库」用）：该库的语句跑在它的影子连接上，
 // 后端按 database 找到影子断掉；主连接的共享会话不动，连接本身还开着
 export const disconnectDatabase = async (id, database) => {
-  return http.post(`/api/dbmind/connections/${id}/disconnect-database`, { database }).then(r => r.data)
+  return http.post(`/api/devx/connections/${id}/disconnect-database`, { database }).then(r => r.data)
 }
 // 按 id 获取单个连接的详情：**不含任何口令**，只有 hasPassword / hasSshPassword 标记
 export const getConnectionById = (id) => http.get(`/api/connections/${id}`).then(r => r.data)
@@ -275,14 +275,14 @@ export const saveDriverMirror = (mirror) => http.put('/api/settings/driver-mirro
 export const getLegacyTls = () => http.get('/api/settings/legacy-tls').then(r => r.data)
 export const saveLegacyTls = (allowLegacyTls) => http.put('/api/settings/legacy-tls', { allowLegacyTls }).then(r => r.data)
 
-// 通用设置（后端 app_settings 表）。**接口后端早就有**（GET /api/dbmind/settings、
+// 通用设置（后端 app_settings 表）。**接口后端早就有**（GET /api/devx/settings、
 // PUT /{key}，安全开关与改会话上限还会即时生效），只是前端从没接过 ——
 // 生产保护、AI 写开关、会话上限这些能力因此一直停在「有后端、没界面」的状态。
 // 启动时树/首页/AI 面板会同时各要一份 → 本层合并（见 once 的说明）
-export const getSettings = () => once('dbmind-settings', () => http.get('/api/dbmind/settings').then(r => r.data))
+export const getSettings = () => once('devx-settings', () => http.get('/api/devx/settings').then(r => r.data))
 // 写回单个设置项（值统一当字符串存，结构化数据自己 JSON.stringify）：
-// 模板变量库 / 记住的执行值就走这条路，落的是 dbmind.db 的 app_settings 表
-export const putAppSetting = (key, value) => http.put(`/api/dbmind/settings/${encodeURIComponent(key)}`, { value }).then(r => r.data)
+// 模板变量库 / 记住的执行值就走这条路，落的是 devx.db 的 app_settings 表
+export const putAppSetting = (key, value) => http.put(`/api/devx/settings/${encodeURIComponent(key)}`, { value }).then(r => r.data)
 // 笔记：正文状态落 app_settings（后端接口直接读写单个键，避免拉全量设置），
 // 图片附件落数据目录 notes-assets/<id>.json —— 换端口 / 清浏览器数据不丢。
 export const getNotesState = () => http.get('/api/notes/state').then(r => r.data)
@@ -308,18 +308,18 @@ export const cancelUpdate = () => http.post('/api/update/cancel', null, { timeou
 export const installUpdate = () => http.post('/api/update/install', null, { timeout: 30000 }).then(r => r.data)
 export const dismissUpdate = () => http.post('/api/update/dismiss').then(r => r.data)
 export const putSetting = (key, value) =>
-  http.put(`/api/dbmind/settings/${encodeURIComponent(key)}`, { value: String(value) }).then(r => r.data)
+  http.put(`/api/devx/settings/${encodeURIComponent(key)}`, { value: String(value) }).then(r => r.data)
 // 配置包：导出全部 app_settings（不含 AES 密钥）/ 导入另一台机器的偏好与规则
-export const exportConfig = () => http.get('/api/dbmind/config/export').then(r => r.data)
-export const importConfig = (settings) => http.post('/api/dbmind/config/import', { settings }).then(r => r.data)
+export const exportConfig = () => http.get('/api/devx/config/export').then(r => r.data)
+export const importConfig = (settings) => http.post('/api/devx/config/import', { settings }).then(r => r.data)
 // 一键作废**所有**连接的结构缓存（设置 → 查询 →「刷新结构缓存」）
-export const clearSchemaCache = () => http.delete('/api/dbmind/schema-cache').then(r => r.data)
+export const clearSchemaCache = () => http.delete('/api/devx/schema-cache').then(r => r.data)
 // 缓存页签：体量清单 + 勾选清理（清单与清理**同一个端点**，POST 即清理）
-export const getCacheItems = () => http.get('/api/dbmind/cache').then(r => r.data)
-export const clearCaches = (keys) => http.post('/api/dbmind/cache', { keys }).then(r => r.data)
+export const getCacheItems = () => http.get('/api/devx/cache').then(r => r.data)
+export const clearCaches = (keys) => http.post('/api/devx/cache', { keys }).then(r => r.data)
 
 // ------------------------------------------------------------------ 插件中心
-// 插件是**声明式扩展包**（manifest + 提示词），装在 ~/.dbmind/plugins/<id>/，
+// 插件是**声明式扩展包**（manifest + 提示词），装在 ~/.devx/plugins/<id>/，
 // 不带任何可执行文件 —— 后端解压时按后缀拦截（见 api/plugins.rs）。
 // 安装是同步长请求（下载 + 解压，单包限 8 MB），超时给足。
 // 「这次到底发给模型什么了」：后端内存里留的请求快照（进程重启即清空，不落盘）
@@ -379,21 +379,21 @@ export const getTableDdl = async (id, database, table) => { const b = await base
 export const monitorOverview = async (id, database) => { const b = await baseOf(id); return http.get(`${b}/${id}/monitor`, { params: { database } }).then(r => r.data) }
 // 查询历史（**内核原生接口**，上游那层没有）：最近执行过的 SQL。
 // 欢迎页的「最近查询」用它 —— 一行一条，点一下把那句 SQL 开成新脚本。
-export const listHistory = (limit = 8) => http.get('/api/dbmind/history', { params: { limit } }).then(r => r.data)
+export const listHistory = (limit = 8) => http.get('/api/devx/history', { params: { limit } }).then(r => r.data)
 /**
  * 近 N 天查询趋势（按天聚合：`{ items: [{ day, ok, fail }] }`）。
  *
  * 由**后端从持久化的 query_history 聚合**，而不是前端取最近 200 条自己数 ——
  * 原先那个口径下，执行量一大图就只剩最近两三天（看起来像"趋势没持久化、升级后就没了"）。
  */
-export const queryTrend = (days = 7) => http.get('/api/dbmind/history/trend', { params: { days } }).then(r => r.data)
-// 清空查询历史（`DELETE /api/dbmind/history`）：清的是**全部**记录，没有按条删除的接口 ——
+export const queryTrend = (days = 7) => http.get('/api/devx/history/trend', { params: { days } }).then(r => r.data)
+// 清空查询历史（`DELETE /api/devx/history`）：清的是**全部**记录，没有按条删除的接口 ——
 // 历史表里也没有"来源"字段，老记录无法事后区分是不是程序发的，所以只能整体清。
-export const clearHistory = () => http.delete('/api/dbmind/history').then(r => r.data)
+export const clearHistory = () => http.delete('/api/devx/history').then(r => r.data)
 // 统一日志（执行 + AI 审计合并视图，设置 → 日志用）：level 为当前审计级别，items 为日志条目
-export const getLogs = (params = {}) => http.get('/api/dbmind/logs', { params: { limit: 50, ...params } }).then(r => r.data)
+export const getLogs = (params = {}) => http.get('/api/devx/logs', { params: { limit: 50, ...params } }).then(r => r.data)
 // 清空全部日志（执行历史 + AI 审计一起清）
-export const clearLogs = () => http.delete('/api/dbmind/logs').then(r => r.data)
+export const clearLogs = () => http.delete('/api/devx/logs').then(r => r.data)
 // 终止会话（监控面板运维动作：KILL 指定线程/会话）
 export const monitorKill = async (id, database, sessionId) => { const b = await baseOf(id); return http.post(`${b}/${id}/monitor/kill`, null, { params: { database, sessionId } }).then(r => r.data) }
 // 保存表数据修改（增删改）
@@ -739,7 +739,7 @@ export const aiChatStream = async (payload, onDelta, opts = {}) => {
   // 会话 id：后端同时放在响应头与首帧里（双保险，代理吞掉自定义头时首帧还在）。
   // 拿到就交给调用方记住，下一轮带上它 —— 「关掉面板再打开还能接着聊」靠的就是这个。
   if (typeof opts.onThread === 'function') {
-    const th = res.headers.get('X-Dbmind-Thread')
+    const th = res.headers.get('X-DevX-Thread')
     if (th) opts.onThread(th)
   }
   const reader = res.body.getReader()

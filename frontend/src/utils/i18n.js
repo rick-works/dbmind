@@ -23,7 +23,7 @@ export const LOCALES = [
   { code: 'en-US', label: 'English', enLabel: 'English' }
 ]
 
-const STORAGE_KEY = 'dbmind_locale'
+const STORAGE_KEY = 'devx_locale'
 /** 回落语言：也是"缺键时显示什么"的答案。 */
 const FALLBACK = 'zh-CN'
 const DICTS = { 'zh-CN': zhCN, 'en-US': enUS }

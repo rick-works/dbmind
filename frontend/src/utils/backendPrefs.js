@@ -1,5 +1,5 @@
 /**
- * 通用偏好持久化（dbmind.db 的 app_settings 表）。
+ * 通用偏好持久化（devx.db 的 app_settings 表）。
  *
  * 桌面壳窗口地址是 `http://127.0.0.1:<端口>`，端口每次启动都可能变；localStorage 按
  * origin 隔离，换端口后这些偏好就「凭空消失」。所以需要跨会话保存的数据都以

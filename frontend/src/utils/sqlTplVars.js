@@ -1,7 +1,7 @@
 // ===== 模板变量（预定义变量库 + 记住的执行值）=====
 // 与「执行时弹窗填参」配套：SQL 里写 :name 占位符，执行前弹窗收值（值按名称记忆）。
 //
-// **存哪儿：dbmind.db（app_settings 表），不再用 localStorage。**
+// **存哪儿：devx.db（app_settings 表），不再用 localStorage。**
 // 原来存 localStorage 有个致命问题：桌面壳的窗口地址是 `http://127.0.0.1:<端口>`，
 // 而端口每次启动都可能是另一个（默认端口被占就用下一个），localStorage 又按 origin
 // （含端口）隔离 —— 换个端口打开，用户存的变量就「凭空消失」（2026-11-06 用户实测反馈）。
@@ -11,8 +11,8 @@
 // localStorage 里那两个旧键只在启动时当**迁移来源**读一次，搬成功就删掉。
 import { getSettings, putAppSetting } from '../api'
 
-export const TPLVAR_LS = 'dbmind_tplvars' // 旧存储键（仅迁移用）
-export const VARVALS_LS = 'dbmind_varvalues' // 旧存储键（仅迁移用）
+export const TPLVAR_LS = 'devx_tplvars' // 旧存储键（仅迁移用）
+export const VARVALS_LS = 'devx_varvalues' // 旧存储键（仅迁移用）
 const KEY_TPL = 'sql.tplvars'
 const KEY_VALS = 'sql.varvalues'
 
@@ -42,7 +42,7 @@ const parseMap = (raw) => {
 const legacyGet = (key) => { try { return localStorage.getItem(key) } catch { return null } }
 const legacyDel = (key) => { try { localStorage.removeItem(key) } catch { /* 存储不可用就算了 */ } }
 
-/** 把老 localStorage 里的数据搬进 dbmind.db（搬成功才删旧键，失败下次启动再试） */
+/** 把老 localStorage 里的数据搬进 devx.db（搬成功才删旧键，失败下次启动再试） */
 async function migrateLegacy (missingTpl = true, missingVals = true) {
   // 只迁库里**缺失**的那一项：之前只缺 sql.varvalues 时也会把残留的旧
   // localStorage 变量库写回，把用户新版变量库整份回退覆盖。

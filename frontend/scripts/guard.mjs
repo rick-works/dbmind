@@ -453,9 +453,9 @@ function checkVersions() {
     }
   }
   const ws = pick(join(ROOT, '..', 'Cargo.toml'), /\[workspace\.package\][\s\S]*?version\s*=\s*"([^"]+)"/)
-  const conf = pick(join(ROOT, '..', 'crates', 'dbmind-desktop', 'tauri.conf.json'), /"version"\s*:\s*"([^"]+)"/)
+  const conf = pick(join(ROOT, '..', 'crates', 'devx-desktop', 'tauri.conf.json'), /"version"\s*:\s*"([^"]+)"/)
   const pkg = pick(join(ROOT, 'package.json'), /"version"\s*:\s*"([^"]+)"/)
-  if (ws && conf && ws !== conf) warn('crates/dbmind-desktop/tauri.conf.json', 0, `版本号不一致：Cargo.toml=${ws}  tauri.conf.json=${conf}`)
+  if (ws && conf && ws !== conf) warn('crates/devx-desktop/tauri.conf.json', 0, `版本号不一致：Cargo.toml=${ws}  tauri.conf.json=${conf}`)
   if (ws && pkg && ws !== pkg) warn('package.json', 0, `版本号不一致：Cargo.toml=${ws}  frontend/package.json=${pkg}`)
   return { ws, conf, pkg }
 }
@@ -463,7 +463,7 @@ function checkVersions() {
 // ---------------------------------------------------------------- 类型清单一致性
 
 /**
- * 前端类型定义 vs 内核清单（`crates/dbmind-core/assets/database-drivers.manifest.json`，
+ * 前端类型定义 vs 内核清单（`crates/devx-core/assets/database-drivers.manifest.json`，
  * 由 `build.rs` 从 `plugins/connection-types/*.yaml` 生成）。
  *
  * 检查两个方向：
@@ -475,9 +475,9 @@ function checkVersions() {
  * 以前两份清单手写在对角线两端，漏改只会在用户点开时报错。
  */
 function checkTypeManifest() {
-  const manifestPath = join(ROOT, '..', 'crates', 'dbmind-core', 'assets', 'database-drivers.manifest.json')
+  const manifestPath = join(ROOT, '..', 'crates', 'devx-core', 'assets', 'database-drivers.manifest.json')
   if (!existsSync(manifestPath)) {
-    warn('crates/dbmind-core/assets/database-drivers.manifest.json', 0, '缺少类型清单（先 cargo build 生成它）')
+    warn('crates/devx-core/assets/database-drivers.manifest.json', 0, '缺少类型清单（先 cargo build 生成它）')
     return { total: 0, exposed: 0 }
   }
   let manifest
@@ -556,7 +556,7 @@ function checkDom() {
     exe,
     [
       '--headless=new', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage',
-      '--virtual-time-budget=15000', `--user-data-dir=${mkdtempSync(join(tmpdir(), 'dbmind-guard-'))}`,
+      '--virtual-time-budget=15000', `--user-data-dir=${mkdtempSync(join(tmpdir(), 'devx-guard-'))}`,
       '--dump-dom', url,
     ],
     { encoding: 'utf8', maxBuffer: 128 * 1024 * 1024 }

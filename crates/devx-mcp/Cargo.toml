@@ -1,0 +1,14 @@
+[package]
+name = "devx-mcp"
+description = "DevX MCP 壳（stdio JSON-RPC，默认只读）"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "devx-mcp"
+path = "src/main.rs"
+
+[dependencies]
+devx-core = { workspace = true }
+serde_json = { workspace = true }

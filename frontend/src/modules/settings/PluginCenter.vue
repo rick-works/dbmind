@@ -144,7 +144,7 @@ const reload = async () => {
     catalogError.value = e?.message || String(e)
   }
   // 让 AI 面板的技能入口跟着变（装完/卸完不必等下次开下拉）
-  window.dispatchEvent(new CustomEvent('dbmind-plugins-changed'))
+  window.dispatchEvent(new CustomEvent('devx-plugins-changed'))
 }
 
 const pickFile = () => fileRef.value?.click()
@@ -183,7 +183,7 @@ const toggle = async (item, on) => {
   try {
     await setPluginEnabled(item.id, on)
     item.state = on ? 'enabled' : 'disabled'
-    window.dispatchEvent(new CustomEvent('dbmind-plugins-changed'))
+    window.dispatchEvent(new CustomEvent('devx-plugins-changed'))
   } catch (e) {
     ElMessage.error(e?.response?.data?.message || String(e))
   }

@@ -525,14 +525,14 @@ onMounted(async () => {
   await reload()
   // 设置页保存「安全与会话」后立即重读生产保护开关：常驻提示与点击闸门同步刷新，
   // 不等页面重载（用户实测：关掉保护后不刷新浏览器仍会被旧值拦下）
-  window.addEventListener('dbmind-safety-changed', onSafetyChanged)
+  window.addEventListener('devx-safety-changed', onSafetyChanged)
   // 「编辑数据源」保存后（改只读/分组等）：这里**自己拉连接列表**，不在 MainView 的
   // 响应式链上 —— 收到广播后重拉列表，curConn（computed）与只读横幅即時刷新
-  window.addEventListener('dbmind-conns-changed', onConnsChanged)
+  window.addEventListener('devx-conns-changed', onConnsChanged)
 })
 onBeforeUnmount(() => {
-  window.removeEventListener('dbmind-safety-changed', onSafetyChanged)
-  window.removeEventListener('dbmind-conns-changed', onConnsChanged)
+  window.removeEventListener('devx-safety-changed', onSafetyChanged)
+  window.removeEventListener('devx-conns-changed', onConnsChanged)
 })
 const onSafetyChanged = async () => { prodProtect.value = await loadProtectProd() }
 const onConnsChanged = async () => {

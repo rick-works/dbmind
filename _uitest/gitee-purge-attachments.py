@@ -12,12 +12,12 @@ import os
 import sys
 import urllib.request
 
-API = "https://gitee.com/api/v5/repos/rick-works/dbmind"
+API = "https://gitee.com/api/v5/repos/rick-works/devx"
 # 保留最新版 + 上一版（够腾出配额即可，别把能下的历史版本都清了）
 KEEP = {"v2.4.3"}
 APPLY = "--apply" in sys.argv
 
-tok = open(os.path.expanduser("~/.dbmind/gitee-token"), encoding="utf-8").read().strip()
+tok = open(os.path.expanduser("~/.devx/gitee-token"), encoding="utf-8").read().strip()
 
 
 def call(path, method="GET"):

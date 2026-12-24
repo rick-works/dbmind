@@ -1,7 +1,7 @@
 /**
  * SQL 脚本的持久化读写（「脚本管理」弹窗 / 左侧树脚本节点 / 编辑器保存共用一份口径）。
  *
- * 存储：真身在 dbmind.db 的 app_settings（`data.scripts`，JSON 映射
+ * 存储：真身在 devx.db 的 app_settings（`data.scripts`，JSON 映射
  * `<connId>:<db>` → `[{ id, name, content, time }]`）；localStorage 的
  * `dc_scripts:<connId>:<db>` 仅作同步缓存与旧数据迁移来源 / 兼容遍历（脚本管理弹窗）。
  * 桌面壳端口每次启动可能变，只存 localStorage 换个端口脚本就全丢。
