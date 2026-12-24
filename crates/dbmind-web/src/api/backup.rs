@@ -1599,7 +1599,7 @@ async fn builtin_backup(
     let mut out = BufWriter::new(file);
     writeln!(
         out,
-        "-- DBmind 数据库备份\n-- 连接 {} ｜ 库 {} ｜ 时间 {}\n",
+        "-- DevX 数据库备份\n-- 连接 {} ｜ 库 {} ｜ 时间 {}\n",
         record.config.name,
         if database.is_empty() {
             "(连接默认)"

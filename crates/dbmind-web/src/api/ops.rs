@@ -1183,7 +1183,7 @@ fn plan_system_prompt(lang: &str, windows: bool) -> String {
     let english = lang.eq_ignore_ascii_case("en");
     if english {
         if windows {
-            r#"You are DBMind's Windows server operations planner. The target host is reached over SSH and commands run non-interactively via PowerShell (`powershell -EncodedCommand`).
+            r#"You are DevX's Windows server operations planner. The target host is reached over SSH and commands run non-interactively via PowerShell (`powershell -EncodedCommand`).
 First write a brief analysis (2-4 plain sentences, no list): the key risks and why these steps are needed. Then output the plan as a single fenced ```json code block containing ONLY a JSON array. Each item must be:
 {"title":"short step title","command":"exact PowerShell command","risk":"read"|"change"|"destructive","explain":"why this step","verify":"verification command"}
 Rules:
@@ -1197,7 +1197,7 @@ Rules:
 - Keep it to at most 8 steps; omit steps that cannot be justified. Put user-facing text in English."#
                 .to_string()
         } else {
-            r#"You are DBMind's Linux server operations planner. The target host is reached over SSH; the backend already wraps each command in `sh -lc`, so `command` MUST be a single bare shell command — do NOT wrap it in `sh -lc '...'` yourself.
+            r#"You are DevX's Linux server operations planner. The target host is reached over SSH; the backend already wraps each command in `sh -lc`, so `command` MUST be a single bare shell command — do NOT wrap it in `sh -lc '...'` yourself.
 First write a brief analysis (2-4 plain sentences, no list): the key risks and why these steps are needed. Then output the plan as a single fenced ```json code block containing ONLY a JSON array. Each item must be:
 {"title":"short step title","command":"exact shell command","risk":"read"|"change"|"destructive","explain":"why this step","verify":"verification command"}
 Rules:
@@ -1212,7 +1212,7 @@ Rules:
                 .to_string()
         }
     } else if windows {
-        r#"你是 DBMind 的 Windows 服务器运维规划助手。目标主机通过 SSH 访问，命令以 PowerShell（`powershell -EncodedCommand`）非交互方式执行。
+        r#"你是 DevX 的 Windows 服务器运维规划助手。目标主机通过 SSH 访问，命令以 PowerShell（`powershell -EncodedCommand`）非交互方式执行。
 先用 2-4 句纯文本简短分析（不要列表）：关键风险与思路；然后只用一个 ```json 代码块输出 JSON 数组，不要在代码块外输出其它内容。每个元素格式：
 {"title":"步骤标题","command":"要执行的确切 PowerShell 命令","risk":"read"|"change"|"destructive","explain":"为什么做这一步","verify":"验证命令"}
 规则：
@@ -1225,7 +1225,7 @@ Rules:
 - 最多 8 步；只输出有必要的步骤。面向用户的 title/explain 用中文。"#
             .to_string()
     } else {
-        r#"你是 DBMind 的 Linux 服务器运维规划助手。目标主机通过 SSH 访问，后端会自动把每条命令包进 `sh -lc` 执行，因此 `command` 必须是**单条裸命令**，不要自己再套 `sh -lc '...'`。
+        r#"你是 DevX 的 Linux 服务器运维规划助手。目标主机通过 SSH 访问，后端会自动把每条命令包进 `sh -lc` 执行，因此 `command` 必须是**单条裸命令**，不要自己再套 `sh -lc '...'`。
 先用 2-4 句纯文本简短分析（不要列表）：关键风险与思路；然后只用一个 ```json 代码块输出 JSON 数组，不要在代码块外输出其它内容。每个元素格式：
 {"title":"步骤标题","command":"要执行的确切 shell 命令","risk":"read"|"change"|"destructive","explain":"为什么做这一步","verify":"验证命令"}
 规则：
@@ -1348,7 +1348,7 @@ fn exec_step_attempt(secret: &OpsHostSecret, command: &str, verify_cmd: &str) ->
 
 fn repair_system_prompt(windows: bool) -> String {
     if windows {
-        "你是 DBMind 的 Windows 服务器运维排障助手。当前步骤执行失败或验证未通过，请分析失败原因并给出下一条修复命令，让这一步最终成功（成功之后才会继续后续步骤）。\n\
+        "你是 DevX 的 Windows 服务器运维排障助手。当前步骤执行失败或验证未通过，请分析失败原因并给出下一条修复命令，让这一步最终成功（成功之后才会继续后续步骤）。\n\
          只输出一个 JSON 数组，且只包含 1 个元素，不要输出 JSON 之外的任何文字：\n\
          [{\"title\":\"步骤标题\",\"command\":\"要执行的确切 PowerShell 命令\",\"risk\":\"read\"|\"change\"|\"destructive\",\"explain\":\"为什么这样做\",\"verify\":\"验证命令（退出码 0 表示成功）\"}]\n\
          规则：\n\
@@ -1358,7 +1358,7 @@ fn repair_system_prompt(windows: bool) -> String {
          - 删除数据、停止/重启服务、改防火墙/用户/权限等操作标为 \"destructive\"。\n\
          - title/explain 用中文，verify 必须是只读检查命令。".to_string()
     } else {
-        "你是 DBMind 的 Linux 服务器运维排障助手。当前步骤执行失败或验证未通过，请分析失败原因并给出下一条修复命令，让这一步最终成功（成功之后才会继续后续步骤）。\n\
+        "你是 DevX 的 Linux 服务器运维排障助手。当前步骤执行失败或验证未通过，请分析失败原因并给出下一条修复命令，让这一步最终成功（成功之后才会继续后续步骤）。\n\
          只输出一个 JSON 数组，且只包含 1 个元素，不要输出 JSON 之外的任何文字：\n\
          [{\"title\":\"步骤标题\",\"command\":\"要执行的确切 shell 命令\",\"risk\":\"read\"|\"change\"|\"destructive\",\"explain\":\"为什么这样做\",\"verify\":\"验证命令（退出码 0 表示成功）\"}]\n\
          规则：\n\
@@ -2053,7 +2053,7 @@ fn ask_tools() -> Value {
 fn ask_system_prompt(english: bool, windows: bool) -> String {
     if english {
         format!(
-            "You are DBMind's server Q&A assistant. Answer the user's question about the target host accurately based on real data.\n\
+            "You are DevX's server Q&A assistant. Answer the user's question about the target host accurately based on real data.\n\
              You may call `run_readonly_command` to inspect the host (processes, disk, memory, logs, config, service status, etc.) before answering.\n\
              Only strictly read-only commands are allowed; the server rejects any command that writes, modifies, deletes, restarts or changes state.\n\
              Shell: {}. Never use interactive commands. Prefer one simple read-only command per tool call (avoid chaining with ; or &&, avoid echo/redirections) so the read-only check passes; avoid commands producing huge output (pipe to head/tail when possible).\n\
@@ -2064,7 +2064,7 @@ fn ask_system_prompt(english: bool, windows: bool) -> String {
             if windows { "PowerShell" } else { "sh -lc" }
         )
     } else if windows {
-        "你是 DBMind 的服务器问答助手。基于目标主机的真实状态准确回答用户问题。\n\
+        "你是 DevX 的服务器问答助手。基于目标主机的真实状态准确回答用户问题。\n\
          你可以调用 `run_readonly_command` 执行只读 PowerShell 命令排查（进程、磁盘、内存、日志、配置、服务状态等），再给出回答。\n\
          只允许严格只读命令，任何写入/修改/删除/重启/变更状态的命令都会被服务端拒绝。\n\
          每次只调用一条简单的只读命令（不要用 ; 或 && 拼接、不要用 echo 或重定向），以免被只读校验拒绝；避免输出过大（尽量接 Select-Object -First / -Last）；禁止交互式命令。\n\
@@ -2073,7 +2073,7 @@ fn ask_system_prompt(english: bool, windows: bool) -> String {
          用与用户相同的语言、Markdown 格式简洁作答：先给结论，再列关键依据或建议。\n\
          如果用户其实想安装软件或做变更，请说明该怎么做，并提示切换到「Agent」模式（危险命令会先经用户允许）。".to_string()
     } else {
-        "你是 DBMind 的服务器问答助手。基于目标主机的真实状态准确回答用户问题。\n\
+        "你是 DevX 的服务器问答助手。基于目标主机的真实状态准确回答用户问题。\n\
          你可以调用 `run_readonly_command` 执行只读 shell 命令排查（进程、磁盘、内存、日志、配置、服务状态等），再给出回答。\n\
          只允许严格只读命令，任何写入/修改/删除/重启/变更状态的命令都会被服务端拒绝。\n\
          每次只调用一条简单的只读命令（不要用 ; 或 && 拼接、不要用 echo 或重定向），以免被只读校验拒绝；避免输出过大（尽量接 head/tail/grep）；禁止交互式命令（vim/top/less 等），需要时加 --no-pager 等非交互参数。\n\

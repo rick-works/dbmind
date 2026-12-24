@@ -1,4 +1,4 @@
-//! DBmind 桌面壳（Tauri）。
+//! DevX 桌面壳（Tauri）。
 //!
 //! ## 为什么是「壳 + 本地 HTTP」，而不是 IPC 命令
 //!
@@ -278,7 +278,7 @@ const WEB_EXE_NAME: &str = "dbmind-web";
 /// 等内嵌内核就绪的上限
 const READY_TIMEOUT: Duration = Duration::from_secs(15);
 
-/// 一次极简的 HTTP 探测：确认该端口上跑的是 **DBmind**，而不只是"有东西在监听"。
+/// 一次极简的 HTTP 探测：确认该端口上跑的是 **DevX**，而不只是"有东西在监听"。
 ///
 /// 手写报文是为了不给壳添一个 HTTP 客户端依赖 —— 这里只需要一个 GET，
 /// 而壳层依赖越多，编译越慢、供应链越长。
@@ -294,7 +294,7 @@ fn dbmind_health(port: u16) -> Option<String> {
     let mut body = String::new();
     // 读超时**不当失败**：读超时只是"对端没关连接"，而我们靠 `Connection: close` 与
     // Content-Length 本来就能拿到完整正文 —— 用 `.ok()?` 会把已经读到的正文一起丢掉，
-    // 于是明明健康的实例被判成"不是 DBmind"→ 不复用 → 平白多起一个内核。
+    // 于是明明健康的实例被判成"不是 DevX"→ 不复用 → 平白多起一个内核。
     // 这里忽略读错误，只用已读到的内容判断。
     let _ = stream.read_to_string(&mut body);
     // 别用 `"ok":true` 硬匹配：不同 serde 版本/格式化方式会带空格
@@ -330,7 +330,7 @@ fn port_free(port: u16) -> bool {
 /// 定下这次要连哪个端口，以及**要不要自己起内核**。
 ///
 /// `allow_reuse` = 允许复用"已经在跑的另一个实例"的内核。复用要满足**两条**，缺一就自己起：
-///  ① 端口上答 health 的确实是 DBmind；
+///  ① 端口上答 health 的确实是 DevX；
 ///  ② **版本与本机这份一致**。
 ///
 /// 为什么要看版本（mac 白屏的根因）：应用窗口指向的是 `http://127.0.0.1:<port>` 这个内嵌内核，
@@ -640,7 +640,7 @@ fn main() {
         // 复用前先探活，但窗口要短：这一刻它可能正在退出（更新脚本恰好同时把旧内核关掉），
         // 确认"还在"就够了 —— 用满 15 秒会让兜底路径白等（全程没有窗口）。
         if wait_ready_until(port, REUSE_PROBE) {
-            eprintln!("检测到 {port} 端口已有**同版本** DBmind 实例，复用它");
+            eprintln!("检测到 {port} 端口已有**同版本** DevX 实例，复用它");
         } else {
             eprintln!("{port} 端口上的实例已不可用（可能正在退出）→ 改为自己起一个内核");
             let (fallback, _) = resolve_port(false);
@@ -677,7 +677,7 @@ fn main() {
 
             // 窗口在这里建、而不是写在 tauri.conf.json 里：端口是**运行时**定的。
             let builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(origin.parse()?))
-                .title("DBmind")
+                .title("DevX")
                 .inner_size(1440.0, 900.0)
                 .min_inner_size(1024.0, 640.0)
                 .center()
@@ -775,10 +775,10 @@ fn main() {
 
             // ── 托盘 ──
             // 既然提供"最小化到托盘"，就必须留一条回去的路，否则窗口一藏就再也叫不出来。
-            // 菜单两项够用：显示主窗口 / 退出 DBmind（退出走 app.exit，仍会触发 RunEvent::Exit 清场）。
+            // 菜单两项够用：显示主窗口 / 退出 DevX（退出走 app.exit，仍会触发 RunEvent::Exit 清场）。
             // Linux 侧托盘依赖 libayatana-appindicator（CI 构建时装了 dev 包，deb/AppImage 自带运行时）。
             let show_item = tauri::menu::MenuItemBuilder::with_id("show", "显示主窗口").build(app)?;
-            let quit_item = tauri::menu::MenuItemBuilder::with_id("quit", "退出 DBmind").build(app)?;
+            let quit_item = tauri::menu::MenuItemBuilder::with_id("quit", "退出 DevX").build(app)?;
             let tray_menu = tauri::menu::MenuBuilder::new(app)
                 .items(&[&show_item, &quit_item])
                 .build()?;
@@ -786,7 +786,7 @@ fn main() {
                 .menu(&tray_menu)
                 // Windows / Linux 的习惯是"左键点图标把窗口叫回来"，所以菜单只走右键
                 .show_menu_on_left_click(false)
-                .tooltip("DBmind");
+                .tooltip("DevX");
             if let Some(icon) = app.default_window_icon() {
                 tray = tray.icon(icon.clone());
             }

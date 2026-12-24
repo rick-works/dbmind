@@ -1,4 +1,4 @@
-//! DBmind MCP 壳（stdio，JSON-RPC 2.0）。
+//! DevX MCP 壳（stdio，JSON-RPC 2.0）。
 //!
 //! 与其它壳一样只调用内核；区别在于**来源标记为 `Mcp`**，于是内核的安全策略
 //! 默认只放行只读语句 —— 这一点不依赖客户端的自觉，也不受 `--allow-write` 之外的
@@ -606,10 +606,10 @@ impl Server {
                 "serverInfo": { "name": "dbmind", "version": dbmind_core::VERSION },
                 // 这段是模型读到的第一条提示：把「连接 → 库 → 表」的定位顺序写在这里，
                 // 比让它从工具报错里自己摸索快得多（实测它会在几百条连接里瞎猜）。
-                "instructions": "DBmind 数据库工作台，连接的是用户在 DBmind 里配好的数据连接（名称或 id 都认）。\
+                "instructions": "DevX 数据库工作台，连接的是用户在 DevX 里配好的数据连接（名称或 id 都认）。\
 定位顺序是「连接 → 库 → 表」：连接未必指定了库，若 list_tables 报「没有指定库」，先调 \
 dbmind_list_databases 拿库清单，再给 database 参数（PG / SQL Server / Kingbase 还可写「库.模式」或单独传 schema）。\
-默认只读；写语句需用户在 DBmind 中开启「允许 AI 写入」。"
+默认只读；写语句需用户在 DevX 中开启「允许 AI 写入」。"
             })),
             "ping" => Ok(json!({})),
             "tools/list" => Ok(json!({ "tools": self.tools() })),
@@ -662,7 +662,7 @@ dbmind_list_databases 拿库清单，再给 database 参数（PG / SQL Server / 
         if !self.tool_enabled(name) {
             return Err(DbMindError::new(
                 ErrorCode::QueryInvalid,
-                "该工具类别已在 DBmind 设置 → MCP 中关闭",
+                "该工具类别已在 DevX 设置 → MCP 中关闭",
             ));
         }
         match name {
@@ -906,7 +906,7 @@ dbmind_list_databases 拿库清单，再给 database 参数（PG / SQL Server / 
         let all: Vec<Value> = vec![
             json!({
                 "name": "dbmind_list_connections",
-                "description": "列出 DBmind 中已配置的数据连接（不含口令）。每条连接可能带 expandedDatabases（用户展开过的库，只是线索、不一定全，以 dbmind_list_databases 为准）。返回值里的 name 或 id 都能当其它工具的 connection 参数。",
+                "description": "列出 DevX 中已配置的数据连接（不含口令）。每条连接可能带 expandedDatabases（用户展开过的库，只是线索、不一定全，以 dbmind_list_databases 为准）。返回值里的 name 或 id 都能当其它工具的 connection 参数。",
                 "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false }
             }),
             json!({
@@ -970,7 +970,7 @@ dbmind_list_databases 拿库清单，再给 database 参数（PG / SQL Server / 
             }),
             json!({
                 "name": "dbmind_execute_query",
-                "description": "执行一条 SQL。默认只允许只读语句（SELECT/SHOW/EXPLAIN 等）；写语句需用户在 DBmind 中开启允许 AI 写入。行数与超时的上限由设置页约束。命中用户在 DBmind 里配置的「字段脱敏」规则时，相应列返回的是摘要/密文（maskedColumns 会写明列数）。",
+                "description": "执行一条 SQL。默认只允许只读语句（SELECT/SHOW/EXPLAIN 等）；写语句需用户在 DevX 中开启允许 AI 写入。行数与超时的上限由设置页约束。命中用户在 DevX 里配置的「字段脱敏」规则时，相应列返回的是摘要/密文（maskedColumns 会写明列数）。",
                 "inputSchema": {
                     "type": "object",
                     "properties": {
@@ -1009,7 +1009,7 @@ dbmind_list_databases 拿库清单，再给 database 参数（PG / SQL Server / 
             }),
             json!({
                 "name": "dbmind_server_info",
-                "description": "查看 DBmind MCP 服务自身：版本、AI 写入是否开启、生产保护等安全开关状态、开放的工具类别。写语句被拒时先查这里。",
+                "description": "查看 DevX MCP 服务自身：版本、AI 写入是否开启、生产保护等安全开关状态、开放的工具类别。写语句被拒时先查这里。",
                 "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false }
             }),
         ];

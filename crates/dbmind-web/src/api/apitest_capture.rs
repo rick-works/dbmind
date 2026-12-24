@@ -233,7 +233,7 @@ fn handle_connection(stream: TcpStream, peer: SocketAddr) -> io::Result<()> {
             let _ = conn.flush();
             return Ok(());
         }
-        let _ = conn.write_all(b"HTTP/1.1 200 Connection Established\r\nProxy-Agent: DBMind-Capture/1.0\r\n\r\n");
+        let _ = conn.write_all(b"HTTP/1.1 200 Connection Established\r\nProxy-Agent: DevX-Capture/1.0\r\n\r\n");
         let _ = conn.flush();
         // 拿到原始 TcpStream 做 TLS 服务端握手
         let tcp = conn.into_inner();
@@ -893,7 +893,7 @@ impl Ca {
         let ski = ring::digest::digest(&ring::digest::SHA1_FOR_LEGACY_USE_ONLY, &point)
             .as_ref()
             .to_vec();
-        let name_der = der_name("DBMind Capture CA", Some("DBMind"));
+        let name_der = der_name("DevX Capture CA", Some("DevX"));
         let serial = random_serial(&rng)?;
         let now = chrono::Utc::now();
         let not_before = (now - chrono::Duration::days(1))
@@ -945,7 +945,7 @@ impl Ca {
         let ski = ring::digest::digest(&ring::digest::SHA1_FOR_LEGACY_USE_ONLY, &point)
             .as_ref()
             .to_vec();
-        let name_der = der_name("DBMind Capture CA", Some("DBMind"));
+        let name_der = der_name("DevX Capture CA", Some("DevX"));
         Some(Self {
             cert_der,
             name_der,

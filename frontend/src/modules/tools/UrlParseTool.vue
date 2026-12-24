@@ -95,7 +95,7 @@ import { tt } from './toolsText'
 import { copyText, errText } from './toolsUi'
 import { parseUrlInfo } from './toolUtils.js'
 
-const SAMPLE = 'https://user:pw@api.example.com:8443/v2/users/%E5%BC%A0%E4%B8%89?keyword=DBMind&tags=SQL&tags=API&page=1#section-2'
+const SAMPLE = 'https://user:pw@api.example.com:8443/v2/users/%E5%BC%A0%E4%B8%89?keyword=DevX&tags=SQL&tags=API&page=1#section-2'
 
 const input = ref('')
 

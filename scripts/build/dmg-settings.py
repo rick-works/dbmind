@@ -9,11 +9,11 @@
 #
 # 用法（工作目录必须是仓库根；CI 里由 release.yml 调用）：
 #   python3 -m pip install --user dmgbuild
-#   python3 -m dmgbuild -s scripts/dmg-settings.py "DBmind" out.dmg
+#   python3 -m dmgbuild -s scripts/dmg-settings.py "DevX" out.dmg
 import os
 
 # 放进磁盘镜像的 .app（相对仓库根的路径）
-app = 'target/release/bundle/macos/DBmind.app'
+app = 'target/release/bundle/macos/DevX.app'
 app_name = os.path.basename(app)
 
 files = [app]

@@ -1,4 +1,4 @@
-# DBmind
+# DevX
 
 **[简体中文](README.zh-CN.md) | English**
 
@@ -6,7 +6,7 @@
 
 [![release](https://img.shields.io/badge/release-v2.6.0-0a7cff)](https://gitee.com/rick-works/dbmind/releases)
 
-**Give your database a brain** — DBmind (Database + Mind) is an **all-in-one AI Dev & Ops platform**: one client for every database in your stack, plus **server ops, API testing, everyday tools and notes** in the same workspace; AI that explains, optimizes and fixes your SQL.
+**Give your database a brain** — DevX (Dev + X) is an **all-in-one AI Dev & Ops platform**: one client for every database in your stack, plus **server ops, API testing, everyday tools and notes** in the same workspace; AI that explains, optimizes and fixes your SQL.
 
 Runs locally, your data never leaves your network. Rust core + Vue 3 frontend + Java agent bridge (JDBC drivers), available as Web / Desktop / CLI / MCP.
 
@@ -90,7 +90,7 @@ Light and dark themes, switchable at any time; Settings is now a single dialog w
 
 ## AI, more than a chat box
 
-Most tools bolt on a chat window; DBmind bakes AI into **every step of database work**:
+Most tools bolt on a chat window; DevX bakes AI into **every step of database work**:
 
 - **Six ready-to-use actions** — select SQL and hit explain / optimize / rewrite; on execution errors hit "AI fix" (full error context attached); "diagnose" for performance issues; free-form chat for everything else
 - **Context usage you can see, and automatic compression** — a context usage ring and breakdown sit at the top of the chat; near 80% of the window, earlier turns are compressed into a summary that later answers build on. The summary is persisted with the session, so resuming on another client does not start over; a monthly token budget can raise alerts
@@ -129,7 +129,7 @@ Worry about data usually means "I don't know what leaves the machine". Instead o
 
 - **Whole tables or result sets** — only that one sample row. The single exception: when you switch on Autonomous check, the read-only queries it runs return at most 100 rows, truncated to 3200 characters, into the conversation. It cannot "look at your data" for free; this is stated plainly rather than buried.
 - **Connection passwords / SSH secrets / API keys** — stored only in your local `~/.dbmind/dbmind.db`; the API returns "saved", never the value.
-- **Telemetry** — no usage statistics, no crash reporting, no calls to any DBmind server (the update check reads a version number and has nothing to do with AI).
+- **Telemetry** — no usage statistics, no crash reporting, no calls to any DevX server (the update check reads a version number and has nothing to do with AI).
 - **Other connections or databases** — context comes only from the connection and database used for this question.
 
 **If even the sample row is too much, tighten it**
@@ -287,10 +287,10 @@ powershell -File scripts\build\package.ps1 -SkipCargo -SkipAgents -SkipFrontend
 
 | Runner | Packages |
 |---|---|
-| `windows-latest` | `DBmind_<version>_x64_en-US.msi`, `DBmind_<version>_x64-setup.exe` (NSIS wizard), **`dbmind-<version>-portable.zip`** (no-install: unzip and run — ships `agents/` + `jre/`, so no Java needed on the target machine) |
-| `macos-latest` | `DBmind_<version>_aarch64.dmg` (+ the `.app`, which is itself install-free: drag to Applications) |
-| `macos-15-intel` | `DBmind_<version>_x64.dmg` (+ `.app`) — `macos-13` is retired; Intel now needs the `-intel` label |
-| `ubuntu-22.04` | `dbmind_<version>_amd64.deb` (apt) and `*.AppImage` (**no-install**: `chmod +x` and run) |
+| `windows-latest` | `DevX_<version>_x64_en-US.msi`, `DevX_<version>_x64-setup.exe` (NSIS wizard), **`devx-<version>-portable.zip`** (no-install: unzip and run — ships `agents/` + `jre/`, so no Java needed on the target machine) |
+| `macos-latest` | `DevX_<version>_aarch64.dmg` (+ the `.app`, which is itself install-free: drag to Applications) |
+| `macos-15-intel` | `DevX_<version>_x64.dmg` (+ `.app`) — `macos-13` is retired; Intel now needs the `-intel` label |
+| `ubuntu-22.04` | `DevX_<version>_amd64.deb` (apt) and `*.AppImage` (**no-install**: `chmod +x` and run) |
 
 ### macOS: the first launch is blocked once (expected — the build is fine)
 
@@ -308,8 +308,8 @@ and Gatekeeper has nothing to check:
 # (1) curl never sets that flag. Replace <version> with the latest from the releases page, e.g. 2.3.3
 #     Gitee is faster in China; it caps attachments at 100 MB — if a file is missing there,
 #     swap the host back to github.com
-curl -LO https://gitee.com/rick-works/dbmind/releases/download/v<version>/DBmind_<version>_aarch64.dmg
-open DBmind_<version>_aarch64.dmg     # mount, drag to Applications, double-click — no prompt
+curl -LO https://gitee.com/rick-works/dbmind/releases/download/v<version>/DevX_<version>_aarch64.dmg
+open DevX_<version>_aarch64.dmg     # mount, drag to Applications, double-click — no prompt
 #     (on Intel, swap aarch64 for x64)
 
 # (2) Homebrew cask: --no-quarantine strips that flag for you
@@ -403,7 +403,7 @@ Double-click `dbmind-desktop.exe` (there is also a Start-menu entry). It starts 
 ### Web
 
 ```powershell
-cd D:\app\DBmind                      # run from the install folder: --dist is relative
+cd D:\app\DevX                      # run from the install folder: --dist is relative
 .\dbmind-web.exe --port 8787 --dist web
 ```
 
@@ -418,7 +418,7 @@ Then open `http://127.0.0.1:8787`.
 Put the install folder on PATH, then run it from anywhere:
 
 ```powershell
-setx PATH "$env:PATH;D:\app\DBmind"
+setx PATH "$env:PATH;D:\app\DevX"
 ```
 
 ```powershell
@@ -443,13 +443,13 @@ Exit codes are fixed: `0` success, `2` no such connection, `3` bad arguments / S
 
 ```toml
 [mcp_servers.dbmind]
-command = 'D:\app\DBmind\dbmind-mcp.exe'
+command = 'D:\app\DevX\dbmind-mcp.exe'
 ```
 
 JSON flavour (Claude Desktop / Cursor and friends):
 
 ```json
-{ "mcpServers": { "dbmind": { "command": "D:\\app\\DBmind\\dbmind-mcp.exe" } } }
+{ "mcpServers": { "dbmind": { "command": "D:\\app\\DevX\\dbmind-mcp.exe" } } }
 ```
 
 Read-only by default; add `--allow-write` to let it modify data (read-only connections, production protection and dangerous-statement blocking still apply). Tools: list connections, list types, list tables/views, search tables, describe a table, execute a query, cancel a query, query history, server info.
@@ -474,7 +474,7 @@ Rust (axum / rusqlite / serde / tracing) · Vue 3 + Monaco + Element Plus (rolld
 
 ## Sponsor
 
-If DBmind saves you time, buying the author a coffee is always appreciated ☕ (WeChat / Alipay):
+If DevX saves you time, buying the author a coffee is always appreciated ☕ (WeChat / Alipay):
 
 | WeChat Pay | Alipay |
 |:---:|:---:|
@@ -484,6 +484,6 @@ If DBmind saves you time, buying the author a coffee is always appreciated ☕ (
 
 ## License
 
-Released under the **Apache License 2.0** ([LICENSE](LICENSE)). You are free to use, modify and redistribute DBMind — including in commercial and closed-source products — provided you keep the copyright and license notices ([NOTICE](NOTICE)); the license also grants an express patent license.
+Released under the **Apache License 2.0** ([LICENSE](LICENSE)). You are free to use, modify and redistribute DevX — including in commercial and closed-source products — provided you keep the copyright and license notices ([NOTICE](NOTICE)); the license also grants an express patent license.
 
-**Trademark notice:** the name "DBMind" and its branding remain the property of the author. Forks and derivatives are welcome, but they must not be published under the DBMind name or icon.
+**Trademark notice:** the name "DevX" and its branding remain the property of the author. Forks and derivatives are welcome, but they must not be published under the DevX name or icon.

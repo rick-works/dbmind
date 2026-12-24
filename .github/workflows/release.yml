@@ -2,9 +2,9 @@
 # 产物挂同一个 Release。
 #
 # 每个平台的成品清单：
-#   Windows  DBmind_<版本>_x64_en-US.msi（msi）、DBmind_<版本>_x64-setup.exe（nsis 安装向导）、
-#            dbmind-<版本>-portable.zip（**免安装版**：解压即用，含 jre/ 与 agents/）
-#   macOS    DBmind_<版本>_aarch64.dmg / _x64.dmg（+ 同名 .app，.app 本身就是免安装形态：拖进
+#   Windows  DevX_<版本>_x64_en-US.msi（msi）、DevX_<版本>_x64-setup.exe（nsis 安装向导）、
+#            devx-<版本>-portable.zip（**免安装版**：解压即用，含 jre/ 与 agents/）
+#   macOS    DevX_<版本>_aarch64.dmg / _x64.dmg（+ 同名 .app，.app 本身就是免安装形态：拖进
 #            「应用程序」即可，不写任何安装记录）
 #   Linux    dbmind_<版本>_amd64.deb（apt 装）、*.AppImage（**免安装**：chmod +x 后直接跑）
 #
@@ -18,7 +18,7 @@
 #     WINDOWS_CERTIFICATE / WINDOWS_CERTIFICATE_PASSWORD                  —— Windows 签名（有 .pfx 时）
 #     AZURE_SIGN_ENDPOINT / AZURE_SIGN_ACCOUNT / AZURE_SIGN_PROFILE       —— Windows 云签名（拿不到 .pfx 时）
 #     AZURE_CLIENT_ID / AZURE_TENANT_ID / AZURE_CLIENT_SECRET             —— 上面那套云签名的凭据
-#     AZURE_SIGN_DESCRIPTION                                              —— 可选，显示在 UAC 提示里，默认 DBmind
+#     AZURE_SIGN_DESCRIPTION                                              —— 可选，显示在 UAC 提示里，默认 DevX
 #   生成方式：mac 用 Keychain 导出 .p12 再 `openssl base64 -A`；Windows 用 .pfx 再
 #   `certutil -encode`（即 base64）。见 Tauri 官方 Code Signing 文档与 README 的 CI 小节。
 #
@@ -94,7 +94,7 @@ jobs:
             portables: 'true'   # 免安装 zip 只在这个 job 组装（它要全工作区的 CLI/web/mcp 产物）
             patterns: |
               target/release/bundle/nsis/*-setup.exe
-              dist/dbmind-*-portable.zip
+              dist/devx-*-portable.zip
           - name: macOS (aarch64)
             art: macos-arm64
             os: macos-latest
@@ -418,7 +418,7 @@ jobs:
             const azAccount = process.env.AZURE_SIGN_ACCOUNT || "";
             const azProfile = process.env.AZURE_SIGN_PROFILE || "";
             const azEndpoint = process.env.AZURE_SIGN_ENDPOINT || "";
-            const azDesc = process.env.AZURE_SIGN_DESCRIPTION || "DBmind";
+            const azDesc = process.env.AZURE_SIGN_DESCRIPTION || "DevX";
             let how = "未启用";
             let howMac = "未启用";
             // macOS：没有真证书时给 ad-hoc 签名（伪身份 "-"）兜底。
@@ -564,8 +564,8 @@ jobs:
             exit 0
           fi
           echo "dmgbuild 入口 = $dmgbuild_bin"
-          out="$RUNNER_TEMP/DBmind-styled.dmg"
-          if $dmgbuild_bin -s scripts/build/dmg-settings.py "DBmind" "$out"; then
+          out="$RUNNER_TEMP/DevX-styled.dmg"
+          if $dmgbuild_bin -s scripts/build/dmg-settings.py "DevX" "$out"; then
             cp "$out" "$dmg"
             echo "已用 dmgbuild 重做 DMG 外观"
           else
@@ -651,9 +651,9 @@ jobs:
         run: |
           ./scripts/build/package.ps1 -SkipCargo -SkipAgents -SkipFrontend -Strict
           $ver = (Select-String -Path Cargo.toml -Pattern '(?m)^version = "([^"]+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
-          Copy-Item dist/jre "dist/dbmind-$ver/jre" -Recurse -Force
-          tar.exe -a -c -f "dist/dbmind-$ver-portable.zip" -C dist "dbmind-$ver"
-          Get-ChildItem "dist/dbmind-$ver-portable.zip" | Select-Object Name, @{n='MB';e={[math]::Round($_.Length/1MB,1)}}
+          Copy-Item dist/jre "dist/devx-$ver/jre" -Recurse -Force
+          tar.exe -a -c -f "dist/devx-$ver-portable.zip" -C dist "devx-$ver"
+          Get-ChildItem "dist/devx-$ver-portable.zip" | Select-Object Name, @{n='MB';e={[math]::Round($_.Length/1MB,1)}}
 
       # [5a] 产物先进 Actions artifacts：即便下面的 Release 上传被跳过（手动触发没给 tag），
       #      包也不会丢，可以事后手动挂上去。用 always()：一个平台里「deb 成了、appimage 挂了」

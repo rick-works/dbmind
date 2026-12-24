@@ -1,13 +1,13 @@
-# DBMind 数据库测试实验室
+# DevX 数据库测试实验室
 
-服务器 `192.168.2.127`（Ubuntu 22.04，32 vCPU / 62G 内存 / 400G 磁盘），用 Docker 跑 DBMind 支持的各数据库。
+服务器 `192.168.2.127`（Ubuntu 22.04，32 vCPU / 62G 内存 / 400G 磁盘），用 Docker 跑 DevX 支持的各数据库。
 所有容器 `restart=unless-stopped`，宿主重启后自动拉起。
 
 ## 一、连接信息总表
 
 主机一律填 `192.168.2.127`（下表的端口即宿主端口）。
 
-| # | DBMind 类型 | 容器 | 端口 | 用户名 | 口令 | 库 / 服务名 | 备注 |
+| # | DevX 类型 | 容器 | 端口 | 用户名 | 口令 | 库 / 服务名 | 备注 |
 |---|---|---|---|---|---|---|---|
 | 1 | MySQL | `lab-mysql` | 3306 | `root` | `Dbmind@123` | `demo` | 演示表 `users`(10 行) |
 | 2 | MariaDB | `lab-mariadb` | **3307** | `root` | `Dbmind@123` | `demo` | 演示表 `products`(5 行) |
@@ -32,9 +32,9 @@
 
 - **ClickHouse**：浏览器打开 `http://192.168.2.127:8123/play` 可直接查；驱动走 HTTP 口，JDBC 里要带 `result_overflow_mode=break`。
 - **Doris**：类型一定选 **Doris**（不是 MySQL）；Web UI `http://192.168.2.127:8030`。别名别写 `rows`（关键字）。
-- **Oracle**：口令含 `@`，在 shell 里用 sqlplus 时连接串要整体加引号（DBMind 界面不受影响）。
+- **Oracle**：口令含 `@`，在 shell 里用 sqlplus 时连接串要整体加引号（DevX 界面不受影响）。
 - **SQL Server**：sa 口令是 `Dbmind@12345`（带 5 位数字尾），别和别的库混了。
-- **文件型库（SQLite / DuckDB / H2 / Derby）**：DBMind 连的是本机文件路径，**不在服务器上**，用跑 DBMind 的 Windows 机器任意 `.db` / `.duckdb` 文件即可。
+- **文件型库（SQLite / DuckDB / H2 / Derby）**：DevX 连的是本机文件路径，**不在服务器上**，用跑 DevX 的 Windows 机器任意 `.db` / `.duckdb` 文件即可。
 - **TiDB**：类型选 **TiDB**（不是 MySQL）；端口 **4000**；`root` / `Dbmind@123`。首次连接库名可留空，进去再选 `demo`。
 - **openGauss**：类型选 **openGauss**；端口 **5433**（**不是 5432**，5432 是实验室里的 PostgreSQL）。
   驱动必须用 `org.opengauss:opengauss-jdbc:5.0.0-og`（**带 `-og` 后缀**，Maven 上同号无后缀的是误传的 PG 副本）；
@@ -131,7 +131,7 @@ cd /opt/dbmind-labs/doris && docker compose down && rm -rf data && docker compos
 |---|---|
 | Oracle 连不上、报监听/服务名错误 | 服务名填 `FREEPDB1`，不是 SID；端口 1521 |
 | SQL Server 登录失败 | 口令是 `Dbmind@12345`（比别的库多两位数字） |
-| Doris 报字符集/握手错（如 `Unknown character set`） | 类型选 Doris，驱动用 mysql-connector-j 8.x+（DBMind 已内置 9.x） |
+| Doris 报字符集/握手错（如 `Unknown character set`） | 类型选 Doris，驱动用 mysql-connector-j 8.x+（DevX 已内置 9.x） |
 | ClickHouse 查询报 `TOO_MANY_ROWS_OR_BYTES` | 驱动 JDBC URL 需要 `result_overflow_mode=break` |
 | Redis 报 NOAUTH | 必须填口令 `Dbmind@123`（没有用户名） |
 | ES 连不上 | 用 9200 HTTP，不是 9300；无账号口令 |
@@ -142,7 +142,7 @@ cd /opt/dbmind-labs/doris && docker compose down && rm -rf data && docker compos
 | TiDB 连接被拒（Access denied） | 口令是 `Dbmind@123`（不是空）；端口 4000 |
 | StarRocks 报表不存在 | 端口 **19030**（9030 是 Doris、18030 是 Web UI）；`root` 口令留空；建表要带 `DISTRIBUTED BY HASH(...)` |
 | OceanBase 报 Access denied（用 `root`） | 直连 observer 的用户名是 **`root@sys`**（租户后缀），口令留空 |
-| 金仓 `relation "pg_namespace" does not exist` | KingbaseES V8R3 的系统目录是 **`sys_catalog.sys_*`**，没有 `pg_catalog`；DBMind 当前按 PG 目录查，见第七章「未通过」说明 |
+| 金仓 `relation "pg_namespace" does not exist` | KingbaseES V8R3 的系统目录是 **`sys_catalog.sys_*`**，没有 `pg_catalog`；DevX 当前按 PG 目录查，见第七章「未通过」说明 |
 | 金仓容器刚起就反复重启 | entrypoint 收尾 `tail -f /data/logfile`，而服务端日志被 `logging_collector` 收进 `/data/sys_log/`，logfile 不存在 → 容器退出。`touch /data/logfile` 后 `docker start` 即稳 |
 | 达梦 shell 里连不上（`SYSDBA/…@host`） | 口令 `Dbmind@123` 自带 `@`，disql 连接串要写成 `SYSDBA/'"Dbmind@123"'@localhost:5236` |
 | 端口冲突 | 5432 = PostgreSQL、9030 = Doris、5866 = HighGo、54321 = KingbaseES、5236 = DM；openGauss/OceanBase/StarRocks 分别映射到 **5433 / 3881 / 19030**；新容器映射前先 `ss -tlnp \| grep <port>` |
@@ -153,12 +153,12 @@ cd /opt/dbmind-labs/doris && docker compose down && rm -rf data && docker compos
 
 ```bash
 docker run -d --name lab-tidb --restart unless-stopped -p 4000:4000 pingcap/tidb:v8.5.1
-# 容器里只有 tidb-server，没有 mysql 客户端；用 DBMind 或任意 MySQL 客户端连 4000
+# 容器里只有 tidb-server，没有 mysql 客户端；用 DevX 或任意 MySQL 客户端连 4000
 ```
 
 - 账号 `root` / `Dbmind@123`（首次启动后通过 `ALTER USER` 设的；**空口令连不上**）。
 - 演示数据：`demo.products` 5 行。
-- DBMind 里类型选 **TiDB**（不是 MySQL），库名可留空。
+- DevX 里类型选 **TiDB**（不是 MySQL），库名可留空。
 
 ### openGauss（`lab-opengauss`，5433）
 
@@ -170,7 +170,7 @@ docker run -d --name lab-opengauss --restart unless-stopped \
 - 容器内用户是 `opengauss`（超级用户）与业务用户 `gaussdb`；`gsql` 在 `/usr/local/opengauss/bin/gsql`，
   要先 `export LD_LIBRARY_PATH=/usr/local/opengauss/lib`。
 - 端口 **5433**：5432 已被 `lab-postgresql` 占用；**连错端口会报 `08P01 通讯协定错误`**。
-- DBMind 侧驱动 `org.opengauss:opengauss-jdbc:5.0.0-og`（带 `-og`），URL `jdbc:opengauss://…?sslmode=disable`。
+- DevX 侧驱动 `org.opengauss:opengauss-jdbc:5.0.0-og`（带 `-og`），URL `jdbc:opengauss://…?sslmode=disable`。
 - 演示数据：`demo.accounts` 4 行。
 
 ### 已验证的闭环（2026-11-17）
@@ -205,7 +205,7 @@ docker run -d --name lab-highgo --restart unless-stopped \
 - 客户端：`/opt/HighGo6.0.1-cluster/bin/psql`，**必须先 `export LD_LIBRARY_PATH=/opt/HighGo6.0.1-cluster/lib`**
   （或 `source /opt/HighGo6.0.1-cluster/etc/highgodb.env`，否则报 `libpq.so.5: cannot open shared object file`）。
 - 试用版有效期一年（本次日志：`validate until 2027-11-17`）。
-- DBMind 侧：类型选 **瀚高 HighGo**，走 PostgreSQL 驱动（42.7.4），默认端口 5866。
+- DevX 侧：类型选 **瀚高 HighGo**，走 PostgreSQL 驱动（42.7.4），默认端口 5866。
 
 ### 2. 人大金仓 KingbaseES V8R3（`lab-kingbase`，54321）
 
@@ -227,7 +227,7 @@ docker run -d --name lab-kingbase --restart unless-stopped \
   `/data/sys_hba.conf` 里 `127.0.0.1/32` 那行的 `md5` 改成 `trust` → `sys_ctl -D /data reload` → 跑 SQL →
   立刻改回 `md5` 再 reload。
 - 客户端在 `/opt/kingbase/ES/Server/bin/`（`ksql`、`sys_ctl`、`initdb`）。
-- DBMind 侧：类型选 **人大金仓 KingbaseES**，驱动 `cn.com.kingbase:kingbase8:9.0.0`（Maven 中央仓库可下），
+- DevX 侧：类型选 **人大金仓 KingbaseES**，驱动 `cn.com.kingbase:kingbase8:9.0.0`（Maven 中央仓库可下），
   默认端口 54321。
 
 ### 3. 达梦 DM8（`lab-dameng`，5236）
@@ -244,13 +244,13 @@ docker run -d --name lab-dameng --restart unless-stopped \
 - **口令含 `@`**：disql 里要写 `./disql SYSDBA/'"Dbmind@123"'@localhost:5236`，不加引号会被当成连接串分隔符。
 - 达梦没有「库」这一层，看到的是**模式**；业务账号 `demo` / `Dbmind123`，演示表 `DEMO.USERS`。
 - 客户端在容器内 `/opt/dmdbms/bin/`（`disql`、`dminit`）。
-- DBMind 侧：类型选 **达梦 DM**，驱动 `com.dameng:DmJdbcDriver18:8.1.3.140`（Maven 中央仓库可下），端口 5236。
+- DevX 侧：类型选 **达梦 DM**，驱动 `com.dameng:DmJdbcDriver18:8.1.3.140`（Maven 中央仓库可下），端口 5236。
 
-### 4. 装完的 DBMind 验证结果（dev 后端 20362，每类 13 条探针）
+### 4. 装完的 DevX 验证结果（dev 后端 20362，每类 13 条探针）
 
 | 库 | 通过 | 未通过 | 结论 |
 |---|---|---|---|
-| 瀚高 HighGo | **13/13** | — | PG 12.3 内核，DBMind 按 PostgreSQL 那套全通（连接 / 库 / 模式 / 表 / 列 / 数据 / DDL / 索引 / 用户 / 查询） |
+| 瀚高 HighGo | **13/13** | — | PG 12.3 内核，DevX 按 PostgreSQL 那套全通（连接 / 库 / 模式 / 表 / 列 / 数据 / DDL / 索引 / 用户 / 查询） |
 | 达梦 DM8 | **12/13** | `ddl`（「没有取到 users 的建表语句」） | 连接 / 库 / 表 / 列 / 数据 / 索引 / 用户 / 查询全通；`schemas` 返回空数组，DDL 取不到 |
 | 金仓 KingbaseES | **7/13** | `schemas` `tables` `columns` `ddl` `indexes` `users` | 六项同一个根因：**V8R3 只有 `sys_catalog.sys_*`，没有 `pg_catalog`**（`pg_catalog.pg_class` 直接报「关系不存在」）；`information_schema` 视图内部也引用了 `pg_class`，`count(*)` 能过、取列就炸 |
 
@@ -262,7 +262,7 @@ python _uitest/lab-sql-probe.py DM oracle 5236 SYSDBA DEMO --pw=Dbmind@123 "sele
 ```
 
 > 金仓要真正可用，得把 `dialect_ops/postgres.rs` 里那批 `pg_catalog` / `pg_namespace` / `pg_class` /
-> `pg_roles` / `pg_indexes` 查询按类型换成 `sys_catalog.sys_*` —— 这是 DBMind 侧改造，不是实验室环境问题；
+> `pg_roles` / `pg_indexes` 查询按类型换成 `sys_catalog.sys_*` —— 这是 DevX 侧改造，不是实验室环境问题；
 > 达梦的 `ddl` 同理（`dbms_metadata.get_ddl` 在 DM8 上的可用性要单独确认）。
 
 ### 5. 仍然装不起来的类型（截至 2026-11-17）
@@ -270,5 +270,5 @@ python _uitest/lab-sql-probe.py DM oracle 5236 SYSDBA DEMO --pw=Dbmind@123 "sele
 | 类型 | 情况 |
 |---|---|
 | GaussDB（华为商用版） | 无公开镜像；开源版就是 openGauss，已装 `lab-opengauss`（5433） |
-| SelectDB | Docker Hub 上 `selectdb/*` 只有 Doris 的 FE/BE/Operator 组件，没有数据库本体；DBMind 的 SelectDB 类型本就复用 Doris 内核，实验室已有 Doris（9030）可覆盖 |
+| SelectDB | Docker Hub 上 `selectdb/*` 只有 Doris 的 FE/BE/Operator 组件，没有数据库本体；DevX 的 SelectDB 类型本就复用 Doris 内核，实验室已有 Doris（9030）可覆盖 |
 | Vastbase / UXDB / GoldenDB | `docker pull docker.1ms.run/{vastbase,uxdb,goldendb}/…` 全部 `not found`，需商业介质，实验室无法离线装 |

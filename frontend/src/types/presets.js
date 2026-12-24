@@ -141,5 +141,5 @@ export const db2Options = () => [
   }
 ]
 
-/** H2：AUTO_SERVER 这类引擎设置 DBMind 自己不用，表单不再暴露 */
+/** H2：AUTO_SERVER 这类引擎设置 DevX 自己不用，表单不再暴露 */
 export const h2Options = () => []

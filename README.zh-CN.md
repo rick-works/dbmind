@@ -1,4 +1,4 @@
-# DBmind
+# DevX
 
 [English](README.md) | 简体中文
 
@@ -6,7 +6,7 @@
 
 [![release](https://img.shields.io/badge/release-v2.6.0-0a7cff)](https://gitee.com/rick-works/dbmind/releases)
 
-**给数据库装上「大脑」** —— DBmind（Database + Mind）是**一站式 AI 开发与运维工作平台**：
+**给数据库装上「大脑」** —— DevX（Dev + X）是**一站式 AI 开发与运维工作平台**：
 一个客户端管好你的每一个数据库，顺手把**服务器运维、接口测试、常用工具和笔记**也收进同一个工作区；AI 帮你解释、优化、修好每一条 SQL。
 
 本地运行、数据不出内网。Rust 内核 + Vue 3 前端 + Java 宿主（JDBC 驱动桥），提供 Web / 桌面 / CLI / MCP 四种使用形态。
@@ -91,7 +91,7 @@
 
 ## AI，不只是聊天
 
-大多数工具的「AI 助手」是个聊天框；DBmind 把 AI 做进了**每一步数据库操作**：
+大多数工具的「AI 助手」是个聊天框；DevX 把 AI 做进了**每一步数据库操作**：
 
 - **六大即用动作** —— 选中 SQL 一键「解释 / 优化 / 改写」；执行报错一键「AI 修错」（自动带上完整错误上下文）；排查性能问题用「诊断」；复杂任务直接对话
 - **上下文用量看得见，会自己压缩** —— 对话区顶部有上下文用量环与明细；接近窗口 80% 时自动把更早的对话压成摘要，后续回答基于摘要继续，摘要随会话持久化，换端续聊也不用重来；月度 Token 预算可设提醒
@@ -109,7 +109,7 @@
 
 担心数据，多半是因为「不知道它到底发了什么」。这里不写「我们很重视隐私」这种话，直接把一次请求摊开——你可以据此判断能不能接外部模型。
 
-**DBmind 没有任何中转服务器**：请求从你本机直连你在「设置 → AI」里填的接口地址（OpenAI 兼容协议）。AI 默认关闭，不配模型时不会发出一个字节。
+**DevX 没有任何中转服务器**：请求从你本机直连你在「设置 → AI」里填的接口地址（OpenAI 兼容协议）。AI 默认关闭，不配模型时不会发出一个字节。
 
 **会发出去的（一次提问的全部内容）**
 
@@ -130,7 +130,7 @@
 
 - **整表数据与查询结果** —— 只有上面那 1 行样例。唯一例外：用「自主排查」让它查库时，它执行的只读 SQL 会返回最多 100 行、并裁剪到 3200 字符进入对话上下文（它要「自己看数据」就得付这个代价，这一点写在明面上）
 - **连接密码 / SSH 口令 / API Key** —— 只存在本机 `~/.dbmind/dbmind.db`，接口读取时只回「已保存」、不回显
-- **遥测** —— 没有使用统计、没有崩溃上报、不请求 DBmind 的任何服务器（「检查更新」只查版本号，与 AI 无关）
+- **遥测** —— 没有使用统计、没有崩溃上报、不请求 DevX 的任何服务器（「检查更新」只查版本号，与 AI 无关）
 - **别的连接、别的库** —— 上下文只来自你这次提问所用连接与库
 
 **觉得样例也不该发？那就收紧**
@@ -155,7 +155,7 @@
 
 这一行样例**是真实数据**（截断到 24 字符）：模型靠它判断日期格式与状态枚举，写出来的 SQL 才不会把 `PAID` 当成 `1`。如果表的前 20 列里就有手机号、身份证号这类字段，它们会随之发出。
 
-**不想让样例出门？** 设置 →「数据脱敏」按「表 + 列」配规则（支持 `*_phone` 这类通配，「加入常见敏感列」可一键补齐手机号 / 身份证 / 邮箱 / 密码 / Token / 银行卡），命中的列在发出去之前就换成 MD5 / SHA-256 摘要（`f3a9c2…`）或 AES-256 密文（想解回去就选 AES，密钥在本机）。规则只有一份，**四个开关**决定它作用在哪儿：发给 AI 的内容（上下文样例行 + 智能体只读查询结果）、MCP 服务返回给外部客户端的数据、DBMind 自己的结果表格（只影响显示）、导出的文件（CSV / Excel / JSON / SQL 里落盘的就是打码值）—— 只堵一处的话，模型自己 `select` 一次就绕过去了。五条边界照实说：
+**不想让样例出门？** 设置 →「数据脱敏」按「表 + 列」配规则（支持 `*_phone` 这类通配，「加入常见敏感列」可一键补齐手机号 / 身份证 / 邮箱 / 密码 / Token / 银行卡），命中的列在发出去之前就换成 MD5 / SHA-256 摘要（`f3a9c2…`）或 AES-256 密文（想解回去就选 AES，密钥在本机）。规则只有一份，**四个开关**决定它作用在哪儿：发给 AI 的内容（上下文样例行 + 智能体只读查询结果）、MCP 服务返回给外部客户端的数据、DevX 自己的结果表格（只影响显示）、导出的文件（CSV / Excel / JSON / SQL 里落盘的就是打码值）—— 只堵一处的话，模型自己 `select` 一次就绕过去了。五条边界照实说：
 
 - 表名 / 列名 / 表注释**不**脱敏 —— 脱了模型无从判断该查哪张表，功能直接失效
 - 你在 SQL 里手写的字面量（`where phone = '138…'`）**不**脱敏，那是你的原文
@@ -297,10 +297,10 @@ powershell -File scripts\build\package.ps1 -SkipCargo -SkipAgents -SkipFrontend
 
 | Runner | 包 |
 |---|---|
-| `windows-latest` | `DBmind_<版本>_x64_en-US.msi`、`DBmind_<版本>_x64-setup.exe`（NSIS 安装向导）、**`dbmind-<版本>-portable.zip`**（免安装：解压即用，内含 `agents/` 与 `jre/`，目标机器不用装 Java） |
-| `macos-latest` | `DBmind_<版本>_aarch64.dmg`（+ 同名 `.app`，`.app` 本身就是免安装形态：拖进「应用程序」即可） |
-| `macos-15-intel` | `DBmind_<版本>_x64.dmg`（+ `.app`）—— `macos-13` 已退役，Intel 现在必须用带 `-intel` 后缀的标签 |
-| `ubuntu-22.04` | `dbmind_<版本>_amd64.deb`（apt 安装）与 `*.AppImage`（**免安装**：`chmod +x` 后直接跑） |
+| `windows-latest` | `DevX_<版本>_x64_en-US.msi`、`DevX_<版本>_x64-setup.exe`（NSIS 安装向导）、**`devx-<版本>-portable.zip`**（免安装：解压即用，内含 `agents/` 与 `jre/`，目标机器不用装 Java） |
+| `macos-latest` | `DevX_<版本>_aarch64.dmg`（+ 同名 `.app`，`.app` 本身就是免安装形态：拖进「应用程序」即可） |
+| `macos-15-intel` | `DevX_<版本>_x64.dmg`（+ `.app`）—— `macos-13` 已退役，Intel 现在必须用带 `-intel` 后缀的标签 |
+| `ubuntu-22.04` | `DevX_<版本>_amd64.deb`（apt 安装）与 `*.AppImage`（**免安装**：`chmod +x` 后直接跑） |
 
 ### macOS 首次打开会被系统拦一次（正常，不是坏了）
 
@@ -314,8 +314,8 @@ macOS 对「从网上下载、且没有经过 Apple 公证」的 App 一定会�
 ```bash
 # ① curl（curl 不打这个标记）。把 <版本> 换成发布页上的最新版本号，例如 2.3.3
 #    国内走 Gitee（快）；Gitee 单附件上限 100MB，若该文件没同步到，把域名换回 github.com
-curl -LO https://gitee.com/rick-works/dbmind/releases/download/v<版本>/DBmind_<版本>_aarch64.dmg
-open DBmind_<版本>_aarch64.dmg     # 挂载 → 拖进「应用程序」→ 双击，全程不弹
+curl -LO https://gitee.com/rick-works/dbmind/releases/download/v<版本>/DevX_<版本>_aarch64.dmg
+open DevX_<版本>_aarch64.dmg     # 挂载 → 拖进「应用程序」→ 双击，全程不弹
 #    （Intel 机器把文件名里的 aarch64 换成 x64）
 
 # ② Homebrew cask：--no-quarantine 会替你摘掉那个标记
@@ -407,7 +407,7 @@ jre/  agents/  web/  四端共用
 ### 浏览器版（Web）
 
 ```powershell
-cd D:\app\DBmind                      # 先进入安装目录，--dist 是相对路径
+cd D:\app\DevX                      # 先进入安装目录，--dist 是相对路径
 .\dbmind-web.exe --port 8787 --dist web
 ```
 
@@ -422,7 +422,7 @@ cd D:\app\DBmind                      # 先进入安装目录，--dist 是相对
 把安装目录加进 PATH 后，在任意位置可用：
 
 ```powershell
-setx PATH "$env:PATH;D:\app\DBmind"
+setx PATH "$env:PATH;D:\app\DevX"
 ```
 
 ```powershell
@@ -447,13 +447,13 @@ dbmind setting list                               # 读写设置（安全开关�
 
 ```toml
 [mcp_servers.dbmind]
-command = 'D:\app\DBmind\dbmind-mcp.exe'
+command = 'D:\app\DevX\dbmind-mcp.exe'
 ```
 
 JSON 形态（Claude Desktop / Cursor 等）：
 
 ```json
-{ "mcpServers": { "dbmind": { "command": "D:\\app\\DBmind\\dbmind-mcp.exe" } } }
+{ "mcpServers": { "dbmind": { "command": "D:\\app\\DevX\\dbmind-mcp.exe" } } }
 ```
 
 默认**只读**；要放开写入，给命令加 `--allow-write`（仍受只读连接、生产保护与危险语句拦截约束）。工具清单：列连接、列类型、列表 / 视图、搜表、看表结构、执行查询、取消查询、查询历史、服务器信息。
@@ -486,7 +486,7 @@ Rust（axum / rusqlite / serde / tracing） · Vue 3 + Monaco + Element Plus（r
 
 ## 赞助
 
-如果 DBmind 帮你省了时间，欢迎请作者喝杯咖啡 ☕（扫码时请备注称呼，方便致谢）
+如果 DevX 帮你省了时间，欢迎请作者喝杯咖啡 ☕（扫码时请备注称呼，方便致谢）
 
 | 微信支付 | 支付宝 |
 |:---:|:---:|
@@ -498,4 +498,4 @@ Rust（axum / rusqlite / serde / tracing） · Vue 3 + Monaco + Element Plus（r
 
 本项目基于 **Apache License 2.0** 开源（[LICENSE](LICENSE)）：可以自由使用、修改与再分发，商业使用、闭源集成均无需额外授权，只需保留版权与许可证声明（见 [NOTICE](NOTICE)）；许可证同时包含明示的专利授权。
 
-**名称与商标**：「DBMind」名称与图标归作者所有——欢迎 fork 与二次开发，但发布时不得使用 DBMind 名称或图标冒名。软件内「设置 → 关于」亦有展示。
+**名称与商标**：「DevX」名称与图标归作者所有——欢迎 fork 与二次开发，但发布时不得使用 DevX 名称或图标冒名。软件内「设置 → 关于」亦有展示。

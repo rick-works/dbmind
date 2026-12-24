@@ -120,7 +120,7 @@ export function noteHtmlForExport(note) {
 <article>
 ${body}
 </article>
-<footer>${htmlEscape(tt('notes.title'))} · DBMind · ${new Date().toLocaleString()}</footer>
+<footer>${htmlEscape(tt('notes.title'))} · DevX · ${new Date().toLocaleString()}</footer>
 </body>
 </html>`
 }

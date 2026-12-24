@@ -81,7 +81,7 @@
         <!-- 欢迎态：不放 logo，标题 + 示例（Ask / Agent 各一组） -->
         <div v-if="!session.messages.length && !working && !errText" class="ai-welcome">
           <div class="welcome-hero">
-            <span class="welcome-kicker">DBMind</span>
+            <span class="welcome-kicker">DevX</span>
             <div class="welcome-title">{{ $t('plat.ai.emptyTitle') }}</div>
             <div class="welcome-sub">{{ $t('plat.ai.empty') }}</div>
           </div>

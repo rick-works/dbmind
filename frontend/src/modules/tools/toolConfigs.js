@@ -20,7 +20,7 @@ const DIR = (a, b, labelA = 'tools.encode', labelB = 'tools.decode') => ({
 
 export const TRANSFORM_CONFIGS = {
   'json-format': {
-    sample: `{\n  "name": "DBMind",\n  "version": "2.5.0",\n  "features": ["SQL", "API Test"],\n  "enabled": true,\n  "meta": { "stars": 1024, "tags": null }\n}`,
+    sample: `{\n  "name": "DevX",\n  "version": "2.5.0",\n  "features": ["SQL", "API Test"],\n  "enabled": true,\n  "meta": { "stars": 1024, "tags": null }\n}`,
     controls: [
       { key: 'mode', type: 'select', labelKey: 'tools.mode', default: 'format', options: [{ value: 'format', labelKey: 'tools.format' }, { value: 'minify', labelKey: 'tools.minify' }] },
       { key: 'indent', type: 'select', labelKey: 'tools.indent', default: '2', options: [{ value: '2', labelKey: 'tools.jsonIndent2' }, { value: '4', labelKey: 'tools.jsonIndent4' }, { value: 'tab', labelKey: 'tools.jsonIndentTab' }] },
@@ -43,14 +43,14 @@ export const TRANSFORM_CONFIGS = {
     transform: (text, o) => JSON.stringify(sortJsonKeys(parseJsonStrict(text), o.mode === 'desc'), null, 2)
   },
   'json-yaml': {
-    sample: (o) => (o.mode === 'yamlToJson' ? 'name: DBMind\nversion: 2.5.0\nfeatures:\n  - SQL\n  - API Test\nenabled: true' : '{\n  "name": "DBMind",\n  "version": "2.5.0",\n  "features": ["SQL", "API Test"],\n  "enabled": true\n}'),
+    sample: (o) => (o.mode === 'yamlToJson' ? 'name: DevX\nversion: 2.5.0\nfeatures:\n  - SQL\n  - API Test\nenabled: true' : '{\n  "name": "DevX",\n  "version": "2.5.0",\n  "features": ["SQL", "API Test"],\n  "enabled": true\n}'),
     controls: [
       { key: 'mode', type: 'select', labelKey: 'tools.direction', default: 'jsonToYaml', options: [{ value: 'jsonToYaml', labelKey: 'tools.opt.jsonToYaml' }, { value: 'yamlToJson', labelKey: 'tools.opt.yamlToJson' }] }
     ],
     transform: (text, o) => (o.mode === 'yamlToJson' ? yamlToJson(text) : jsonToYaml(text))
   },
   'json-xml': {
-    sample: (o) => (o.mode === 'xmlToJson' ? '<root><name>DBMind</name><tags><tag>SQL</tag><tag>API Test</tag></tags></root>' : '{\n  "root": {\n    "name": "DBMind",\n    "tags": { "tag": ["SQL", "API Test"] }\n  }\n}'),
+    sample: (o) => (o.mode === 'xmlToJson' ? '<root><name>DevX</name><tags><tag>SQL</tag><tag>API Test</tag></tags></root>' : '{\n  "root": {\n    "name": "DevX",\n    "tags": { "tag": ["SQL", "API Test"] }\n  }\n}'),
     controls: [
       { key: 'mode', type: 'select', labelKey: 'tools.direction', default: 'jsonToXml', options: [{ value: 'jsonToXml', labelKey: 'tools.opt.jsonToXml' }, { value: 'xmlToJson', labelKey: 'tools.opt.xmlToJson' }] },
       { key: 'rootName', type: 'text', labelKey: 'tools.rootTag', default: 'root' }
@@ -68,7 +68,7 @@ export const TRANSFORM_CONFIGS = {
     transform: (text, o) => (o.mode === 'csvToJson' ? csvToJson(text, o.delimiter || ',') : jsonToCsv(text, o.delimiter || ','))
   },
   'json-query': {
-    sample: (o) => (o.mode === 'queryToJson' ? 'name=DBMind&tags=SQL&tags=API&enabled=true' : '{\n  "name": "DBMind",\n  "tags": ["SQL", "API"],\n  "enabled": true\n}'),
+    sample: (o) => (o.mode === 'queryToJson' ? 'name=DevX&tags=SQL&tags=API&enabled=true' : '{\n  "name": "DevX",\n  "tags": ["SQL", "API"],\n  "enabled": true\n}'),
     controls: [
       { key: 'mode', type: 'select', labelKey: 'tools.direction', default: 'jsonToQuery', options: [{ value: 'jsonToQuery', labelKey: 'tools.opt.jsonToQuery' }, { value: 'queryToJson', labelKey: 'tools.opt.queryToJson' }] }
     ],
@@ -101,7 +101,7 @@ export const TRANSFORM_CONFIGS = {
   },
 
   'enc-base64': {
-    sample: (o) => (o.mode === 'decode' ? base64Encode('你好，DBMind！', o.urlSafe) : '你好，DBMind！'),
+    sample: (o) => (o.mode === 'decode' ? base64Encode('你好，DevX！', o.urlSafe) : '你好，DevX！'),
     controls: [
       DIR('encode', 'decode'),
       { key: 'urlSafe', type: 'checkbox', labelKey: 'tools.urlSafe', default: false }
@@ -192,7 +192,7 @@ export const TRANSFORM_CONFIGS = {
     transform: (text, o) => formatSql(text, { language: o.dialect || 'sql', keywordCase: o.keywordCase || 'upper', tabWidth: 2 })
   },
   'fmt-xml': {
-    sample: '<root><item id="1"><name>DBMind</name><desc>常用工具</desc></item><item id="2"><name>Demo</name><empty/></item></root>',
+    sample: '<root><item id="1"><name>DevX</name><desc>常用工具</desc></item><item id="2"><name>Demo</name><empty/></item></root>',
     controls: [
       { key: 'mode', type: 'select', labelKey: 'tools.mode', default: 'format', options: [{ value: 'format', labelKey: 'tools.format' }, { value: 'minify', labelKey: 'tools.minify' }] },
       { key: 'indent', type: 'select', labelKey: 'tools.indent', default: '2', options: [{ value: '2', labelKey: 'tools.jsonIndent2' }, { value: '4', labelKey: 'tools.jsonIndent4' }, { value: 'tab', labelKey: 'tools.jsonIndentTab' }] }
@@ -212,7 +212,7 @@ export const TRANSFORM_CONFIGS = {
     transform: (text, o) => (o.mode === 'minify' ? minifyCss(text) : formatCss(text, o.indent === 'tab' ? '\t' : o.indent === '4' ? '    ' : '  '))
   },
   'fmt-html': {
-    sample: '<!DOCTYPE html><html><head><title>Demo</title><style>.a{color:red}</style></head><body><div class="box"><p>Hello <b>DBMind</b></p><img src="a.png"><br></div><script>if (a < b) { console.log("x"); }</script></body></html>',
+    sample: '<!DOCTYPE html><html><head><title>Demo</title><style>.a{color:red}</style></head><body><div class="box"><p>Hello <b>DevX</b></p><img src="a.png"><br></div><script>if (a < b) { console.log("x"); }</script></body></html>',
     controls: [
       { key: 'mode', type: 'select', labelKey: 'tools.mode', default: 'format', options: [{ value: 'format', labelKey: 'tools.format' }, { value: 'minify', labelKey: 'tools.minify' }] },
       { key: 'indent', type: 'select', labelKey: 'tools.indent', default: '2', options: [{ value: '2', labelKey: 'tools.jsonIndent2' }, { value: '4', labelKey: 'tools.jsonIndent4' }, { value: 'tab', labelKey: 'tools.jsonIndentTab' }] }
@@ -220,7 +220,7 @@ export const TRANSFORM_CONFIGS = {
     transform: (text, o) => (o.mode === 'minify' ? minifyHtml(text) : formatHtml(text, o.indent === 'tab' ? '\t' : o.indent === '4' ? '    ' : '  '))
   },
   'fmt-lines': {
-    sample: '  banana  \nApple\nbanana\n\nCherry\napple\nDBMind\n\nbanana',
+    sample: '  banana  \nApple\nbanana\n\nCherry\napple\nDevX\n\nbanana',
     controls: [
       { key: 'trim', type: 'checkbox', labelKey: 'tools.trim', default: true },
       { key: 'removeEmpty', type: 'checkbox', labelKey: 'tools.removeEmpty', default: true },
@@ -239,7 +239,7 @@ export const TRANSFORM_CONFIGS = {
     ).join('\n\n')
   },
   'conv-hex': {
-    sample: (o) => (o.mode === 'hexToText' ? textToHex('你好, DBMind!', true) : '你好, DBMind!'),
+    sample: (o) => (o.mode === 'hexToText' ? textToHex('你好, DevX!', true) : '你好, DevX!'),
     controls: [
       DIR('textToHex', 'hexToText', 'tools.opt.textToHex', 'tools.opt.hexToText'),
       { key: 'upper', type: 'checkbox', labelKey: 'tools.opt.upper', default: true }
@@ -247,7 +247,7 @@ export const TRANSFORM_CONFIGS = {
     transform: (text, o) => (o.mode === 'hexToText' ? hexToText(text) : textToHex(text, o.upper))
   },
   'conv-case': {
-    sample: 'hello world! This is DBMind tools.',
+    sample: 'hello world! This is DevX tools.',
     controls: [
       {
         key: 'mode', type: 'select', labelKey: 'tools.mode', default: 'upper',

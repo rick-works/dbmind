@@ -95,10 +95,10 @@
           </div>
 
           <!-- 空态默认面板（已选连接）：与服务器 AI 面板选主机后的欢迎态同一套样式 ——
-               无 logo，DBMind 小标 + 标题 + 说明 + Ask / Agent 示例（点击填入输入框） -->
+               无 logo，DevX 小标 + 标题 + 说明 + Ask / Agent 示例（点击填入输入框） -->
           <div v-if="showWelcome" class="ai-welcome">
             <div class="welcome-hero">
-              <span class="welcome-kicker">DBMind</span>
+              <span class="welcome-kicker">DevX</span>
               <div class="welcome-title">{{ $t('ai.welcomeTitle') }}</div>
               <div class="welcome-sub">{{ $t('ai.welcomeSub') }}</div>
             </div>
@@ -4867,7 +4867,7 @@ watch([currentModelLabel, () => ctxTables.value.length, () => locale.value], () 
   width: 4px; height: 4px; border-radius: 50%;
   background: var(--dc-primary); opacity: .85;
 }
-/* 已选连接后的欢迎态：与服务器 AI 面板选主机后同一套（DBMind 小标 + 标题 + 说明 + 示例） */
+/* 已选连接后的欢迎态：与服务器 AI 面板选主机后同一套（DevX 小标 + 标题 + 说明 + 示例） */
 .ai-welcome { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; gap: 18px; padding: 6px 2px; }
 .welcome-hero { display: flex; flex-direction: column; gap: 6px; }
 .welcome-kicker { font-size: 10.5px; font-weight: 700; letter-spacing: 1.4px; text-transform: uppercase; color: var(--dc-primary); }

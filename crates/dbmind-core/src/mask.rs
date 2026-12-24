@@ -19,7 +19,7 @@
 //!
 //! - `Llm`：AI 上下文里的样例行 + 智能体的只读查询结果；
 //! - `Mcp`：MCP 工具（query / sample）返回给外部客户端的数据；
-//! - `Grid`：DBMind 自己的结果表格（只为「别被人一眼看到」，不影响复制）；
+//! - `Grid`：DevX 自己的结果表格（只为「别被人一眼看到」，不影响复制）；
 //! - `Export`：导出的文件（CSV / Excel / JSON / SQL 脚本）里落盘的值。
 //!
 //! ## 刻意的取舍
@@ -57,7 +57,7 @@ pub enum MaskChannel {
     Llm,
     /// MCP 服务返回给外部客户端的内容
     Mcp,
-    /// DBMind 界面里的结果表格
+    /// DevX 界面里的结果表格
     Grid,
     /// 导出的文件（CSV / Excel / JSON / SQL 脚本）
     Export,

@@ -4,7 +4,7 @@
   "type": "skill",
   "name": { "zh": "SQL 审查", "en": "SQL Review" },
   "version": "1.0.4",
-  "author": "DBMind",
+  "author": "DevX",
   "homepage": "https://www.dbmind.top/#plugins",
   "description": {
     "zh": "按性能、正确性、可维护性三档逐条审查 SQL，给出风险等级与可直接替换的改写版本。",

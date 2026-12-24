@@ -4,7 +4,7 @@
   "type": "ask",
   "name": { "zh": "智能问数", "en": "Smart Ask" },
   "version": "1.0.1",
-  "author": "DBMind",
+  "author": "DevX",
   "homepage": "https://www.dbmind.top/#plugins",
   "description": {
     "zh": "给智能问数加上经营分析口径：先明确时间范围与指标定义，优先用汇总表，结论必须带数字并说明口径。启用后在 AI 助手的问数里自动生效。",

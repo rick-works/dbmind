@@ -1,4 +1,4 @@
-//! DBmind HTTP 壳（axum）。
+//! DevX HTTP 壳（axum）。
 //!
 //! ## 两套契约，各占各的前缀
 //!
@@ -1108,7 +1108,7 @@ pub async fn serve(options: Options) -> Result<(), String> {
         store = %summary.store_path,
         connections = summary.connection_count,
         drivers = format!("{}/{}", summary.implemented_types, summary.declared_types),
-        "DBmind 内核就绪"
+        "DevX 内核就绪"
     );
 
     let state = AppState::new(engine);

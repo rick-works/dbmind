@@ -80,13 +80,13 @@ import { errText } from './toolsUi'
 import { diffLines } from './toolUtils.js'
 
 const SAMPLE_LEFT = `{
-  "name": "DBMind",
+  "name": "DevX",
   "version": "2.5.0",
   "features": ["SQL", "API Test"],
   "author": "Rick"
 }`
 const SAMPLE_RIGHT = `{
-  "name": "DBMind",
+  "name": "DevX",
   "version": "2.6.0",
   "features": ["SQL", "API Test", "Tools"],
   "license": "Apache-2.0"

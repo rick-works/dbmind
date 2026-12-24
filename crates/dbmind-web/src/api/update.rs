@@ -8,7 +8,7 @@
 //!
 //! 1. **走系统代理**：浏览器能用 GitHub 是因为它遵循系统代理（Windows 注册表 /
 //!    macOS scutil / Linux gsettings / 环境变量），而命令行工具不读这个设置，
-//!    于是浏览器能下载安装包、DBmind 却卡在 0 字节。这里复用 sysproxy 的探测结果。
+//!    于是浏览器能下载安装包、DevX 却卡在 0 字节。这里复用 sysproxy 的探测结果。
 //! 2. **下载放后台 + 进度可查**：安装包几十 MB，同步 POST 会让前端长时间无反馈
 //!    （用户看到正在下载却不知道有没有在动）。现在下载跑在后台任务里，
 //!    前端轮询 /update/progress 画进度条，失败时给出可区分的原因。
@@ -400,8 +400,8 @@ fn pick_installer(v: &Value) -> Option<Installer> {
 }
 
 /// GET /api/update/check —— 本地版本 vs GitHub 最新发行版
-/// 从安装包文件名里认出版本号：DBmind_1.2.22_x64-setup.exe / dbmind-1.2.22-portable.zip /
-/// DBmind_1.2.22_aarch64.dmg 都认 —— 只要名字里有 `x.y.z` 就算（必须是本应用的安装包命名）。
+/// 从安装包文件名里认出版本号：DevX_1.2.22_x64-setup.exe / devx-1.2.22-portable.zip /
+/// DevX_1.2.22_aarch64.dmg 都认 —— 只要名字里有 `x.y.z` 就算（必须是本应用的安装包命名）。
 fn installer_version_of(name: &str) -> Option<String> {
     let lower = name.to_ascii_lowercase();
     if !(lower.starts_with("dbmind") || lower.starts_with("dbmind_")) {
@@ -1442,7 +1442,7 @@ fn launch_installer(path: &std::path::Path) -> bool {
 /// 拉起安装包（macOS）：**静默装完**，而不是挂上镜像让用户自己拖。
 ///
 /// 目标是和 Windows 那条一致的"点一次就完事"：挂载 dmg（`-nobrowse` 不弹 Finder 窗口）→
-/// 把镜像里的 `DBmind.app` 用 `ditto` 覆盖到**当前这个 app 所在的位置**（目录不变）→
+/// 把镜像里的 `DevX.app` 用 `ditto` 覆盖到**当前这个 app 所在的位置**（目录不变）→
 /// 去掉「从网上下载」的隔离标记（否则新版首次打开还得去「隐私与安全性」手动放行，那正是
 /// 更新体验里最别扭的一步）→ 卸载镜像 → 重新打开。
 ///
@@ -1459,14 +1459,14 @@ fn launch_installer(path: &std::path::Path) -> bool {
 ///     /Applications 下的 .app 有额外授权要求）…… 任何一步失败都必须走到"给用户一个可见结果"
 ///     —— 要么重开新版，要么至少把 dmg 弹出来让用户自己拖。中途静默退出是最糟的形态：
 ///     应用已经关了、屏幕上什么都没有，用户只会以为"更新把软件弄没了"。
-///   · 全程写 `~/Library/Logs/DBmind-update.log`：脚本活在应用进程之外，出问题时界面已经没了，
+///   · 全程写 `~/Library/Logs/DevX-update.log`：脚本活在应用进程之外，出问题时界面已经没了，
 ///     这个文件是唯一的现场。
 #[cfg(target_os = "macos")]
 fn launch_installer(path: &std::path::Path) -> bool {
     const SCRIPT: &str = r#"
 # 全程写日志：脚本运行在应用进程之外，出问题时界面已经没了，这个文件是唯一的现场。
-# 路径：~/Library/Logs/DBmind-update.log（访达 → 前往文件夹 → 粘贴即可）
-LOG="$HOME/Library/Logs/DBmind-update.log"
+# 路径：~/Library/Logs/DevX-update.log（访达 → 前往文件夹 → 粘贴即可）
+LOG="$HOME/Library/Logs/DevX-update.log"
 # 目录不可写就落临时目录：`exec` 的重定向失败在非交互 shell 里会**直接结束脚本** ——
 # 记日志失败绝不该把更新本身弄挂，这里先把目录挑好再 exec
 [ -w "$(dirname "$LOG")" ] 2>/dev/null || LOG="${TMPDIR:-/tmp}/dbmind-update.log"
@@ -1827,14 +1827,14 @@ mod tests {
             "name": "v2.0.16",
             "html_url": "https://gitee.com/rick-works/dbmind/releases/tag/v2.0.16",
             "assets": [
-                { "name": "DBmind_2.0.16_x64-setup.exe", "browser_download_url": "https://gitee.com/x/2.0.16.exe" },
-                { "name": "DBmind_2.0.16_amd64.deb", "browser_download_url": "https://gitee.com/x/2.0.16.deb" }
+                { "name": "DevX_2.0.16_x64-setup.exe", "browser_download_url": "https://gitee.com/x/2.0.16.exe" },
+                { "name": "DevX_2.0.16_amd64.deb", "browser_download_url": "https://gitee.com/x/2.0.16.deb" }
             ]
         });
         assert_eq!(rel["tag_name"], "v2.0.16");
         // Windows 安装包能被挑中，且没有 digest → sha256 为 None（如实提示不校验）
         let inst = pick_installer(&rel).expect("Gitee 形状也该挑得出安装包");
-        assert_eq!(inst.name, "DBmind_2.0.16_x64-setup.exe");
+        assert_eq!(inst.name, "DevX_2.0.16_x64-setup.exe");
         assert!(inst.url.contains("2.0.16.exe"));
         assert!(inst.sha256.is_none());
     }
@@ -1867,13 +1867,13 @@ mod tests {
 
     /// v1.2.0 发行版里真实存在的七个文件名（四平台产物）
     const ASSETS: &[&str] = &[
-        "DBmind_1.2.0_x64-setup.exe",
-        "DBmind_1.2.0_x64_en-US.msi",
-        "dbmind-1.2.0-portable.zip",
-        "DBmind_1.2.0_aarch64.dmg",
-        "DBmind_1.2.0_x64.dmg",
-        "DBmind_1.2.0_amd64.deb",
-        "DBmind_1.2.0_amd64.AppImage",
+        "DevX_1.2.0_x64-setup.exe",
+        "DevX_1.2.0_x64_en-US.msi",
+        "devx-1.2.0-portable.zip",
+        "DevX_1.2.0_aarch64.dmg",
+        "DevX_1.2.0_x64.dmg",
+        "DevX_1.2.0_amd64.deb",
+        "DevX_1.2.0_amd64.AppImage",
     ];
 
     /// 按 pick_installer 的规则挑一次：分数 > 0 且取最高
@@ -1891,10 +1891,10 @@ mod tests {
     /// 四个平台各自挑中自己那一个（本机一次只编一个平台，但四个分支都测得动）
     #[test]
     fn picks_its_own_installer_on_every_platform() {
-        assert_eq!(pick_for(PkgTarget::Windows), Some("DBmind_1.2.0_x64-setup.exe"));
-        assert_eq!(pick_for(PkgTarget::MacArm), Some("DBmind_1.2.0_aarch64.dmg"));
-        assert_eq!(pick_for(PkgTarget::MacX64), Some("DBmind_1.2.0_x64.dmg"));
-        assert_eq!(pick_for(PkgTarget::Linux), Some("DBmind_1.2.0_amd64.deb"));
+        assert_eq!(pick_for(PkgTarget::Windows), Some("DevX_1.2.0_x64-setup.exe"));
+        assert_eq!(pick_for(PkgTarget::MacArm), Some("DevX_1.2.0_aarch64.dmg"));
+        assert_eq!(pick_for(PkgTarget::MacX64), Some("DevX_1.2.0_x64.dmg"));
+        assert_eq!(pick_for(PkgTarget::Linux), Some("DevX_1.2.0_amd64.deb"));
     }
 
     /// 回归：苹果版**绝不能再**挑中 Windows 安装包（真机反馈的那次：macOS 下到 exe）
@@ -1913,11 +1913,11 @@ mod tests {
     /// 架构不匹配的 dmg 也不挑：M 芯片不要 Intel 包（装了得靠 Rosetta），反之亦然
     #[test]
     fn wrong_arch_dmg_is_not_picked() {
-        assert_eq!(asset_score_for(PkgTarget::MacArm, "DBmind_1.2.0_x64.dmg"), 0);
-        assert_eq!(asset_score_for(PkgTarget::MacX64, "DBmind_1.2.0_aarch64.dmg"), 0);
+        assert_eq!(asset_score_for(PkgTarget::MacArm, "DevX_1.2.0_x64.dmg"), 0);
+        assert_eq!(asset_score_for(PkgTarget::MacX64, "DevX_1.2.0_aarch64.dmg"), 0);
         // 不带架构名的通用 dmg 仍兜底
-        assert_eq!(asset_score_for(PkgTarget::MacArm, "DBmind_1.2.0.dmg"), 2);
-        assert_eq!(asset_score_for(PkgTarget::MacX64, "DBmind_1.2.0.dmg"), 2);
+        assert_eq!(asset_score_for(PkgTarget::MacArm, "DevX_1.2.0.dmg"), 2);
+        assert_eq!(asset_score_for(PkgTarget::MacX64, "DevX_1.2.0.dmg"), 2);
     }
 
     /// 安装包默认落系统「下载」目录（用户不用选位置），而不是临时目录
@@ -1959,30 +1959,30 @@ mod tests {
     fn prune_keeps_only_newest_installer() {
         let f = |n: &str, v: &str| (n.to_string(), v.to_string());
         let found = vec![
-            f("DBmind_1.2.20_x64-setup.exe", "1.2.20"),
-            f("DBmind_1.2.25_x64-setup.exe", "1.2.25"),
-            f("DBmind_1.2.26_x64-setup.exe", "1.2.26"),
-            f("DBmind_1.2.26_aarch64.dmg", "1.2.26"),
+            f("DevX_1.2.20_x64-setup.exe", "1.2.20"),
+            f("DevX_1.2.25_x64-setup.exe", "1.2.25"),
+            f("DevX_1.2.26_x64-setup.exe", "1.2.26"),
+            f("DevX_1.2.26_aarch64.dmg", "1.2.26"),
         ];
         // 比当前运行的更新：只删非最高的；同版本的两个文件都留
         assert_eq!(
             pick_installers_to_prune(&found, "1.2.25"),
             vec![
-                "DBmind_1.2.20_x64-setup.exe".to_string(),
-                "DBmind_1.2.25_x64-setup.exe".to_string(),
+                "DevX_1.2.20_x64-setup.exe".to_string(),
+                "DevX_1.2.25_x64-setup.exe".to_string(),
             ]
         );
         // 最高版本就是当前版本（刚装完）：不留
-        let same = vec![f("DBmind_1.2.25_x64-setup.exe", "1.2.25")];
+        let same = vec![f("DevX_1.2.25_x64-setup.exe", "1.2.25")];
         assert_eq!(
             pick_installers_to_prune(&same, "1.2.25"),
-            vec!["DBmind_1.2.25_x64-setup.exe".to_string()]
+            vec!["DevX_1.2.25_x64-setup.exe".to_string()]
         );
         // 只有更旧的包躺着：整批删
-        let old = vec![f("DBmind_1.2.20_x64-setup.exe", "1.2.20")];
+        let old = vec![f("DevX_1.2.20_x64-setup.exe", "1.2.20")];
         assert_eq!(
             pick_installers_to_prune(&old, "1.2.25"),
-            vec!["DBmind_1.2.20_x64-setup.exe".to_string()]
+            vec!["DevX_1.2.20_x64-setup.exe".to_string()]
         );
         // 一个安装包都没有：什么都不删
         assert!(pick_installers_to_prune(&[], "1.2.25").is_empty());

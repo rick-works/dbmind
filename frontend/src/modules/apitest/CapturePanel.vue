@@ -448,7 +448,7 @@ const exportHar = () => {
   const har = {
     log: {
       version: '1.2',
-      creator: { name: 'DBMind', version: '1.0' },
+      creator: { name: 'DevX', version: '1.0' },
       entries: list.map(toHarEntry)
     }
   }

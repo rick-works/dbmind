@@ -467,7 +467,7 @@ fn learn_host_key(path: &Path, spec: &SshConfig, key_type: &str, key: &str, fing
         if !path.exists() {
             std::fs::write(
                 path,
-                "# DBMind 记住的 SSH 跳板机公钥（每行 <host>:<port> <算法> <公钥>）\n\
+                "# DevX 记住的 SSH 跳板机公钥（每行 <host>:<port> <算法> <公钥>）\n\
                  # 跳板机换了密钥后，把对应那一行删掉，下次连接会重新记住。\n",
             )?;
         }

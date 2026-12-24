@@ -4,7 +4,7 @@
   "type": "skill",
   "name": { "zh": "SQL 讲解", "en": "Explain SQL" },
   "version": "1.0.2",
-  "author": "DBMind",
+  "author": "DevX",
   "homepage": "https://www.dbmind.top/#plugins",
   "description": {
     "zh": "把一条 SQL 讲清楚：整体意图、逐句子句、隐含假设与坑（NULL / 隐式转换 / 分页 / 时区），最后给可读性改写。",

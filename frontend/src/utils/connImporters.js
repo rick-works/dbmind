@@ -1,9 +1,9 @@
 import { t } from './i18n'
 import { CONN_FILE_FORMAT } from './connTransfer'
 /**
- * 连接文件的**多来源**解析：DBMind (.dbm，内容是 JSON) / Navicat (.ncx) / DBeaver (.dbp，zip)。
+ * 连接文件的**多来源**解析：DevX (.dbm，内容是 JSON) / Navicat (.ncx) / DBeaver (.dbp，zip)。
  *
- * 三个来源的共同目标只有一个：产出 DBMind 自己那套字段（`{ name, type, host, port, … }`），
+ * 三个来源的共同目标只有一个：产出 DevX 自己那套字段（`{ name, type, host, port, … }`），
  * 交给现有的 `saveConnection` 逐条落库。差异全部收敛在本文件里，UI 只认 `parseImportFile()`。
  *
  * 三条刻意的取舍：
@@ -22,7 +22,7 @@ export const IMPORT_SOURCES = ['dbmind', 'navicat', 'dbeaver']
 /** 来源展示名（i18n） */
 export const sourceLabel = (source) => t('ci.src.' + (IMPORT_SOURCES.includes(source) ? source : 'unknown'))
 
-/** 外部工具的类型写法 → DBMind 的 type code（键已归一化：小写 + 去掉非字母数字） */
+/** 外部工具的类型写法 → DevX 的 type code（键已归一化：小写 + 去掉非字母数字） */
 const TYPE_ALIASES = {
   mysql: 'MYSQL', mysql5: 'MYSQL', mysql8: 'MYSQL', mysql57: 'MYSQL', mysql80: 'MYSQL',
   mariadb: 'MARIADB', mariadb10: 'MARIADB',
@@ -125,9 +125,9 @@ export function detectSource(text) {
   return ''
 }
 
-/* ============================ DBMind ============================ */
+/* ============================ DevX ============================ */
 
-/** DBMind 自己导出的口令是密文：`enc:v2:<base64>`（早期 `enc:v1:` 也认） */
+/** DevX 自己导出的口令是密文：`enc:v2:<base64>`（早期 `enc:v1:` 也认） */
 const isSealedPwd = (value) => /^enc:v\d+:/.test(String(value || ''))
 
 function parseDbmind(data) {
@@ -259,7 +259,7 @@ function mapDbeaverOne(raw) {
 
 /**
  * DBeaver 的 `folders` 是一张扁平表（`{ id: { name, parentId } }`），连接用 `folder: <id>` 指向某一层。
- * DBMind 的分组字段 `group` 存的就是**路径**（`父/子`，`/` 分隔，树会按段拆开嵌套渲染），
+ * DevX 的分组字段 `group` 存的就是**路径**（`父/子`，`/` 分隔，树会按段拆开嵌套渲染），
  * 所以这里把 id 还原成路径字符串，导入后目录结构就原样出现了 —— 不需要额外"建目录"接口。
  */
 function dbeaverFolderPathOf(folders) {
@@ -339,7 +339,7 @@ function parseDbeaver(data, creds) {
  * 解析一份连接文件。
  * @param {object} [opts] `{ creds }`：.dbp 里解出来的 DBeaver 凭据表（用来补用户名）
  * @returns {{source: string, list: object[], warnings: string[]}|{error: string}}
- *   list 里每条都是 DBMind 的连接字段 + `pwd`（口令来源标记）
+ *   list 里每条都是 DevX 的连接字段 + `pwd`（口令来源标记）
  */
 export function parseImportFile(text, filename = '', opts = {}) {
   const source = detectSource(text)
@@ -359,7 +359,7 @@ export function parseImportFile(text, filename = '', opts = {}) {
   }
   if (!list.length) return { error: t('ci.noConnInFile') }
 
-  // 口令「解不开」的提示文案按来源分：DBMind 自己的密文是同机可解的（换机器才解不开），
+  // 口令「解不开」的提示文案按来源分：DevX 自己的密文是同机可解的（换机器才解不开），
   // 用 Navicat 那句「导出时加密了、无法解密」会误导
   return {
     source,

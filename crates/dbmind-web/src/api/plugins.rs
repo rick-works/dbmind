@@ -9,7 +9,7 @@
 //! 安装时白名单校验，出现可执行后缀直接拒绝（见 [`BLOCKED_EXT`]）。
 //!
 //! 需要跑逻辑的能力（比如未来的 MCP Server），走「插件只声明配置、本体仍是产品内置」
-//! 的路子 —— 端口、命令、参数由 manifest 描述，执行者永远是 DBMind 自己。
+//! 的路子 —— 端口、命令、参数由 manifest 描述，执行者永远是 DevX 自己。
 //!
 //! ## 目录约定
 //!
@@ -225,7 +225,7 @@ fn read_manifest(dir: &Path) -> XResult<Manifest> {
 fn validate(manifest: &Manifest, dir: &Path) -> XResult<()> {
     if manifest.schema_version > SCHEMA_VERSION {
         return Err(XError::bad_request(format!(
-            "插件需要更新的 DBMind（manifest schemaVersion={}，本机只支持到 {SCHEMA_VERSION}）",
+            "插件需要更新的 DevX（manifest schemaVersion={}，本机只支持到 {SCHEMA_VERSION}）",
             manifest.schema_version
         )));
     }

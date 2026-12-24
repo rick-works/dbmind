@@ -1,7 +1,7 @@
 ﻿# 生成 THIRD-PARTY-NOTICES.md：把随产品分发的第三方组件与许可汇总成一份
 #
 # 为什么要有这个文件：Apache-2.0 §4 要求分发时随附许可证与声明，MIT / BSD / ISC /
-# Unicode / Zlib / MPL-2.0 等也都要求「保留版权与许可声明」。DBMind 的实际分发物是
+# Unicode / Zlib / MPL-2.0 等也都要求「保留版权与许可声明」。DevX 的实际分发物是
 # 一个安装包（exe + agents/*.jar + web/ + jre/），第三方代码从三个方向进来，本脚本
 # 把这三种来源全扫一遍，输出一份人可读、可直接放进安装目录的清单：
 #   1) 编译进 exe 的 Rust 依赖（cargo metadata）
@@ -28,11 +28,11 @@ $ver = ((Get-Content (Join-Path $Root 'Cargo.toml') -Encoding UTF8 | Where-Objec
 
 W '# 第三方组件与许可声明（Third-Party Notices）'
 W ''
-W "DBMind 数据库管理工具软件 V$ver"
+W "DevX 数据库管理工具软件 V$ver"
 W 'Copyright 2026 ZhongtangLi'
 W ''
 W '本文件随软件分发，用于履行 Apache License 2.0 第 4 条以及其它第三方许可的声明义务。'
-W 'DBMind 本体以 Apache License 2.0 发布，条款见随包的 LICENSE，版权与商标声明见 NOTICE。'
+W 'DevX 本体以 Apache License 2.0 发布，条款见随包的 LICENSE，版权与商标声明见 NOTICE。'
 W ''
 W '清单由 `scripts\build\third-party-notices.ps1` 从 Cargo.lock、node_modules 与随包 jar'
 W '中自动汇总；各组件许可全文可从其源码仓库或 https://spdx.org/licenses/ 取得。'

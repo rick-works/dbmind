@@ -1,5 +1,5 @@
 <#
-  DBMind real-MySQL check: "after the link dies, the FIRST statement must work".
+  DevX real-MySQL check: "after the link dies, the FIRST statement must work".
 
   Why this exists (user report, 2026-10-23):
       Keep the window open, let the VPN drop and come back, then run SQL --
@@ -65,8 +65,8 @@ if ($MysqlDatabase) { $env:DBMIND_TEST_MYSQL_DATABASE = $MysqlDatabase }
 # the installer ships) -- JDK 25 runs most drivers fine but is not what users run.
 if (-not $env:DBMIND_JAVA) {
     $candidates = @(
-        'D:\app\DBmind\jre\bin\java.exe',
-        (Join-Path $env:ProgramFiles 'DBMind\jre\bin\java.exe')
+        'D:\app\DevX\jre\bin\java.exe',
+        (Join-Path $env:ProgramFiles 'DevX\jre\bin\java.exe')
     )
     foreach ($candidate in $candidates) {
         if (Test-Path $candidate) {

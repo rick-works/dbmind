@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-11-25",
+  "updatedAt": "2026-12-24",
   "plugins": [
     {
       "id": "err-diagnose",
@@ -10,7 +10,7 @@
         "en": "Error Diagnosis"
       },
       "version": "1.0.2",
-      "author": "DBMind",
+      "author": "DevX",
       "description": {
         "zh": "贴上报错与 SQL，判断是语法、权限、连接、类型还是超时；给出按概率排序的排查步骤与改法。",
         "en": "Paste the error and the SQL: tell syntax from permissions, connectivity, types or timeouts, with ranked checks and a fix."
@@ -18,8 +18,8 @@
       "icon": "🩺",
       "homepage": "https://www.dbmind.top/#plugins",
       "needsContext": true,
-      "sha256": "effef3bc41ffaa2283087c16a017685d648534359377ea08b3325c376537d6b8",
-      "size": 3860,
+      "sha256": "f90f09af28f0bc1a0cfac5077eea9ec6901824e23721f19493e1ed742fe129b3",
+      "size": 3840,
       "download": "https://www.dbmind.top/plugins/packages/err-diagnose-1.0.2.zip"
     },
     {
@@ -30,7 +30,7 @@
         "en": "Smart Ask"
       },
       "version": "1.0.1",
-      "author": "DBMind",
+      "author": "DevX",
       "description": {
         "zh": "给智能问数加上经营分析口径：先明确时间范围与指标定义，优先用汇总表，结论必须带数字并说明口径。启用后在 AI 助手的问数里自动生效。",
         "en": "Adds a business-analysis guideline to smart ask: pin down the time range and metric definitions first, prefer summary tables, and back every conclusion with numbers and its metric definition. Takes effect automatically in the AI panel's ask mode."
@@ -38,8 +38,8 @@
       "icon": "📊",
       "homepage": "https://www.dbmind.top/#plugins",
       "needsContext": false,
-      "sha256": "c1e96cbde81919926dd4dc5122dd1008f5ac53d4a08c36b5d0ac3305e3205773",
-      "size": 2491,
+      "sha256": "89bc182d23ee12c95ffc5a1d1fc90f8a4fe93eccdc06df8cafb701bd7d733e6c",
+      "size": 2472,
       "download": "https://www.dbmind.top/plugins/packages/smart-ask-1.0.1.zip"
     },
     {
@@ -50,7 +50,7 @@
         "en": "Explain SQL"
       },
       "version": "1.0.2",
-      "author": "DBMind",
+      "author": "DevX",
       "description": {
         "zh": "把一条 SQL 讲清楚：整体意图、逐句子句、隐含假设与坑（NULL / 隐式转换 / 分页 / 时区），最后给可读性改写。",
         "en": "Explain a query: intent, clause by clause, hidden assumptions and traps (NULLs, implicit casts, paging, time zones), plus a readability rewrite."
@@ -58,8 +58,8 @@
       "icon": "📖",
       "homepage": "https://www.dbmind.top/#plugins",
       "needsContext": true,
-      "sha256": "d2ca08c5127362bb8b39cef9775c19301eda2e460d217e885b02224d59ba8123",
-      "size": 3812,
+      "sha256": "fa334f8567239c67906b8aabc60f4a43a42147c04efece9efa1a28492f133c00",
+      "size": 3792,
       "download": "https://www.dbmind.top/plugins/packages/sql-explain-1.0.2.zip"
     },
     {
@@ -70,7 +70,7 @@
         "en": "SQL Review"
       },
       "version": "1.0.4",
-      "author": "DBMind",
+      "author": "DevX",
       "description": {
         "zh": "按性能、正确性、可维护性三档逐条审查 SQL，给出风险等级与可直接替换的改写版本。",
         "en": "Review a SQL statement for performance, correctness and maintainability, with risk levels and a rewritten version."
@@ -78,8 +78,8 @@
       "icon": "🔍",
       "homepage": "https://www.dbmind.top/#plugins",
       "needsContext": true,
-      "sha256": "12462fbdde9220d57b1bc965f04676f26f9019030eb34b0a7be564b095f8ba41",
-      "size": 2988,
+      "sha256": "d181135e07db111e6b6020526ac1be378315c9a935f74ed2ad3cde243a980a8b",
+      "size": 2968,
       "download": "https://www.dbmind.top/plugins/packages/sql-review-1.0.4.zip"
     },
     {
@@ -90,7 +90,7 @@
         "en": "Table Design Check"
       },
       "version": "1.0.3",
-      "author": "DBMind",
+      "author": "DevX",
       "description": {
         "zh": "针对一张表的真实结构，检查主键/索引/字段类型/空值/命名，给出改造 SQL 与风险提示。",
         "en": "Check one table's real structure — keys, indexes, types, nullability, naming — and propose DDL with risks."
@@ -98,8 +98,8 @@
       "icon": "🧱",
       "homepage": "https://www.dbmind.top/#plugins",
       "needsContext": true,
-      "sha256": "eb95ea4df033ff2a805ac6018783ff33ee460be7f6887310a2d86edf40b743ca",
-      "size": 3246,
+      "sha256": "b9e2c616afc35cdea33b5019be3d4296f6bbb2897b619ef67816779f9219fd93",
+      "size": 3226,
       "download": "https://www.dbmind.top/plugins/packages/table-design-check-1.0.3.zip"
     }
   ]

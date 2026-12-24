@@ -4701,7 +4701,7 @@ async fn warn_target_write_limits(state: &AppState, target: &str) {
         // 这是**优化建议**，不是本次同步的结果 —— 只进文件日志，界面日志只留结果
         tracing::info!(
             hints = %hints.join("；"),
-            "目标端写入参数偏保守（改成建议值通常能把吞吐翻倍；DBMind 不会去改目标库配置）"
+            "目标端写入参数偏保守（改成建议值通常能把吞吐翻倍；DevX 不会去改目标库配置）"
         );
     }
 }

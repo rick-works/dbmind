@@ -116,7 +116,7 @@ pub(crate) async fn build_table_ddl(
 /// 「ORA-31603 对象 … 在方案 … 中未找到」—— 对象明明就在那儿，只是 Oracle 没给它留定义
 /// （真机实测这些视图的 `all_views.text` / `user_views.text` 同样是 NULL，即服务端根本没有这份 SQL）。
 ///
-/// 原样抛出去，用户看到的是「在方案 SYSTEM 中未找到」，只会以为 DBmind 找错了对象或模式；
+/// 原样抛出去，用户看到的是「在方案 SYSTEM 中未找到」，只会以为 DevX 找错了对象或模式；
 /// 这里换成一句能解释清楚的话，并说明**换任何工具都取不到**。
 /// 其它错误（包括确实不存在的对象）原样返回，不动判定。
 async fn oracle_builtin_view_error(
@@ -159,7 +159,7 @@ async fn oracle_builtin_view_error(
         format!(
             "取不到 {full} 的视图定义：它是 Oracle 内置视图（all_objects.oracle_maintained='Y'），\
              Oracle 没有保存它的 SQL 文本，dbms_metadata.get_ddl 也会报 ORA-31603 —— \
-             换任何工具同样取不到，不是 DBmind 找错了对象。"
+             换任何工具同样取不到，不是 DevX 找错了对象。"
         ),
     )
 }
@@ -642,7 +642,7 @@ pub async fn rename_object(
         .and_then(Value::as_str)
         .map(|db| scope_schema_of(db, &dialect, record.config.database.as_deref()))
         .unwrap_or(None);
-    // Oracle 的 `RENAME` **旧名可以带模式，而且必须带** —— DBMind 的会话刻意不按树上
+    // Oracle 的 `RENAME` **旧名可以带模式，而且必须带** —— DevX 的会话刻意不按树上
     // 选中的模式切换（与取定义那几处同一个原因），不带就只能改会话自己模式里的对象。
     // 其余方言的改名语法把模式交给会话处理（MySQL/ClickHouse 的会话库是按请求切的）。
     let from = match (dialect.kind.key(), schema.as_deref()) {

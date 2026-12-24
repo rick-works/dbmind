@@ -1,8 +1,8 @@
-﻿# Assemble a portable DBmind bundle.
+﻿# Assemble a portable DevX bundle.
 #
 # Layout (the kernel resolves hosts from <exe dir>/agents, or from DBMIND_AGENTS_DIR):
 #
-#   dbmind-<version>/
+#   devx-<version>/
 #     dbmind.exe            CLI shell
 #     dbmind-web.exe        web shell (also embedded by the desktop shell)
 #     dbmind-mcp.exe        MCP shell (stdio)
@@ -35,9 +35,9 @@ $version = [regex]::Match($cargoToml, '(?ms)\[workspace\.package\].*?version\s*=
 if (-not $version) { $version = '0.0.0' }
 
 $targetProfile = if ($Profile -eq 'release') { 'release' } else { 'debug' }
-$outDir = if ($Out) { $Out } else { Join-Path $root ('dist\dbmind-' + $version) }
+$outDir = if ($Out) { $Out } else { Join-Path $root ('dist\devx-' + $version) }
 
-Write-Host ('=== DBmind package (' + $Profile + ') -> ' + $outDir)
+Write-Host ('=== DevX package (' + $Profile + ') -> ' + $outDir)
 
 # ---------------------------------------------------------------- binaries
 if (-not $SkipCargo) {

@@ -4,7 +4,7 @@
   "type": "skill",
   "name": { "zh": "报错诊断", "en": "Error Diagnosis" },
   "version": "1.0.2",
-  "author": "DBMind",
+  "author": "DevX",
   "homepage": "https://www.dbmind.top/#plugins",
   "description": {
     "zh": "贴上报错与 SQL，判断是语法、权限、连接、类型还是超时；给出按概率排序的排查步骤与改法。",

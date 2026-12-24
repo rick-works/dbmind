@@ -9,7 +9,7 @@
 
     <div class="welcome">
       <div class="welcome-hero">
-        <span class="welcome-brand">DBMind</span>
+        <span class="welcome-brand">DevX</span>
         <h1>{{ title || $t('plat.home.welcome') }}</h1>
         <p>{{ tip || $t('plat.home.welcomeTip') }}</p>
       </div>

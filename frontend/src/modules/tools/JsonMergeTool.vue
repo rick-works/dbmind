@@ -61,7 +61,7 @@ import { copyText, errText } from './toolsUi'
 import { parseJsonStrict, deepMergeJson } from './toolJson.js'
 
 const SAMPLE_A = `{
-  "name": "DBMind",
+  "name": "DevX",
   "version": "2.5.0",
   "features": ["SQL"],
   "config": { "theme": "dark", "lang": "zh" }

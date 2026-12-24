@@ -120,7 +120,7 @@ pub fn ensure_parent(file: &Path) -> Result<()> {
 ///
 /// 为什么必须"多候选"：不同打包方式把资源放在完全不同的地方 ——
 ///   · Windows 便携版 / MSI / NSIS：与 exe **同级**（`<exe目录>\web`、`\agents`、`\jre`）；
-///   · macOS `.app`：exe 在 `DBmind.app/Contents/MacOS/`，而 Tauri 的 `bundle.resources`
+///   · macOS `.app`：exe 在 `DevX.app/Contents/MacOS/`，而 Tauri 的 `bundle.resources`
 ///     落在 **`Contents/Resources/`**（即 exe 目录的**上一级**再进 `Resources/`）；
 ///   · Linux deb / AppImage：exe 在 `usr/bin/`，资源在 `usr/lib/<产品名>/`；
 ///     AppImage 运行时会额外给一个 `$APPDIR` 指向挂载根。
@@ -137,7 +137,7 @@ pub fn app_resource_roots() -> Vec<PathBuf> {
                 // macOS：Contents/MacOS → Contents/Resources
                 roots.push(up.join("Resources"));
                 // Linux：usr/bin → usr/lib/<产品名>
-                roots.push(up.join("lib").join("DBmind"));
+                roots.push(up.join("lib").join("DevX"));
                 roots.push(up.join("lib").join("dbmind-desktop"));
             }
         }
@@ -145,7 +145,7 @@ pub fn app_resource_roots() -> Vec<PathBuf> {
     // AppImage：运行期把挂载根放在 APPDIR 里
     if let Some(appdir) = std::env::var_os("APPDIR") {
         let base = PathBuf::from(appdir);
-        roots.push(base.join("usr").join("lib").join("DBmind"));
+        roots.push(base.join("usr").join("lib").join("DevX"));
         roots.push(base.join("usr").join("bin"));
     }
     roots

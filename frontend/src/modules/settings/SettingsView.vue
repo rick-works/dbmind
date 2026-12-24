@@ -1467,7 +1467,7 @@
         <!-- 9. 关于 -->
         <div v-show="activeTab === 'about'" class="settings-panel">
           <div class="about-hero">
-            <span class="about-logo"><img :src="logoMdUrl" alt="DBmind" /></span>
+            <span class="about-logo"><img :src="logoMdUrl" alt="DevX" /></span>
             <div class="about-meta">
               <div class="about-name">{{ $t('settings.about.name') }}</div>
               <!-- 版本号按语义化三段展示：版本 v大版本.小版本.修订，hover 每段看含义 -->
@@ -2027,7 +2027,7 @@ const load = async () => {
 
 // ---------- 字段脱敏（一份规则，三个出口各自开关） ----------
 // 规则只有一份，出口分四种：发给大模型的内容（上下文样例行 + 智能体工具结果）、
-// MCP 服务返回给外部客户端的数据、DBMind 自己的结果表格、导出的文件。
+// MCP 服务返回给外部客户端的数据、DevX 自己的结果表格、导出的文件。
 // 四处都靠同一份判定（后端 `dbmind_core::mask`，表格用前端同算法的 utils/masking.js），
 // 才不会出现「设置里配了、某一处没生效」。
 // 界面状态按「连接 + 库」分组：同一个库的字段规则放在一张卡片里，库/连接只选一次。

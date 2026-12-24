@@ -104,9 +104,9 @@ import {
 } from '../utils/connImporters'
 
 /**
- * 导入连接配置：DBMind / Navicat / DBeaver 三种文件都从这里进。
+ * 导入连接配置：DevX / Navicat / DBeaver 三种文件都从这里进。
  *
- * 之所以要"预览"这一步，而不是选完文件直接落库：外部工具的类型/字段跟 DBMind 不是一一对应，
+ * 之所以要"预览"这一步，而不是选完文件直接落库：外部工具的类型/字段跟 DevX 不是一一对应，
  * 有些条目会认不出类型（这些直接禁用勾选），有些拿不到口令（导入后要补填）。
  * 静默导入一堆连不上的连接，比导入失败更难排查。
  */
@@ -170,7 +170,7 @@ const willImport = computed(() => {
 /**
  * 解析警告 +「缺用户名」提示（后者跟着勾选实时变，不能只在解析那一刻算一次）。
  * DBeaver 直接说明原因（用户名是加密存的），跟「缺密码（DBeaver 密码加密）」同款句式；
- * 其它来源（Navicat / DBMind 文件）就是单纯缺字段，用短句。
+ * 其它来源（Navicat / DevX 文件）就是单纯缺字段，用短句。
  */
 const allWarnings = computed(() => {
   const list = [...warnings.value]
@@ -266,7 +266,7 @@ const payloadOf = (item, targetName = '', targetId = '') => {
   delete payload._uid
   payload.id = targetId || ''
   if (targetName) payload.name = targetName
-  // PWD_ENCRYPTED 也要带过去：DBMind 自己导出的口令是**密文**（enc:v2:…），
+  // PWD_ENCRYPTED 也要带过去：DevX 自己导出的口令是**密文**（enc:v2:…），
   // 同机导入后端能解开、直接可用；解不开时后端按"空口令"处理，不会写坏什么。
   // Navicat/DBeaver 那种第三方加密串则不带（那是真的解不开，带过去只会变成乱码口令）。
   payload.password = (item.pwd === PWD_INCLUDED || (item.pwd === PWD_ENCRYPTED && item.password && /^enc:v\d+:/.test(item.password)))

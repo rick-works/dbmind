@@ -71,7 +71,7 @@ const list = computed(() => {
   ]
 })
 
-const SAMPLE = '你好，DBMind！\nAPI Test 2026-12-24\nHello world, 12345!  \n第二行中文。'
+const SAMPLE = '你好，DevX！\nAPI Test 2026-12-24\nHello world, 12345!  \n第二行中文。'
 const loadSample = () => { text.value = SAMPLE }
 </script>
 

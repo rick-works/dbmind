@@ -201,7 +201,7 @@ gh release view v2.3.3 --repo rick-works/dbmind --json assets --jq '.assets[].na
 
 | 检查 | 期望 |
 |---|---|
-| Release 资产 | Windows：`DBmind_2.3.3_x64_en-US.msi`、`DBmind_2.3.3_x64-setup.exe`、`dbmind-2.3.3-portable.zip`；macOS：`DBmind_2.3.3_aarch64.dmg`、`DBmind_2.3.3_x64.dmg`；Linux：`dbmind_2.3.3_amd64.deb`、`dbmind_2.3.3_amd64.AppImage` |
+| Release 资产 | Windows：`DevX_2.3.3_x64_en-US.msi`、`DevX_2.3.3_x64-setup.exe`、`devx-2.3.3-portable.zip`；macOS：`DevX_2.3.3_aarch64.dmg`、`DevX_2.3.3_x64.dmg`；Linux：`DevX_2.3.3_amd64.deb`、`DevX_2.3.3_amd64.AppImage` |
 | Release 正文 | 「更新说明」是要点、「安装包」表格 7 行且体积不为 0 |
 | 官网 | <https://www.dbmind.top/> 版本页出现对应新版本，「最新」标只有它一个 |
 | 应用内 | 设置 → 关于：当前版本 v2.3.3，要点不是占位文本 |
@@ -234,7 +234,7 @@ powershell -File scripts\build\package.ps1 -SkipCargo -SkipAgents -SkipFrontend
 cd crates\dbmind-desktop; npx --yes '@tauri-apps/cli@^2' build --bundles msi,nsis
 ```
 
-产物：`dist\dbmind-<版本>\` 与 `crates\dbmind-desktop\target\release\bundle\`。
+产物：`dist\devx-<版本>\` 与 `crates\dbmind-desktop\target\release\bundle\`。
 精简 JRE 用脚本生成（内部就是 jlink，参数与 CI 一致）：
 
 ```powershell

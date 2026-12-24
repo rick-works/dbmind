@@ -1,7 +1,7 @@
 //! 口令的落盘形态：`enc:v2:` 前缀 + AES-256-GCM（随机 nonce，密钥在 `app_settings` 里）。
 //!
 //! 为什么要加密：`~/.dbmind/dbmind.db` 就是个普通 SQLite 文件，用户（或任何拿到这台机器
-//! 的人）用 DBMind 自己的 SQLite 连接、或用别的工具打开，`select password from connections`
+//! 的人）用 DevX 自己的 SQLite 连接、或用别的工具打开，`select password from connections`
 //! 直接就是明文 —— 界面上写着「已保存」，实际上等于没存。
 //!
 //! 四条纪律：
