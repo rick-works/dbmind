@@ -45,8 +45,9 @@ use dbmind_core::{is_read_only, AccessContext, AiJobRow, QueryOptions, QueryRequ
 use serde::Deserialize;
 use serde_json::{json, Value};
 
+use crate::api::ai::context::estimate_tokens;
 use crate::api::ai::tools::{columns_of, tables_of};
-use crate::api::ai::{config, run_blocking};
+use crate::api::ai::{budget, config, run_blocking};
 use crate::api::blocking;
 use crate::api::dialect::Dialect;
 use crate::api::error::{XError, XResult};
@@ -101,12 +102,6 @@ pub struct AgentReq {
     /// 完全不可见 —— 它只能从历史和表清单里猜，继续操作上一轮那张表（真机反馈）。
     #[serde(default)]
     pub tables: Vec<String>,
-    /// 知识库范围（与 `chat` 同义）：null = 全部库、[] = 本次不注入、[...] = 指定库。
-    ///
-    /// <p>深度思考以前完全不接这个字段 —— 底栏选了「全部资料库」它照样不查，
-    /// 选项摆在那儿等于没接（用户要求「底栏每个选项都要生效」）。
-    #[serde(default)]
-    pub kb_ids: Option<Value>,
     /// 对话里选中的插件技能 id：提示词拼进 system（与 `chat` 同一套 augment_system）。
     /// 选着技能切到深度思考，技能不能凭空失效。
     #[serde(default)]
@@ -118,6 +113,9 @@ pub struct AgentReq {
     /// 双预算裁剪（智能体还有工具结果要占上下文，所以比普通对话更紧）。
     #[serde(default)]
     pub history: Vec<config::Msg>,
+    /// 更早对话的压缩摘要（与 `chat` 同义）：接在 system 末尾，计入上下文用量
+    #[serde(default)]
+    pub summary: Option<String>,
 }
 
 impl AgentReq {
@@ -136,7 +134,7 @@ impl AgentReq {
 ///
 /// 说明文字压到一行：这份 schema 跟着**每一轮**请求走（默认最多 8 轮 = 白付 8 次），
 /// 模型只需要知道「什么情况调、参数是什么」。删掉的是举例与客套，语义一条没少。
-fn tool_defs() -> Value {
+pub(crate) fn tool_defs() -> Value {
     json!([
         { "type": "function", "function": {
             "name": "list_tables",
@@ -632,6 +630,8 @@ async fn run_loop(
     job_id: &str,
     emit: Option<&Emit>,
     allow_propose: bool,
+    // 工具循环里的消息总量上限（token）：超过就把较早的对话裁掉，防止顶爆模型窗口
+    context_limit: usize,
 ) -> XResult<LoopOutcome> {
     let mut answer = String::new();
     let mut rounds_used = 0u32;
@@ -664,6 +664,13 @@ async fn run_loop(
                         frames.send(Ok(format!(
                             "data:{}\n\n",
                             json!({ "t": "delta", "d": delta })
+                        ))).is_ok()
+                    },
+                    // 推理模型的思考过程单走 think 帧：前端放进展开的「深度思考」块
+                    |think| {
+                        frames.send(Ok(format!(
+                            "data:{}\n\n",
+                            json!({ "t": "think", "d": think })
                         ))).is_ok()
                     },
                 )
@@ -770,6 +777,30 @@ async fn run_loop(
                 "content": truncate(result),
             }));
         }
+        // 上下文保护：工具结果会留在对话里（后一轮重发前几轮的全部结果），
+        // 超过窗口上限的七成就裁掉较早的对话，固定保留本轮提问与最新结果，
+        // 并去掉开头孤立的 tool 消息（其对应的 assistant tool_calls 已被裁掉会被上游拒）。
+        if context_limit > 0 && budget::values_tokens(messages) > context_limit {
+            let keep_budget = context_limit * 80 / 100;
+            let mut trimmed = budget::fit_values(messages, keep_budget);
+            let first_user = messages
+                .iter()
+                .find(|m| m.get("role").and_then(Value::as_str) == Some("user"))
+                .cloned();
+            if let Some(user) = first_user {
+                if trimmed
+                    .first()
+                    .and_then(|m| m.get("role"))
+                    .and_then(Value::as_str)
+                    != Some("user")
+                {
+                    trimmed.insert(0, user);
+                }
+            }
+            if !trimmed.is_empty() {
+                *messages = trimmed;
+            }
+        }
         // 每轮结束落一次：即使下一轮模型调用挂掉，这一轮的成果也保住了
         checkpoint_job(job_id, "running", steps, &answer);
         if round == max_rounds {
@@ -803,6 +834,12 @@ async fn run_loop(
                         frames.send(Ok(format!(
                             "data:{}\n\n",
                             json!({ "t": "delta", "d": delta })
+                        ))).is_ok()
+                    },
+                    |think| {
+                        frames.send(Ok(format!(
+                            "data:{}\n\n",
+                            json!({ "t": "think", "d": think })
                         ))).is_ok()
                     },
                 )
@@ -1069,33 +1106,36 @@ async fn run_core(
             _ => String::new(),
         }
     };
-    // 知识库：与普通对话同一口径。召回要读文件、（向量模式下）还要打一次 embeddings，
-    // 都是阻塞操作 —— 必须 spawn_blocking，别卡住整个运行时；失败就当没有资料。
-    let kb_note = {
-        let ids = req.kb_ids.clone();
-        let asked = question.clone();
-        let pick = req.model_id.clone();
-        match tokio::task::spawn_blocking(move || {
-            crate::api::ai::kb::recall(&asked, &ids, pick.as_deref())
-        })
-        .await
-        {
-            Ok(Some(docs)) if !docs.trim().is_empty() => {
-                format!("\n【用户资料（用户选定的知识库召回，可能与本问无关）】\n{docs}\n")
-            }
-            _ => String::new(),
-        }
-    };
     // 语言约束：智能体的回答/变更单说明同样跟随界面语言
     let system = crate::api::ai::with_language(
-        format!(
-            "{}{kb_note}",
-            system_prompt(dialect.kind.key(), &database, &table_hint, &focus)
-        ),
+        system_prompt(dialect.kind.key(), &database, &table_hint, &focus),
         req.lang.as_deref(),
     );
     // 底栏选中的插件技能：提示词拼进 system（与普通对话同一套），选着技能切深度思考不会失效
     let system = crate::api::plugins::augment_system(system, &req.plugin_skills, req.lang.as_deref());
+    // 更早对话的压缩摘要接在 system 末尾（前端在接近窗口上限时压缩旧的对话轮次）
+    let system = budget::summary_system(system, req.summary.as_deref());
+    let window = budget::window_for_model(&model);
+    let system_tokens = estimate_tokens(&system);
+    let tools_tokens = estimate_tokens(&tool_defs().to_string());
+    let question_tokens = estimate_tokens(&question);
+    // 用量按完整历史 + 摘要 + 本次提问算（界面用量环与本地会话一致）
+    let context = budget::usage_json(
+        window,
+        system_tokens,
+        tools_tokens,
+        budget::msgs_tokens(&req.history) + question_tokens,
+        0,
+        0,
+    );
+    emit_event(emit, json!({ "t": "context", "context": context }));
+    // 工具循环里的消息总量上限（窗口的 70%）；run_loop 每轮结束后超了会裁掉较早内容
+    let context_limit = (window * 70 / 100).max(2048);
+    // 首轮历史按窗口估算：system + 摘要（已含在 system 里）+ 工具定义 + 提问 + 预留输出先扣掉
+    let reserve = (window / 4).max(1024);
+    let history_budget = window
+        .saturating_sub(system_tokens + tools_tokens + question_tokens + reserve)
+        .max(512);
 
     // 待办**在跑之前**就建出来：中断才有东西可「继续」。
     // 以前是跑完才落库，中途断掉等于什么都没发生 —— 第二天回来接不上。
@@ -1135,10 +1175,9 @@ async fn run_core(
         }
         crate::api::ai::teammate::append_message(&thread_id, "user", &question, None, None);
     }
-    // 历史对话：6 条 / 4000 字符封顶（比普通对话的 6000 更紧 —— 智能体自己还要装
-    // 工具定义与工具结果，两者抢同一份上下文）。**只收 user/assistant**，客户端塞来的
-    // system 一律丢弃，否则等于绕过这里的 system 规则。
-    let past = crate::api::ai::bound_history(&req.history, 6, 4000, 2000);
+    // 历史对话：先按窗口预算裁（比旧版的 6 条 / 4000 字符更合理：大窗口能带更多轮，
+    // 小窗口自动收紧）。**只收 user/assistant**，客户端塞来的 system 一律丢弃。
+    let past = budget::fit_history(&req.history, 16, history_budget, 3000);
     let mut messages: Vec<Value> = Vec::with_capacity(past.len() + 1);
     for msg in &past {
         messages.push(json!({ "role": msg.role, "content": msg.content }));
@@ -1162,6 +1201,7 @@ async fn run_core(
         &job_id,
         emit,
         true,
+        context_limit,
     )
     .await?;
     let mut answer = outcome.answer;
@@ -1230,6 +1270,7 @@ async fn run_core(
         "jobId": job_id,
         // 整次回答的 token 用量（各轮相加）：前端据此在气泡底部显示「消耗 N tokens」
         "usage": outcome.usage,
+        "context": context,
         "threadId": if thread_id.is_empty() { Value::Null } else { json!(thread_id) },
         "model": model.model,
         // 降级标记：超预算时上下文被压掉，前端据此提示「本次未读表结构」
@@ -1325,6 +1366,11 @@ pub struct ResumeReq {
     /// 不带的话只能沿用 job 里那张旧表的上下文（用户：「下面已经重新选表了，回复的还是旧表」）。
     #[serde(default)]
     pub tables: Vec<String>,
+    /// 续跑同样要带当前对话历史与压缩摘要（不带就只能看到本次 job 的步骤）
+    #[serde(default)]
+    pub history: Vec<config::Msg>,
+    #[serde(default)]
+    pub summary: Option<String>,
 }
 
 /// `POST /api/ai/jobs/{id}/resume` —— 接着上次跑。
@@ -1386,11 +1432,29 @@ async fn resume_core(
     let protocol = kind.protocol();
     let max_rounds = req.max_rounds.unwrap_or(DEFAULT_ROUNDS).clamp(1, MAX_ROUNDS);
     let model = config::resolve_with_budget(req.model_id.as_deref(), false)?;
+    let window = budget::window_for_model(&model);
+    let context_limit = (window * 70 / 100).max(2048);
+
+    // 历史对话：与首跑同口径按窗口预算裁剪（续跑还要留出重放步骤的位置，给八成预算）。
+    // 此处 system 还没拼（依赖重放与聚焦表），先按「人格提示词 + 摘要」保守估算。
+    let system_estimate = 2048 + budget::summary_tokens(req.summary.as_deref());
+    let tools_tokens = estimate_tokens(&tool_defs().to_string());
+    let reserve = (window / 4).max(1024);
+    let history_budget = window
+        .saturating_sub(system_estimate + tools_tokens + reserve)
+        .max(512)
+        * 80
+        / 100;
+    let past = budget::fit_history(&req.history, 12, history_budget.max(512), 2000);
 
     // 重放已走步骤。工具结果在落库时截到 600 字，重放时按同一口径告知模型
     // 「这是摘要」，免得它以为拿到了完整结果。
     let saved: Vec<Value> = serde_json::from_str(&job.steps).unwrap_or_default();
-    let mut messages: Vec<Value> = vec![json!({ "role": "user", "content": job.goal })];
+    let mut messages: Vec<Value> = past
+        .iter()
+        .map(|msg| json!({ "role": msg.role, "content": msg.content }))
+        .collect();
+    messages.push(json!({ "role": "user", "content": job.goal }));
     let mut steps: Vec<Value> = Vec::new();
     for (index, step) in saved.iter().enumerate() {
         let name = step.get("tool").and_then(Value::as_str).unwrap_or("tool");
@@ -1463,6 +1527,16 @@ async fn resume_core(
              - 直接给最终结论，不重复已经展示过的步骤、SQL 和依据；能下结论就停。"
         )
     };
+    let system = budget::summary_system(system, req.summary.as_deref());
+    let context = budget::usage_json(
+        window,
+        estimate_tokens(&system),
+        tools_tokens,
+        budget::msgs_tokens(&req.history) + estimate_tokens(&job.goal),
+        0,
+        0,
+    );
+    emit_event(emit, json!({ "t": "context", "context": context }));
     if !decisions.is_empty() {
         // 追加成最后一条 user 消息：重放序列以 tool 消息结尾，模型需要一条新指令才接着走
         messages.push(json!({
@@ -1492,6 +1566,7 @@ async fn resume_core(
         emit,
         // 有审批结论才禁提案；纯中断续跑（没有决策）仍按原能力继续出单
         decisions.is_empty(),
+        context_limit,
     )
     .await?;
 
@@ -1573,6 +1648,8 @@ async fn resume_core(
         "model": model.model,
         // 续跑这段的 token 用量：前端累加到底部脚注上（只加不换）
         "usage": outcome.usage,
+        // 续跑后的上下文用量：界面用量环据此刷新
+        "context": context,
         // 这一段的步骤叙述（首跑那条消息的 meta.texts 里已有旧的，续跑只补新的）
         "texts": outcome.texts,
         "readOnly": true,

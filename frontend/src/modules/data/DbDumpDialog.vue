@@ -84,6 +84,7 @@
 import { ref, computed, watch, onBeforeUnmount } from 'vue'
 import { ElMessage } from 'element-plus'
 import { t } from '../../utils/i18n'
+import { readBackendSetting, writeBackendSetting, writeBackendSettingNow } from '../../utils/backendPrefs'
 import { listTables, listProcedures, listTriggers, listEvents, exportDbStart } from '../../api'
 import { splitRoutines } from '../../utils/routines'
 import TaskProgressDialog from '../../common/TaskProgressDialog.vue'
@@ -102,15 +103,32 @@ const visible = computed({
 })
 
 const loading = ref(false)
-// 记住上一次的导出选择（localStorage dbmind_dump）：转储是个高频重复动作，
-// 每次都重置回默认等于逼用户天天重选一遍格式和对象类型
+// 记住上一次的导出选择（真身存 app_settings `data.dumpPrefs`，localStorage 作缓存与迁移来源）：
+// 转储是个高频重复动作，每次都重置回默认等于逼用户天天重选一遍格式和对象类型
 const DUMP_KEY = 'dbmind_dump'
+const DUMP_BACKEND_KEY = 'data.dumpPrefs'
 const loadDumpPrefs = () => {
   try { return JSON.parse(localStorage.getItem(DUMP_KEY) || '{}') } catch { return {} }
 }
 const lastPrefs = loadDumpPrefs()
 const format = ref(lastPrefs.format || 'sql')
 const opts = ref({ includeDrop: lastPrefs.includeDrop ?? true })
+let dumpPrefsTouched = false
+readBackendSetting(DUMP_BACKEND_KEY).then((raw) => {
+  if (dumpPrefsTouched) return
+  if (typeof raw === 'string' && raw) {
+    try {
+      const saved = JSON.parse(raw)
+      if (saved && typeof saved === 'object') {
+        if (typeof saved.format === 'string' && saved.format) format.value = saved.format
+        if (typeof saved.includeDrop === 'boolean') opts.value.includeDrop = saved.includeDrop
+        try { localStorage.setItem(DUMP_KEY, raw) } catch { /* ignore */ }
+      }
+    } catch { /* 后端数据损坏：保留本地 */ }
+  } else if (lastPrefs.format || typeof lastPrefs.includeDrop === 'boolean') {
+    writeBackendSettingNow(DUMP_BACKEND_KEY, JSON.stringify({ format: format.value, includeDrop: opts.value.includeDrop }))
+  }
+}).catch(() => { /* 后端不可达：沿用本地 */ })
 const activeTab = ref('table')
 const tables = ref([])
 const views = ref([])
@@ -258,9 +276,10 @@ const doDump = async () => {
   if (!db || !connId || totalSelected.value === 0) return
   const fmt = format.value
   // 落盘本次选择，下次打开沿用
-  try {
-    localStorage.setItem(DUMP_KEY, JSON.stringify({ format: fmt, includeDrop: opts.value.includeDrop }))
-  } catch { /* 存不进就只当本次没记 */ }
+  dumpPrefsTouched = true
+  const prefsRaw = JSON.stringify({ format: fmt, includeDrop: opts.value.includeDrop })
+  try { localStorage.setItem(DUMP_KEY, prefsRaw) } catch { /* 存不进就只当本次没记 */ }
+  writeBackendSetting(DUMP_BACKEND_KEY, prefsRaw, 250)
   const payload = {
     database: db,
     format: fmt,

@@ -14,18 +14,26 @@
       </div>
     </template>
     <div class="settings-body">
-      <!-- 左侧 Tab 导航 -->
+      <!-- 左侧 Tab 导航：按「全局 / 服务器 / 数据库」分组 -->
       <div class="settings-tabs">
         <div
-          v-for="t in tabs"
-          :key="t.key"
-          class="settings-tab"
-          :class="{ active: activeTab === t.key }"
-          @click="activeTab = t.key"
+          v-for="g in tabGroups"
+          :key="g.key"
+          class="tabs-group"
+          :class="{ 'tabs-group-end': !g.i18nKey }"
         >
-          <component :is="t.icon" class="tab-icon" />
-          <!-- 页签文案走字典：写死中文的话切英文时这一列整条不会变 -->
-          <span class="tab-label">{{ $t(t.i18nKey) }}</span>
+          <div v-if="g.i18nKey" class="tabs-group-label">{{ $t(g.i18nKey) }}</div>
+          <div
+            v-for="tab in g.tabs"
+            :key="tab.key"
+            class="settings-tab"
+            :class="{ active: activeTab === tab.key }"
+            @click="activeTab = tab.key"
+          >
+            <component :is="tab.icon" class="tab-icon" />
+            <!-- 页签文案走字典：写死中文的话切英文时这一列整条不会变 -->
+            <span class="tab-label">{{ $t(tab.i18nKey) }}</span>
+          </div>
         </div>
       </div>
 
@@ -92,28 +100,13 @@
             <el-icon :size="13"><Timer /></el-icon>{{ $t('settings.theme.followHint', { mode: systemModeText }) }}
           </div>
 
-          <!-- 顶栏菜单：选择顶栏显示哪些功能入口、调整顺序（持久化到 dbmind.db） -->
-          <div class="panel-title topmenu-title">{{ $t('settings.topMenu.title') }}</div>
-          <div class="panel-desc">{{ $t('settings.topMenu.desc') }}</div>
-          <div class="topmenu-editor">
-            <div class="topmenu-row" v-for="(mi, i) in topMenuAll" :key="mi.id">
-              <el-checkbox :model-value="!topMenuCfg.hidden.includes(mi.id)" @change="toggleTopMenu(mi.id)" />
-              <span class="topmenu-label">
-                <el-icon class="topmenu-ic"><component :is="mi.icon" /></el-icon>{{ mi.label() }}
-              </span>
-              <span class="topmenu-ops">
-                <el-button size="small" text :disabled="i === 0" @click="moveTopMenu(i, -1)"><el-icon><ArrowUp /></el-icon></el-button>
-                <el-button size="small" text :disabled="i === topMenuAll.length - 1" @click="moveTopMenu(i, 1)"><el-icon><ArrowDown /></el-icon></el-button>
-              </span>
-            </div>
-          </div>
+        </div>
 
-          <!-- 界面尺寸：改完立即生效（写 :root 的 CSS 变量，见 utils/appearance.js），不需要重启。
-              这几项都是"微调"，上下限刻意收窄，避免把界面搞坏。 -->
-          <div class="panel-title topmenu-title"><span>{{ $t('settings.appearance.title') }}</span></div>
+        <!-- 数据库 → 界面尺寸：工作区相关字号（改完立即生效，写 :root 的 CSS 变量，见 utils/appearance.js） -->
+        <div v-show="activeTab === 'appearance'" class="settings-panel">
+          <div class="panel-title">{{ $t('settings.appearance.title') }}</div>
           <div class="panel-desc">{{ $t('settings.appearance.desc') }}</div>
-          <!-- 标签宽度**按内容自适应**（不再固定 200px）：固定宽度下「顶栏右侧图标」这类短标签
-               会跟右侧的输入框隔出一大段空白（用户反馈「标题与框不要离那么远」）。
+          <!-- 标签宽度**按内容自适应**（不再固定 200px）：固定宽度下短标签会跟右侧的输入框隔出一大段空白。
                auto 让每行的控件紧贴标签；标签仍是右对齐（EP 默认），长标签由 nowrap 保证不折行。 -->
           <el-form label-width="auto" class="appearance-form" @submit.prevent>
             <el-form-item :label="$t('settings.appearance.navFont')">
@@ -128,7 +121,6 @@
               <el-input-number v-model="appearance.treeFontSize" :min="12" :max="18" :step="1" @change="onAppearanceChange" />
               <span style="margin-left:8px;font-size:13px;color:var(--dc-text-dim)">px</span>
             </el-form-item>
-            <!-- 第二批：项目里字号写得最多、又最常被抱怨的四处（首页卡片 / 弹窗 / 数据视图 / 消息提示） -->
             <el-form-item :label="$t('settings.appearance.homeFont')">
               <el-input-number v-model="appearance.homeFontSize" :min="11" :max="18" :step="1" @change="onAppearanceChange" />
               <span style="margin-left:8px;font-size:13px;color:var(--dc-text-dim)">px</span>
@@ -145,15 +137,39 @@
               <el-input-number v-model="appearance.toastFontSize" :min="12" :max="18" :step="1" @change="onAppearanceChange" />
               <span style="margin-left:8px;font-size:13px;color:var(--dc-text-dim)">px</span>
             </el-form-item>
-            <!-- 工作区页签（脚本 1 × 那一排）的字号：顶栏那排是"菜单"，由上面 navFont 控制，别混 -->
+            <!-- 工作区页签（脚本 1 × 那一排）的字号 -->
             <el-form-item :label="$t('settings.appearance.tabFont')">
               <el-input-number v-model="appearance.tabFontSize" :min="12" :max="18" :step="1" @change="onAppearanceChange" />
               <span style="margin-left:8px;font-size:13px;color:var(--dc-text-dim)">px</span>
             </el-form-item>
           </el-form>
 
-          <!-- 通知：同样从独立页签并过来（它自带「保存」按钮，因为存的是后端 app_settings） -->
-          <div class="panel-title topmenu-title">{{ $t('settings.notify.title') }}</div>
+          <div class="actions">
+            <el-button @click="resetAppearance">{{ $t('settings.editor.reset') }}</el-button>
+          </div>
+        </div>
+
+        <!-- 数据库 → 右侧工具栏：数据库工作区右侧竖栏显示哪些功能入口、顺序（持久化到 dbmind.db） -->
+        <div v-show="activeTab === 'toolbar'" class="settings-panel">
+          <div class="panel-title">{{ $t('settings.topMenu.title') }}</div>
+          <div class="panel-desc">{{ $t('settings.topMenu.desc') }}</div>
+          <div class="topmenu-editor">
+            <div class="topmenu-row" v-for="(mi, i) in topMenuAll" :key="mi.id">
+              <el-checkbox :model-value="!topMenuCfg.hidden.includes(mi.id)" @change="toggleTopMenu(mi.id)" />
+              <span class="topmenu-label">
+                <el-icon class="topmenu-ic"><component :is="mi.icon" /></el-icon>{{ mi.label() }}
+              </span>
+              <span class="topmenu-ops">
+                <el-button size="small" text :disabled="i === 0" @click="moveTopMenu(i, -1)"><el-icon><ArrowUp /></el-icon></el-button>
+                <el-button size="small" text :disabled="i === topMenuAll.length - 1" @click="moveTopMenu(i, 1)"><el-icon><ArrowDown /></el-icon></el-button>
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 数据库 → 消息提示：提示弹出偏好（改动即时生效） -->
+        <div v-show="activeTab === 'notify'" class="settings-panel">
+          <div class="panel-title">{{ $t('settings.notify.title') }}</div>
           <div class="panel-desc">{{ $t('settings.notify.desc') }}</div>
 
           <el-form label-width="110px" label-position="left" class="ai-form">
@@ -164,11 +180,120 @@
               </div>
             </el-form-item>
           </el-form>
+        </div>
 
+        <!-- 0.4 服务器 → 终端外观（配色/字体/光标/回滚，含实时预览） -->
+        <div v-show="activeTab === 'serverTerm'" class="settings-panel">
+          <div class="panel-title">{{ $t('settings.server.termSection') }}</div>
+          <div class="panel-desc">{{ $t('settings.server.termDesc') }}</div>
+          <div class="srv-term-layout">
+            <el-form label-width="118px" label-position="left" class="ai-form srv-form">
+              <el-form-item :label="$t('settings.server.termTheme')">
+                <el-select v-model="terminalForm.theme" style="width:150px">
+                  <el-option value="dark" :label="$t('settings.server.termThemeDark')" />
+                  <el-option value="light" :label="$t('settings.server.termThemeLight')" />
+                </el-select>
+              </el-form-item>
+              <el-form-item :label="$t('settings.server.termFont')">
+                <el-select v-model="terminalForm.fontFamily" filterable allow-create default-first-option clearable
+                           :placeholder="$t('settings.server.termFontSystem')" style="width:220px">
+                  <el-option value="" :label="$t('settings.server.termFontSystem')" />
+                  <el-option v-for="f in terminalFontOptions" :key="f" :value="f" :label="f" />
+                </el-select>
+                <div class="form-tip">{{ $t('settings.server.termFontTip') }}</div>
+              </el-form-item>
+              <el-form-item :label="$t('settings.server.termFontSize')">
+                <el-input-number v-model="terminalForm.fontSize" :min="12" :max="22" :step="1" />
+                <span class="srv-unit">px</span>
+              </el-form-item>
+              <el-form-item :label="$t('settings.server.termLineHeight')">
+                <el-input-number v-model="terminalForm.lineHeight" :min="1" :max="2" :step="0.05" :precision="2" />
+                <div class="form-tip">{{ $t('settings.server.termLineHeightTip') }}</div>
+              </el-form-item>
+              <el-form-item :label="$t('settings.server.termCursorStyle')">
+                <el-select v-model="terminalForm.cursorStyle" style="width:150px">
+                  <el-option value="block" :label="$t('settings.server.cursorBlock')" />
+                  <el-option value="underline" :label="$t('settings.server.cursorUnderline')" />
+                  <el-option value="bar" :label="$t('settings.server.cursorBar')" />
+                </el-select>
+              </el-form-item>
+              <el-form-item :label="$t('settings.server.termCursorBlink')">
+                <el-switch v-model="terminalForm.cursorBlink" />
+              </el-form-item>
+              <el-form-item :label="$t('settings.server.termScrollback')">
+                <el-input-number v-model="terminalForm.scrollback" :min="500" :max="50000" :step="500" />
+                <span class="srv-unit">{{ $t('settings.server.linesUnit') }}</span>
+                <div class="form-tip">{{ $t('settings.server.termScrollbackTip') }}</div>
+              </el-form-item>
+              <el-form-item :label="$t('settings.server.termScrollbar')">
+                <el-switch v-model="terminalForm.showScrollbar" />
+                <div class="form-tip">{{ $t('settings.server.termScrollbarTip') }}</div>
+              </el-form-item>
+            </el-form>
+
+            <div class="srv-term-side">
+              <div class="srv-preview-label">{{ $t('settings.server.termPreviewTitle') }}</div>
+              <div class="srv-preview" :style="terminalPreviewStyle">
+                <div class="srv-preview-line">
+                  <span class="srv-preview-prompt">root@dbmind:~#</span> {{ $t('settings.server.previewPrompt') }}
+                </div>
+                <div class="srv-preview-line srv-preview-dim">{{ $t('settings.server.previewOut') }}</div>
+                <div class="srv-preview-line">
+                  <span class="srv-preview-prompt">root@dbmind:~#</span><span
+                    class="srv-preview-cursor"
+                    :class="['cur-' + terminalForm.cursorStyle, { blink: terminalForm.cursorBlink }]"
+                    :style="{ background: terminalCursorColor }"
+                  ></span>
+                </div>
+              </div>
+            </div>
+          </div>
 
           <div class="actions">
-            <el-button @click="resetGeneral">{{ $t('settings.editor.reset') }}</el-button>
+            <el-button @click="resetTerminalPrefs">{{ $t('settings.editor.reset') }}</el-button>
           </div>
+        </div>
+
+        <!-- 0.4.1 服务器 → 终端交互（鼠标与复制粘贴） -->
+        <div v-show="activeTab === 'serverInteract'" class="settings-panel">
+          <div class="panel-title">{{ $t('settings.server.termInteract') }}</div>
+          <div class="panel-desc">{{ $t('settings.server.interactDesc') }}</div>
+          <el-form label-width="150px" label-position="left" class="ai-form srv-form">
+            <el-form-item :label="$t('settings.server.copyOnSelect')">
+              <el-switch v-model="terminalForm.copyOnSelect" />
+              <div class="form-tip">{{ $t('settings.server.copyOnSelectTip') }}</div>
+            </el-form-item>
+            <el-form-item :label="$t('settings.server.rightClickPaste')">
+              <el-switch v-model="terminalForm.rightClickPaste" />
+              <div class="form-tip">{{ $t('settings.server.rightClickPasteTip') }}</div>
+            </el-form-item>
+            <el-form-item :label="$t('settings.server.trimOnCopy')">
+              <el-switch v-model="terminalForm.trimOnCopy" />
+              <div class="form-tip">{{ $t('settings.server.trimOnCopyTip') }}</div>
+            </el-form-item>
+            <el-form-item :label="$t('settings.server.confirmPaste')">
+              <el-switch v-model="terminalForm.confirmMultiLinePaste" />
+              <div class="form-tip">{{ $t('settings.server.confirmPasteTip') }}</div>
+            </el-form-item>
+          </el-form>
+        </div>
+
+        <!-- 0.4.2 服务器 → 文件与日志（只影响服务器工作区里的远程文件编辑器与日志查看器） -->
+        <div v-show="activeTab === 'serverFiles'" class="settings-panel">
+          <div class="panel-title">{{ $t('settings.server.fileLogTitle') }}</div>
+          <div class="panel-desc">{{ $t('settings.server.filesDesc') }}</div>
+          <el-form label-width="150px" label-position="left" class="ai-form srv-form">
+            <el-form-item :label="$t('settings.server.editorFont')">
+              <el-input-number v-model="terminalForm.editorFontSize" :min="11" :max="18" :step="0.5" :precision="1" />
+              <span class="srv-unit">px</span>
+              <div class="form-tip">{{ $t('settings.server.editorFontTip') }}</div>
+            </el-form-item>
+            <el-form-item :label="$t('settings.server.logFont')">
+              <el-input-number v-model="terminalForm.logFontSize" :min="11" :max="18" :step="0.5" :precision="1" />
+              <span class="srv-unit">px</span>
+              <div class="form-tip">{{ $t('settings.server.logFontTip') }}</div>
+            </el-form-item>
+          </el-form>
         </div>
 
         <!-- 0.5 安全与会话（后端 app_settings：改安全开关与会话上限都会即时生效） -->
@@ -567,6 +692,17 @@
                 <el-switch v-model="form.auditEnabled" />
                 <!-- 说明统一换行到第二行（与隐私模式等各行对齐）；tip-inline 的旧偏移已废弃 -->
                 <div class="form-tip">{{ $t('settings.ai.auditTip') }}</div>
+              </el-form-item>
+              <el-form-item :label="$t('settings.ai.contextWindow')">
+                <el-input-number
+                  v-model="form.contextWindow"
+                  :min="0"
+                  :max="2000000"
+                  :step="8192"
+                  controls-position="right"
+                  style="width:180px"
+                />
+                <div class="form-tip">{{ $t('settings.ai.contextWindowTip') }}</div>
               </el-form-item>
             </el-form>
           </div>
@@ -1187,9 +1323,8 @@
           </div>
         </div>
 
-        <!-- 日志：全类型审计（查询 / 增删改 / DDL / 事务 / AI 调用），可筛可清 -->
-        <div v-show="activeTab === 'logs'" class="settings-panel log-panel">
-          <!-- 运行时日志级别：程序自身的诊断输出（tracing），与下面的审计日志是两回事 -->
+        <!-- 全局 → 运行日志：程序自身的诊断输出（tracing），与下面的数据库审计日志是两回事 -->
+        <div v-show="activeTab === 'runtime'" class="settings-panel">
           <div class="panel-title log-title">{{ $t('settings.logs.runtimeTitle') }}</div>
           <div class="panel-desc">{{ $t('settings.logs.runtimeDesc') }}</div>
           <div class="log-level-options">
@@ -1206,11 +1341,14 @@
               </div>
               <el-icon v-if="logLevel === lv.value" class="theme-opt-check"><CircleCheck /></el-icon>
             </div>
-          <div class="actions" style="margin-top:10px">
+          </div>
+          <div class="actions">
             <el-button @click="resetLogLevel">{{ $t('settings.editor.reset') }}</el-button>
           </div>
-          </div>
+        </div>
 
+        <!-- 数据库 → 审计日志：查询 / 增删改 / DDL / 事务 / AI 调用，可筛可清 -->
+        <div v-show="activeTab === 'logs'" class="settings-panel log-panel">
           <div class="panel-title log-title">{{ $t('settings.logs.auditTitle') }}</div>
           <div class="panel-desc">{{ $t('settings.logs.desc') }}</div>
 
@@ -1445,7 +1583,8 @@ import {
   Connection, Brush, Box,
   FolderOpened, EditPen, DataLine, Download, Monitor, Plus, Delete,
   CircleCheck, Timer, Pointer, Refresh, Search, Upload, Flag, InfoFilled, Lock, Check, Key,
-  ArrowUp, ArrowDown, Document, DocumentCopy, Coin, Folder, QuestionFilled, WarningFilled
+  ArrowUp, ArrowDown, Document, DocumentCopy, Coin, Folder, QuestionFilled, Warning, WarningFilled,
+  Bell, FullScreen, Menu, Tickets
 } from '@element-plus/icons-vue'
 import AiMark from '../../common/AiMark.vue'
 import NavIcon from '../../common/NavIcon.vue'
@@ -1466,11 +1605,16 @@ QHint.props = ['text']
 import ConnectionSelect from '../../common/ConnectionSelect.vue'
 import { topMenuAll, topMenuCfg, toggleTopMenu, moveTopMenu } from '../../utils/topMenu'
 import { getAppearance, saveAppearance, appearanceDefaults } from '../../utils/appearance'
+import {
+  opsTerminalPrefs, saveOpsTerminalSettings, resetOpsTerminalSettings,
+  normalizeOpsTerminal, opsTerminalTheme, opsTerminalFontStack, OPS_TERMINAL_FONTS
+} from '../../utils/opsTerminal'
 // `LOCALES` 直接当语言选项用：它里面每个选项的 label 都写着自己的语言，不需要再包一层
 import { LOCALES as localeOptions, locale, setLocale, t } from '../../utils/i18n'
 import { formatSql, keywordCandidates, sqlKeywordPattern, ruleHasIndent } from '../../utils/sqlFormat'
 import { saveGenerated } from '../../utils/useExportTask'
 import { getAiConfig, saveAiConfig, aiChat, getPathSettings, savePathSettings, browseBackupDirs, getDriverMirror, saveDriverMirror, getDriverTypes, getDriverStatus, getDriverProgress, installDriver, uploadDriver, openLocalDir, getAiUsage, getSettings, putSetting, exportConfig, importConfig, clearSchemaCache, clearHistory, getLegacyTls, saveLegacyTls, getCacheItems, clearCaches, listConnections, getLogs, clearLogs, getMaskRules, saveMaskRules, listDatabases, listSchemas, listTables, listColumns, getFeatures } from '../../api'
+import { readBackendSetting, writeBackendSettingNow } from '../../utils/backendPrefs'
 // 表格里的打码用同一份配置（前端同算法）：设置页保存后顺手同步给 utils/masking 的缓存
 import { setMaskConfig as applyMaskRules } from '../../utils/masking'
 import { PAGE_SIZE_OPTIONS } from '../../utils/settings'
@@ -1490,12 +1634,6 @@ const onAppearanceChange = () => {
 /** 一键恢复默认：把界面尺寸各项打回默认值（与编辑器页的「恢复默认」同一做法，改完立即生效） */
 const resetAppearance = () => { appearance.value = saveAppearance({ ...appearanceDefaults }) }
 
-/** 通用页的「恢复默认」：界面尺寸 + 消息提示（本页这两组都是纯界面偏好）。
-    顶栏菜单的显示与顺序**不动** —— 那是用户自己排的，重置掉反而添乱。 */
-const resetGeneral = () => {
-  resetAppearance()
-  notifyForm.value = { ...notifyDefaults } // 该表单有 watch 即时落盘，不必再调保存
-}
 // 「刷新结构缓存」要连**前端那份** localStorage 缓存一起清（内核缓存清了它还在也会显示旧清单）
 import { clearSchemaCache as clearLocalSchemaCache } from '../../utils/schemaCache'
 import DbLogo from '../../common/DbLogo.vue'
@@ -1518,36 +1656,61 @@ const visible = computed({
   set: (v) => emit('update:modelValue', v)
 })
 
-// 默认落在「通用」：点齿轮开设置时先看的是最常用的那一页（显式指定页签的入口不受影响，见下方 initialTab）
-const activeTab = ref('general')
-
 // 页签只存 i18nKey，不存中文原文 —— 文案统一由字典给（见 utils/i18n.js）。
 // 存一份中文再「顺便翻译」等于同一句话有两个真相，改文案时必然漏掉一处。
 // 排序逻辑：**使用频率从高到低** —— 外观与日常操作（通用/主题/编辑器/格式化/查询）
 // 在前，AI 与安全居中，系统级（驱动/存储/缓存）靠后，通知/快捷键/关于收尾
 const tabs = [
-  // 主题 / 通知 已并进「通用」页（都属于全局界面与行为偏好），所以菜单里不再各占一项
-  { key: 'general', i18nKey: 'settings.tab.general', icon: Flag },
-  { key: 'editor', i18nKey: 'settings.tab.editor', icon: EditPen },
-  { key: 'format', i18nKey: 'settings.tab.format', icon: Brush },
-  { key: 'shortcut', i18nKey: 'settings.tab.shortcut', icon: Pointer },
-  { key: 'query', i18nKey: 'settings.tab.query', icon: DataLine },
-  { key: 'ai', i18nKey: 'settings.tab.ai', icon: AiMark },
-  // 数据脱敏紧挨着 AI：它管的就是「AI 能看见什么」，翻两页才找到会很反直觉
-  { key: 'mask', i18nKey: 'settings.tab.mask', icon: Key },
-  // 插件中心已独立为顶栏入口（/plugins 页签）：技能是日常会装/升级的东西，不该藏在设置里
-  { key: 'safety', i18nKey: 'settings.tab.safety', icon: Lock },
-  { key: 'mcp', i18nKey: 'settings.tab.mcp', icon: Connection },
-  // 图标与顶栏「驱动管理」入口用同一个（utils/topMenu.js 里的 Box）——
+  // 分组顺序：全局（语言/主题/AI/存储/缓存/运行日志/配置包）→ 服务器（运维策略）→ 数据库（界面/编辑/查询/安全/驱动/审计…）
+  // 全局 = 与服务器、数据库功能无关的通用设置；界面尺寸、右侧工具栏、消息提示都跟着数据库工作区走，放「数据库」组
+  { key: 'general', i18nKey: 'settings.tab.general', icon: Flag, group: 'global' },
+  { key: 'ai', i18nKey: 'settings.tab.ai', icon: AiMark, group: 'global' },
+  { key: 'paths', i18nKey: 'settings.tab.paths', icon: FolderOpened, group: 'global' },
+  { key: 'cache', i18nKey: 'settings.tab.cache', icon: Delete, group: 'global' },
+  { key: 'runtime', i18nKey: 'settings.tab.runtime', icon: Tickets, group: 'global' },
+  { key: 'config', i18nKey: 'settings.tab.config', icon: FolderOpened, group: 'global' },
+  // 服务器：终端外观 / 终端交互 / 文件与日志（与右侧各区块一一对应，不再挤在单个「服务器」页签里）
+  { key: 'serverTerm', i18nKey: 'settings.tab.serverTerm', icon: Monitor, group: 'server' },
+  { key: 'serverInteract', i18nKey: 'settings.tab.serverInteract', icon: Pointer, group: 'server' },
+  { key: 'serverFiles', i18nKey: 'settings.tab.serverFiles', icon: Document, group: 'server' },
+  // 数据库：界面尺寸 / 右侧工具栏 / 消息提示 + 数据库功能配置
+  { key: 'appearance', i18nKey: 'settings.tab.appearance', icon: FullScreen, group: 'database' },
+  { key: 'toolbar', i18nKey: 'settings.tab.toolbar', icon: Menu, group: 'database' },
+  { key: 'notify', i18nKey: 'settings.tab.notify', icon: Bell, group: 'database' },
+  { key: 'editor', i18nKey: 'settings.tab.editor', icon: EditPen, group: 'database' },
+  { key: 'format', i18nKey: 'settings.tab.format', icon: Brush, group: 'database' },
+  { key: 'query', i18nKey: 'settings.tab.query', icon: DataLine, group: 'database' },
+  { key: 'safety', i18nKey: 'settings.tab.safety', icon: Lock, group: 'database' },
+  // 数据脱敏：规则按「连接 + 库」配，管的是数据库数据发到 AI / MCP / 导出时的出口
+  { key: 'mask', i18nKey: 'settings.tab.mask', icon: Key, group: 'database' },
+  { key: 'mcp', i18nKey: 'settings.tab.mcp', icon: Connection, group: 'database' },
+  // 快捷键：SQL 编辑器与数据表格的操作键位
+  { key: 'shortcut', i18nKey: 'settings.tab.shortcut', icon: Pointer, group: 'database' },
+  // 图标与数据库右侧工具栏「驱动管理」入口用同一个（utils/topMenu.js 里的 Box）——
   // 同一个功能在两处出现不同图标，用户要对两次才能确认是同一个地方
-  { key: 'driver', i18nKey: 'settings.tab.driver', icon: Box },
-  { key: 'paths', i18nKey: 'settings.tab.paths', icon: FolderOpened },
-  { key: 'cache', i18nKey: 'settings.tab.cache', icon: Delete },
-  { key: 'logs', i18nKey: 'settings.tab.logs', icon: Document },
-  { key: 'config', i18nKey: 'settings.tab.config', icon: FolderOpened },
-  { key: 'about', i18nKey: 'settings.tab.about', icon: Monitor }
+  { key: 'driver', i18nKey: 'settings.tab.driver', icon: Box, group: 'database' },
+  { key: 'logs', i18nKey: 'settings.tab.logs', icon: Document, group: 'database' },
+  // 关于放在最底部（单独一组、无分组标题，侧栏有余量时贴在底部）
+  { key: 'about', i18nKey: 'settings.tab.about', icon: Monitor, group: 'about' }
 ]
 
+// 侧栏分组：i18nKey 为空的分组不渲染标题
+const TAB_GROUPS = [
+  { key: 'global', i18nKey: 'settings.group.global' },
+  { key: 'server', i18nKey: 'settings.group.server' },
+  { key: 'database', i18nKey: 'settings.group.database' },
+  { key: 'about', i18nKey: '' }
+]
+const tabGroups = computed(() => TAB_GROUPS
+  .map((g) => ({ ...g, tabs: tabs.filter((t) => t.group === g.key) }))
+  .filter((g) => g.tabs.length))
+
+// 默认落在「通用」；若挂载时就已经带着 initialTab（SettingsView 是 defineAsyncComponent，
+// 首页「AI 配置」直达 /main?open=aiSettings 时异步 chunk 加载完才挂载，props 此刻已是
+// modelValue=true / initialTab='ai'，watch 不会因"没有变化"触发），直接以它作为初始页签。
+const activeTab = ref(
+  props.initialTab && tabs.some((t) => t.key === props.initialTab) ? props.initialTab : 'general'
+)
 
 // 「关于」页的版本说明：随每次发版更新（i18n 键 settings.about.releaseNote1..N）
 const releaseOpen = ref(false) // 版本说明默认收起，点标题栏展开（卡片式下拉）
@@ -1701,7 +1864,7 @@ const setThemeMode = (mode) => {
 // ---------- AI 配置 ----------
 // 「恢复默认」的**唯一来源**：表单初始化与恢复默认共用同一份常量，避免两处漂移。
 // 下面这四组默认值与后端种子（storage.rs / seed_settings）和各自 loadXxx 的兜底值一致。
-const aiDefaults = { enabled: false, models: [], privacyMode: 'allow', auditEnabled: false }
+const aiDefaults = { enabled: false, models: [], privacyMode: 'allow', auditEnabled: false, contextWindow: 0 }
 const form = ref({ ...aiDefaults })
 const saving = ref(false)
 const testingId = ref('')
@@ -1855,7 +2018,8 @@ const load = async () => {
       enabled: cfg.enabled,
       models,
       privacyMode: cfg.privacyMode || 'allow',
-      auditEnabled: !!cfg.auditEnabled
+      auditEnabled: !!cfg.auditEnabled,
+      contextWindow: Number(cfg.contextWindow) || 0
     }
     activeModelId.value = models[0]?.id || ''
   } catch (e) { ElMessage.error(t('settings.ai.msgLoadFailed', { detail: (e?.message || e?.toString?.() || t('common.unknownError')) })) }
@@ -2694,6 +2858,47 @@ const saveMcp = async () => {
   }
   ElMessage.success(t('settings.mcp.msgSaved'))
 }
+// 终端偏好（终端外观/交互 + 远程文件/日志字号）：纯前端偏好，localStorage 为主并镜像到
+// app_settings（ui.opsTerminal）；控件改动即保存并生效（HostDetail 的 xterm 会热更新）。
+const terminalForm = reactive({ ...opsTerminalPrefs.value })
+const terminalFontOptions = computed(() => {
+  const list = [...OPS_TERMINAL_FONTS]
+  const cur = (terminalForm.fontFamily || '').trim()
+  if (cur && !list.includes(cur)) list.unshift(cur)
+  return list
+})
+const terminalPreviewStyle = computed(() => {
+  const p = normalizeOpsTerminal(terminalForm)
+  const th = opsTerminalTheme(p.theme)
+  return {
+    fontFamily: opsTerminalFontStack(p.fontFamily),
+    fontSize: p.fontSize + 'px',
+    lineHeight: String(p.lineHeight),
+    background: th.background,
+    color: th.foreground,
+    '--pv-green': th.green,
+    '--pv-dim': th.brightBlack
+  }
+})
+const terminalCursorColor = computed(() => opsTerminalTheme(terminalForm.theme).cursor)
+const syncTerminalForm = () => { Object.assign(terminalForm, opsTerminalPrefs.value) }
+const resetTerminalPrefs = () => {
+  resetOpsTerminalSettings()
+  syncTerminalForm()
+  ElMessage.success(t('settings.server.msgReset'))
+}
+watch(terminalForm, (v) => {
+  const next = normalizeOpsTerminal(v)
+  if (JSON.stringify(next) === JSON.stringify(opsTerminalPrefs.value)) return
+  saveOpsTerminalSettings(next)
+  if (JSON.stringify(next) !== JSON.stringify({ ...v })) syncTerminalForm()
+}, { deep: true })
+// 首屏水合（dbmind-ui-hydrated）或其它入口改动偏好后，表单跟着刷新
+watch(opsTerminalPrefs, (v) => {
+  if (JSON.stringify(normalizeOpsTerminal(terminalForm)) === JSON.stringify(v)) return
+  syncTerminalForm()
+})
+
 const loadSafety = async () => {
   try {
     const [s, tls] = await Promise.all([getSettings(), getLegacyTls().catch(() => null)])
@@ -3055,7 +3260,21 @@ const clearCheckedCache = async () => {
 // 审计类别只做「展示筛选」，记忆在本地即可 —— 不动 audit.level（写入侧范围设置），
 // 避免用户为了看历史而把后续记录也一并关掉
 const AUDIT_FILTER_KEY = 'dbmind.auditFilter'
+const AUDIT_FILTER_BACKEND_KEY = 'ui.auditFilter'
 const auditLevel = ref(localStorage.getItem(AUDIT_FILTER_KEY) || 'all')
+let auditFilterTouched = false
+readBackendSetting(AUDIT_FILTER_BACKEND_KEY).then((v) => {
+  if (auditFilterTouched) return
+  if (v) {
+    auditLevel.value = v
+    try { localStorage.setItem(AUDIT_FILTER_KEY, v) } catch { /* ignore */ }
+  } else {
+    try {
+      const cur = localStorage.getItem(AUDIT_FILTER_KEY)
+      if (cur) writeBackendSettingNow(AUDIT_FILTER_BACKEND_KEY, cur)
+    } catch { /* ignore */ }
+  }
+}).catch(() => { /* 后端不可达：沿用本地 */ })
 const logQuery = ref('')
 const logItems = ref([])
 const logLoading = ref(false)
@@ -3067,7 +3286,9 @@ const logTotal = ref(0)
 
 // 切换审计类别：只改本地记忆 + 重新拉取（写入侧的记录范围设置不动）
 const onAuditLevelChange = (v) => {
-  localStorage.setItem(AUDIT_FILTER_KEY, v)
+  auditFilterTouched = true
+  try { localStorage.setItem(AUDIT_FILTER_KEY, v) } catch { /* ignore */ }
+  writeBackendSettingNow(AUDIT_FILTER_BACKEND_KEY, v)
   logPage.value = 1
   loadLogs()
 }
@@ -3211,42 +3432,49 @@ onBeforeUnmount(stopRecording)
 // （组件已卸载，回写的就是幽灵状态）。只停轮询、不取消后端下载（与其它后台任务口径一致）。
 onBeforeUnmount(stopDriverDlPoll)
 
-// 弹窗**已经开着**时再次点名页签：上面的 watch 只在"打开"这一刻生效，
+// 弹窗打开时（或挂载时就已经是打开状态）要做的页签定位与数据加载。
+// 抽成函数是因为 defineAsyncComponent 首次挂载时可能 modelValue 已经是 true：
+// 那种情况下 watch(visible) 不会触发，得靠下面的 onMounted 补跑这一次。
+const onDialogOpen = () => {
+  // 调用方可以点名页签（首页「AI 配置」直达 AI 服务、MCP 卡「前往设置」直达 MCP 页签、
+  // 编辑器右键「格式化设置」等）。页签被合并/改名后旧入口可能传来不存在的名字
+  // （如 'theme' / 'notify'）—— 落到「通用」，不要把内容区留白。
+  if (props.initialTab) activeTab.value = tabs.some((t) => t.key === props.initialTab) ? props.initialTab : 'general'
+  load()
+  loadPaths()
+  loadEditor()
+  loadQuery()
+  loadSafety()
+  syncTerminalForm()
+  loadMcp()
+  loadCache()
+  // 这里原先多调了一个 loadDriver() —— 全文件根本没有这个函数（是早期改名的遗留），
+  // 于是每次打开设置都抛 ReferenceError，**把它后面的 loadDriverList / loadNotify /
+  // loadKnowledge / 快捷键 全部带崩**（表现：驱动列表、通知、知识库、快捷键都是空的）。
+  // 项目自带的 guard 脚本会报这个"调用了没声明的函数"。
+  loadDriverList()
+  loadNotify()
+  loadKnowledge()
+  shortcutMap.value = loadShortcuts()
+  // 日志页签：弹窗重开也刷新（activeTab 没变时 watch 不会触发，清空后新执行的日志就看不到）
+  if (activeTab.value === 'logs') { loadLogs() }
+}
+
+// 弹窗**已经开着**时再次点名页签：上面的 onDialogOpen 只在"打开"这一刻生效，
 // 于是"设置本来就没关 + 右键 → 格式化设置"会停在原页签，用户看到的是"点了没反应"。
 // 单独盯 initialTab：值一变且弹窗可见就跟着切。
 watch(() => props.initialTab, (tab) => {
-  // 不存在的页签名（例如合并前的 'theme' / 'notify'）统一落到「通用」，别留白
+  // 不存在的页签名统一落到「通用」，别留白
   if (tab && visible.value) activeTab.value = tabs.some((t) => t.key === tab) ? tab : 'general'
 })
 
-// 弹窗打开时加载数据
 watch(visible, (v) => {
-  if (v) {
-    // 调用方可以点名页签（首页 MCP 卡「前往设置」直达 MCP 页签、编辑器右键「格式化设置」等）。
-    // 页签被合并/改名后，旧入口可能传来一个已不存在的名字（如 'theme' / 'notify'）——
-    // 这种情况落到「通用」，不要把内容区留白。
-    if (props.initialTab) activeTab.value = tabs.some((t) => t.key === props.initialTab) ? props.initialTab : 'general'
-    load()
-    loadPaths()
-    loadEditor()
-    loadQuery()
-    loadSafety()
-    loadMcp()
-    loadCache()
-    // 这里原先多调了一个 loadDriver() —— 全文件根本没有这个函数（是早期改名的遗留），
-    // 于是每次打开设置都抛 ReferenceError，**把它后面的 loadDriverList / loadNotify /
-    // loadKnowledge / 快捷键 全部带崩**（表现：驱动列表、通知、知识库、快捷键都是空的）。
-    // 项目自带的 guard 脚本会报这个"调用了没声明的函数"。
-    loadDriverList()
-    loadNotify()
-    loadKnowledge()
-    shortcutMap.value = loadShortcuts()
-    // 日志页签：弹窗重开也刷新（activeTab 没变时 watch 不会触发，清空后新执行的日志就看不到）
-    if (activeTab.value === 'logs') { loadLogs() }
-  } else {
-    stopRecording()
-  }
+  if (v) onDialogOpen()
+  else stopRecording()
 })
+
+// 异步组件首次挂载时若弹窗已打开（首页 ?open=aiSettings 直达），补一次初始化加载
+onMounted(() => { if (visible.value) onDialogOpen() })
 </script>
 
 <style scoped>
@@ -3268,17 +3496,27 @@ watch(visible, (v) => {
    .el-dialog 上，相关规则统一放在下面那段非 scoped 的 <style> 里。 */
 .settings-body { display: flex; flex: 1 1 auto; min-height: 0; min-width: 0; }
 .settings-tabs {
-  width: 150px; flex-shrink: 0; border-right: 1px solid var(--dc-border);
-  padding: 14px 8px; overflow-y: auto;
+  width: 164px; flex-shrink: 0; border-right: 1px solid var(--dc-border);
+  padding: 12px 8px 10px; overflow-y: auto;
   /* 滚动条常驻留位（内容不够长时也不跳位），滚动到端点不再把滚轮传给外面 */
   scrollbar-gutter: stable; overscroll-behavior: contain;
   background: var(--dc-bg-soft);
+  display: flex; flex-direction: column;
+}
+.tabs-group { display: flex; flex-direction: column; flex-shrink: 0; }
+.tabs-group + .tabs-group { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--dc-border); }
+/* 无标题的末组（关于）：侧栏有余量时贴底，内容超长时随列表正常滚动 */
+.tabs-group-end { margin-top: auto; padding-top: 6px; border-top: 1px solid var(--dc-border); }
+.tabs-group + .tabs-group-end { margin-top: auto; }
+.tabs-group-label {
+  padding: 1px 14px 4px; font-size: 11.5px; font-weight: 600;
+  letter-spacing: .04em; color: var(--dc-text-weak); user-select: none;
 }
 .settings-tab {
   display: flex; align-items: center; gap: 10px;
-  padding: 9px 10px 9px 14px; border-radius: 6px;
+  padding: 8px 10px 8px 14px; border-radius: 6px;
   cursor: pointer; font-size: 14px; color: var(--dc-text-dim);
-  transition: all .15s; margin-bottom: 4px;
+  transition: all .15s; margin-bottom: 2px;
   position: relative;
 }
 .settings-tab:hover { background: var(--dc-primary-wash); color: var(--dc-text); }
@@ -3316,6 +3554,40 @@ watch(visible, (v) => {
    全部占满一行才齐整（el-form-item 的内容区默认不换行，这里放开） */
 .ai-form :deep(.el-form-item__content) { flex-wrap: wrap; }
 .form-tip { width: 100%; font-size: 12px; color: var(--dc-text-weak); margin-top: 4px; line-height: 1.6; }
+
+/* 服务器设置页：卡片式开关行（沿用原平台设置页的观感） */
+.srv-section-title { font-weight: 700; font-size: 14px; color: var(--dc-text-strong); margin: 18px 0 8px; }
+.panel-desc + .srv-section-title { margin-top: 0; }
+.srv-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  padding: 12px 14px; border: 1px solid var(--dc-border); border-radius: 8px;
+  background: var(--dc-bg-soft); margin-bottom: 8px; max-width: 800px;
+}
+.srv-row-text { min-width: 0; }
+.srv-row-text b { display: block; font-size: 13.5px; font-weight: 600; color: var(--dc-text-strong); }
+.srv-row-text p { margin: 4px 0 0; font-size: 12.5px; line-height: 1.65; color: var(--dc-text-dim); }
+.srv-row > .el-switch, .srv-row > .el-button { flex-shrink: 0; }
+.srv-note { display: flex; align-items: center; gap: 6px; margin-top: 16px; font-size: 12px; color: var(--dc-text-dim); }
+.srv-note .el-icon { color: var(--dc-warning); }
+/* 服务器页 · 终端外观：左侧表单 + 右侧实时预览 */
+.srv-term-layout { display: flex; align-items: flex-start; gap: 22px; flex-wrap: wrap; max-width: 820px; }
+.srv-term-layout .srv-form { flex: 1; min-width: 300px; max-width: 470px; margin-bottom: 0; }
+.srv-term-side { flex: 0 0 250px; padding-top: 2px; }
+.srv-preview-label { font-size: 12px; color: var(--dc-text-dim); margin-bottom: 6px; }
+.srv-preview {
+  border: 1px solid var(--dc-border); border-radius: 10px; padding: 12px 14px;
+  height: 188px; overflow: hidden; transition: background .15s ease, color .15s ease;
+}
+.srv-preview-line { white-space: pre-wrap; word-break: break-all; }
+.srv-preview-prompt { color: var(--pv-green, #4ade80); font-weight: 600; }
+.srv-preview-dim { opacity: .62; padding-left: 2px; }
+.srv-preview-cursor { display: inline-block; margin-left: 2px; vertical-align: text-bottom; }
+.srv-preview-cursor.cur-block { width: .58em; height: 1.1em; }
+.srv-preview-cursor.cur-underline { width: .58em; height: 2px; }
+.srv-preview-cursor.cur-bar { width: 2px; height: 1.15em; }
+.srv-preview-cursor.blink { animation: srv-cursor-blink 1.1s steps(1) infinite; }
+@keyframes srv-cursor-blink { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }
+.srv-unit { margin-left: 8px; font-size: 12px; line-height: 32px; color: var(--dc-text-dim); }
 /* 顶栏菜单配置（通用页签）：与上一个区块（日志级别）隔开一档 */
 .topmenu-title { margin-top: 26px; }
 /* 顶栏菜单配置（通用页签） */

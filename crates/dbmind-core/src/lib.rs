@@ -27,6 +27,7 @@ pub mod secret;
 mod mongo;
 // 对外公开：壳层要往同一个应用目录里放自己的产物（导出文件、备份），
 // 而 `DBMIND_HOME` 的重定向规则只能有一份 —— 各自再实现一遍，迟早有一处漏了那个环境变量。
+pub mod ops;
 pub mod paths;
 mod redis;
 mod safety;

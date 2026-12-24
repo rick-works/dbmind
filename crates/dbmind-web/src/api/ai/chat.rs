@@ -25,9 +25,10 @@ use axum::Json;
 use serde_json::{json, Value};
 
 use crate::api::ai::config::{self, Msg, TokenUsage};
+use crate::api::ai::context::estimate_tokens;
 use crate::api::ai::prompts;
 use crate::api::ai::teammate;
-use crate::api::ai::{run_blocking, system_with_context, system_with_context_opts, with_language, AiRequest};
+use crate::api::ai::{budget, run_blocking, system_build, system_with_context, system_with_context_opts, with_language, AiRequest};
 use crate::api::error::{XError, XResult};
 use crate::AppState;
 
@@ -609,6 +610,88 @@ fn default_system() -> String {
     format!("{}\n{}", base.trim(), brevity.trim())
 }
 
+/// 一次对话请求的 system 构成（`chat` / `chat_stream` / `context_usage` 共用）。
+struct ChatSystem {
+    text: String,
+    /// system 提示词（人格 + 术语 + 记忆 + 语言约束，不含技能与数据上下文）
+    system_tokens: usize,
+    /// 数据上下文（表结构 + 知识库召回）占的 token
+    context_tokens: usize,
+    /// 插件技能片段占的 token（已包含在系统提示词里，界面单列出来）
+    skills_tokens: usize,
+}
+
+/// 拼出本次对话的 system：插件技能 → 表结构/知识库 → 语言约束。
+async fn build_chat_system(state: &AppState, req: &AiRequest, downgraded: bool) -> ChatSystem {
+    let base_raw = req
+        .system
+        .clone()
+        .filter(|value| !value.trim().is_empty())
+        .unwrap_or_else(default_system);
+    // 对话里选中的插件技能（设置 → 插件中心装的 skill）：提示词拼进 system，
+    // 之后每一轮都持续生效 —— 所以技能不是「点一次跑一次」，而是这段对话的人格
+    let base = crate::api::plugins::augment_system(base_raw.clone(), &req.plugin_skills, req.lang.as_deref());
+    let skills_tokens = estimate_tokens(&base).saturating_sub(estimate_tokens(&base_raw));
+    if downgraded {
+        // 降级只是不注入上下文，语言约束照旧
+        let text = with_language(base.clone(), req.lang.as_deref());
+        let total = estimate_tokens(&text);
+        return ChatSystem {
+            text,
+            system_tokens: total.saturating_sub(skills_tokens),
+            context_tokens: 0,
+            skills_tokens,
+        };
+    }
+    let build = system_build(state, req, &base, true).await;
+    let mut system_tokens = 0usize;
+    let mut context_tokens = 0usize;
+    for part in &build.parts {
+        match part.key {
+            "schema" | "kb" | "schemaError" => context_tokens += part.tokens,
+            _ => system_tokens += part.tokens,
+        }
+    }
+    ChatSystem {
+        text: build.text,
+        system_tokens: system_tokens.saturating_sub(skills_tokens),
+        context_tokens,
+        skills_tokens,
+    }
+}
+
+/// 统一上下文用量快照：`history` 按前端带来的**完整历史**计（界面用量环与本地会话一致），
+/// 不是按下面裁过后的历史计 —— 否则环永远显示「很空」，前端也就永远不触发压缩。
+fn context_snapshot(
+    window: usize,
+    sys: &ChatSystem,
+    summary_tokens: usize,
+    tools_tokens: usize,
+    history: &[Msg],
+    question: &str,
+) -> Value {
+    let messages = budget::msgs_tokens(history) + estimate_tokens(question);
+    budget::usage_json(
+        window,
+        sys.system_tokens + summary_tokens,
+        tools_tokens,
+        messages,
+        sys.context_tokens,
+        sys.skills_tokens,
+    )
+}
+
+/// 按模型窗口给历史留预算：先扣 system / 摘要 / 工具定义 / 本次提问，再预留四分之一窗口
+/// 给回答与工具往返；返回从新到旧放的、能放进预算的历史。
+fn fit_for_window(history: &[Msg], question: &str, window: usize, fixed_tokens: usize) -> Vec<Msg> {
+    let question_tokens = estimate_tokens(question);
+    let reserve = (window / 4).max(1024);
+    let budget_tokens = window
+        .saturating_sub(fixed_tokens + question_tokens + reserve)
+        .max(512);
+    budget::fit_history(history, 24, budget_tokens, 4000)
+}
+
 /// 记忆蒸馏：用户话里带「记住 / 口径 / 单位 / 规则…」这类信号时，把这一轮里
 /// 值得长期记住的事实抽出来存进 `ai_memories`（见 `teammate::memory_extract`）。
 ///
@@ -649,14 +732,6 @@ pub async fn chat(State(state): State<AppState>, Json(req): Json<AiRequest>) -> 
     if question.is_empty() {
         return Err(XError::bad_request("请输入内容"));
     }
-    let base = req
-        .system
-        .clone()
-        .filter(|value| !value.trim().is_empty())
-        .unwrap_or_else(default_system);
-    // 对话里选中的插件技能（设置 → 插件中心装的 skill）：提示词拼进 system，
-    // 之后每一轮都持续生效 —— 所以技能不是「点一次跑一次」，而是这段对话的人格
-    let base = crate::api::plugins::augment_system(base, &req.plugin_skills, req.lang.as_deref());
     // 这一问带了哪些技能（气泡上要显示技能标签，重开记录也得看得见）。
     // 只记名字，不记提示词 —— 提示词随时可能随插件升级变化，快照进库反而误导。
     let skill_meta = (!req.skill_labels.is_empty()).then(|| json!({ "skills": req.skill_labels.clone() }));
@@ -673,15 +748,16 @@ pub async fn chat(State(state): State<AppState>, Json(req): Json<AiRequest>) -> 
     }
     // 预算闸门：超了要么降级（不注入上下文 + 可选便宜模型），要么直接拒绝
     let downgraded = gate_budget()?;
-    let system = if downgraded {
-        // 降级只是不注入上下文，语言约束照旧
-        with_language(base.clone(), req.lang.as_deref())
-    } else {
-        system_with_context(&state, &req, &base).await
-    };
+    let sys = build_chat_system(&state, &req, downgraded).await;
+    let summary_tokens = budget::summary_tokens(req.summary.as_deref());
+    // 压缩摘要接在 system 末尾：更早的对话由前端压成一份摘要随请求带回
+    let system = budget::summary_system(sys.text.clone(), req.summary.as_deref());
     let model = config::resolve_with_budget(req.model_id.as_deref(), downgraded)?;
-    // 双预算（条数 + 字符）：原样转发时，一条带长 SQL 的回答就能让下面每一轮都多付几千 token
-    let mut messages = req.bounded_history();
+    let window = budget::window_for_model(&model);
+    // 用量按完整历史算（前端据此决定何时压缩）；真正发给模型的历史下面再按窗口硬裁一次
+    let context = context_snapshot(window, &sys, summary_tokens, 0, &req.history, &question);
+    let fixed = sys.system_tokens + summary_tokens + sys.context_tokens + sys.skills_tokens;
+    let mut messages = fit_for_window(&req.history, &question, window, fixed);
     messages.push(Msg {
         role: "user".to_string(),
         content: question.clone(),
@@ -696,6 +772,7 @@ pub async fn chat(State(state): State<AppState>, Json(req): Json<AiRequest>) -> 
         "success": true,
         "content": content,
         "usage": usage,
+        "context": context,
         "threadId": thread,
         // 前端可以据此在回答下标一句「本次已降级」；不读也不影响功能
         "budget": if downgraded { json!("downgraded") } else { Value::Null },
@@ -708,24 +785,17 @@ pub async fn chat_stream(State(state): State<AppState>, Json(req): Json<AiReques
     if question.is_empty() {
         return Err(XError::bad_request("请输入内容"));
     }
-    let base = req
-        .system
-        .clone()
-        .filter(|value| !value.trim().is_empty())
-        .unwrap_or_else(default_system);
-    // 同 chat：把选中的插件技能拼进 system（降级时也保留 —— 技能只有几 KB，
-    // 真正贵的是表结构上下文）
-    let base = crate::api::plugins::augment_system(base, &req.plugin_skills, req.lang.as_deref());
     // 预算闸门放在拼上下文之前：降级时那份上下文根本不需要生成（省一次元数据往返）
     let downgraded = gate_budget()?;
-    let system = if downgraded {
-        // 降级只是不注入上下文，语言约束照旧
-        with_language(base.clone(), req.lang.as_deref())
-    } else {
-        system_with_context(&state, &req, &base).await
-    };
+    let sys = build_chat_system(&state, &req, downgraded).await;
+    let summary_tokens = budget::summary_tokens(req.summary.as_deref());
+    let system = budget::summary_system(sys.text.clone(), req.summary.as_deref());
     // 未配置模型等错误在这一步就以 JSON 返回（前端能显示出来），而不是开一个流再报错
     let model = config::resolve_with_budget(req.model_id.as_deref(), downgraded)?;
+    let window = budget::window_for_model(&model);
+    // 用量按完整历史算并随首帧发出，界面据此更新用量环；发给模型的历史下面按窗口硬裁
+    let context = context_snapshot(window, &sys, summary_tokens, 0, &req.history, &question);
+    let context_frame = format!("data:{}\n\n", json!({ "context": context }));
     // 同 chat：把技能名随用户这一句落库（气泡标签）
     let skill_meta = (!req.skill_labels.is_empty()).then(|| json!({ "skills": req.skill_labels.clone() }));
     // 会话记账放在 resolve 之后：模型没配好时直接报错，不该留下一条只有问题、
@@ -740,8 +810,9 @@ pub async fn chat_stream(State(state): State<AppState>, Json(req): Json<AiReques
     if let Some(thread) = &thread {
         teammate::append_message(thread, "user", &question, None, skill_meta.as_ref());
     }
-    // 同 chat：历史走双预算，流式接口一次都不该多付
-    let mut messages = req.bounded_history();
+    // 历史按窗口预算裁：摘要 + system + 本次提问 + 预留输出先扣掉
+    let fixed = sys.system_tokens + summary_tokens + sys.context_tokens + sys.skills_tokens;
+    let mut messages = fit_for_window(&req.history, &question, window, fixed);
     messages.push(Msg {
         role: "user".to_string(),
         content: question.clone(),
@@ -759,6 +830,8 @@ pub async fn chat_stream(State(state): State<AppState>, Json(req): Json<AiReques
         if let Some(thread) = &stream_thread {
             let _ = tx.blocking_send(Ok(format!("data:{}\n\n", json!({ "thread": thread }))));
         }
+        // 上下文用量帧：界面据此更新用量环（与预览接口同一把尺子）
+        let _ = tx.blocking_send(Ok(context_frame));
         // 降级要说出来：否则用户只会觉得「今天它怎么不看表了」
         if downgraded {
             let _ = tx.blocking_send(Ok(format!(
@@ -826,6 +899,136 @@ pub async fn chat_stream(State(state): State<AppState>, Json(req): Json<AiReques
     Ok(builder
         .body(body)
         .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response()))
+}
+
+/// `POST /api/ai/context/usage` —— 上下文用量预览（**不调模型**）。
+///
+/// 面板打开、切换连接/表、改模型、压缩后都会调它刷新用量环：返回窗口、已用、百分比、
+/// 阈值与明细（system / tools / messages / context / skills）。按前端带来的完整历史计，
+/// 这样界面上的「已用 X / 窗口」与本地会话一致，到 80% 前端就能触发自动压缩。
+pub async fn context_usage(
+    State(state): State<AppState>,
+    Json(req): Json<AiRequest>,
+) -> XResult<Json<Value>> {
+    let window = match config::resolve(req.model_id.as_deref()) {
+        Ok(model) => budget::window_for_model(&model),
+        Err(_) => budget::fallback_window(),
+    };
+    let agent_mode = req
+        .mode
+        .as_deref()
+        .map(|mode| mode.eq_ignore_ascii_case("agent"))
+        .unwrap_or(false);
+    let downgraded = matches!(
+        config::budget_gate(),
+        config::BudgetGate::Downgrade { .. }
+    );
+    let question = req.ask_text();
+    let summary_tokens = budget::summary_tokens(req.summary.as_deref());
+    let (sys, tools_tokens) = if agent_mode {
+        // 智能体的 system 依赖连接与表清单，预览时按默认人格 + 工具定义估算
+        let base_raw = req
+            .system
+            .clone()
+            .filter(|value| !value.trim().is_empty())
+            .unwrap_or_else(default_system);
+        let base = crate::api::plugins::augment_system(base_raw.clone(), &req.plugin_skills, req.lang.as_deref());
+        let skills_tokens = estimate_tokens(&base).saturating_sub(estimate_tokens(&base_raw));
+        let text = with_language(base, req.lang.as_deref());
+        let total = estimate_tokens(&text);
+        (
+            ChatSystem {
+                text,
+                system_tokens: total.saturating_sub(skills_tokens),
+                context_tokens: 0,
+                skills_tokens,
+            },
+            estimate_tokens(&crate::api::ai::agent::tool_defs().to_string()),
+        )
+    } else {
+        (build_chat_system(&state, &req, downgraded).await, 0)
+    };
+    let context = context_snapshot(
+        window,
+        &sys,
+        summary_tokens,
+        tools_tokens,
+        &req.history,
+        &question,
+    );
+    Ok(Json(json!({ "success": true, "context": context })))
+}
+
+/// `POST /api/ai/compress` —— 把更早的对话压成一份可接续的摘要。
+///
+/// 前端在上下文到 80% 时调用：传入 `history`（要并入摘要的旧消息，从早到晚）与
+/// 可选 `summary`（上一份摘要，会合并进去），返回更新后的摘要文本。不落库 ——
+/// 数据库会话由前端再调 `/api/ai/threads/{id}/summary` 持久化。
+pub async fn compress(
+    State(_state): State<AppState>,
+    Json(req): Json<AiRequest>,
+) -> XResult<Json<Value>> {
+    let history = budget::fit_history(&req.history, 80, 80_000, 6000);
+    let previous = req.summary.clone().unwrap_or_default();
+    if history.is_empty() && previous.trim().is_empty() {
+        return Err(XError::bad_request("没有可压缩的对话内容"));
+    }
+    let english = req
+        .lang
+        .as_deref()
+        .map(|lang| lang.to_ascii_lowercase().starts_with("en"))
+        .unwrap_or(false);
+    let system = if english {
+        "You are a context-compression assistant. Merge the earlier conversation into one compact, factual handoff summary for the assistant that will continue the work. Keep only what is needed to continue: the user's goal and constraints, confirmed facts/decisions, key findings, important SQL/commands and their results, unresolved questions, and the names of tables/fields/hosts/services involved. Drop greetings, apologies, verbose reasoning and duplicated output. Never invent facts. Output plain Markdown only, no preamble or closing remark, at most 1200 words."
+    } else {
+        "你是上下文压缩助手。请把更早的对话合并成一份紧凑、真实、可供后续接续的交接摘要。只保留继续工作必需的信息：用户目标与约束、已确认的事实/决定/口径、关键排查结论、重要 SQL 或命令及结果、未决问题、涉及的表名/字段/主机/服务名。删掉寒暄、客套、冗长推演和重复输出。不要编造事实。直接用 Markdown 输出，不要开场白和结束语，控制在 1200 字以内。"
+    };
+    let mut user = String::new();
+    if !previous.trim().is_empty() {
+        if english {
+            user.push_str("【Existing summary (merge and update; keep what is still valid)】\n");
+        } else {
+            user.push_str("【已有摘要（请合并更新，保留仍有效的信息）】\n");
+        }
+        user.push_str(previous.trim());
+        user.push_str("\n\n");
+    }
+    if english {
+        user.push_str("【Conversation to fold into the summary】\n");
+    } else {
+        user.push_str("【需要并入摘要的对话】\n");
+    }
+    for msg in &history {
+        let assistant = msg.role.trim().eq_ignore_ascii_case("assistant");
+        let role = match (english, assistant) {
+            (true, true) => "Assistant",
+            (true, false) => "User",
+            (false, true) => "助手",
+            (false, false) => "用户",
+        };
+        user.push_str(&format!("{role}：{}\n", msg.content.trim()));
+    }
+    if english {
+        user.push_str("\nOutput the complete updated summary only.");
+    } else {
+        user.push_str("\n请输出更新后的完整摘要（只输出摘要正文）。");
+    }
+    let model = config::resolve(req.model_id.as_deref())?;
+    let system = system.to_string();
+    let messages = vec![Msg {
+        role: "user".to_string(),
+        content: user,
+    }];
+    let (summary, usage) = run_blocking(move || config::chat_with_usage(&model, &system, &messages)).await?;
+    let summary = summary.trim().to_string();
+    if summary.is_empty() {
+        return Err(XError::internal("模型没有返回摘要内容"));
+    }
+    Ok(Json(json!({
+        "success": true,
+        "summary": summary,
+        "usage": usage,
+    })))
 }
 
 /// `POST /api/ai/warmup` —— 预热。

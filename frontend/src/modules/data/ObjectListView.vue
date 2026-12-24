@@ -139,6 +139,7 @@ import { ElMessage } from 'element-plus'
 import { Search, Refresh, Document, Calendar, Histogram, Delete, EditPen } from '@element-plus/icons-vue'
 import ScopeIcon from '../../common/ScopeIcon.vue'
 import { t } from '../../utils/i18n'
+import { readScripts } from '../../utils/sqlScripts'
 import { editorSettingsLive } from '../../utils/settings'
 import { formatDbValue } from '../../utils/cellValue'
 import { listTables, listProcedures, listTriggers, listEvents, getTableCounts, listDatabases, alterTable } from '../../api'
@@ -728,13 +729,8 @@ const onThDblClick = (i, e) => {
   if (rect.width - (e.clientX - rect.left) <= 6) relayout()
 }
 
-// 读取某连接某库下保存的脚本（localStorage，与 MainView 的 getDbScripts 同一存储约定）
-const localScripts = (connId, db) => {
-  try {
-    const raw = localStorage.getItem(`dc_scripts:${connId}:${db}`)
-    return raw ? JSON.parse(raw) : []
-  } catch { return [] }
-}
+// 读取某连接某库下保存的脚本（真身在 app_settings，与 MainView 的 getDbScripts 同一存储口径）
+const localScripts = (connId, db) => readScripts(connId, db)
 
 // 代次：切库/切连接/连点刷新都会并发触发 load()，先发的请求可能后到 ——
 // 以前不校验代次，晚到的旧响应会把 rows 覆盖成**上一个库**的清单（下拉却已是新库），

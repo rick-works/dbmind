@@ -29,6 +29,7 @@
 pub mod action;
 pub mod agent;
 pub mod ask;
+pub mod budget;
 pub mod chat;
 pub mod config;
 pub mod context;
@@ -106,9 +107,6 @@ pub struct AiRequest {
     pub tables: Vec<String>,
     #[serde(default)]
     pub history: Vec<config::Msg>,
-    /// 知识库范围：null = 全部、[] = 本次不注入、[...] = 指定库
-    #[serde(default)]
-    pub kb_ids: Option<Value>,
     /// 对话里**选中**的插件技能 id（插件中心装的 skill）。
     ///
     /// 与 `/api/plugins/{id}/run`（填表单、一次生成）不同：这里的提示词会拼进 system
@@ -138,6 +136,13 @@ pub struct AiRequest {
     /// 回答还是中文（用户实拍反馈）。前端在 axios 拦截器里统一注入，流式接口自己带。
     #[serde(default)]
     pub lang: Option<String>,
+    /// 上下文压缩摘要：前端在接近窗口上限时把更早的对话压成摘要，随请求带回，
+    /// 后端拼到 system 末尾（不占对话消息条数，但计入上下文用量）。
+    #[serde(default)]
+    pub summary: Option<String>,
+    /// 仅上下文用量预览使用：`chat`（默认）/ `agent`（深度思考，带工具定义）
+    #[serde(default)]
+    pub mode: Option<String>,
 }
 
 impl AiRequest {
@@ -536,11 +541,10 @@ impl SystemBuild {
     }
 }
 
-/// 在 system 提示词后面接上三类上下文：**团队术语/示例 → 表结构 → 知识库召回**。
+/// 在 system 提示词后面接上两类上下文：**团队术语/示例 → 表结构**。
 ///
 /// 顺序是有讲究的：术语与示例告诉模型「你们内部怎么叫、以前怎么写过」，
-/// 表结构告诉它「真实字段是什么」，知识库给的是「业务规则在哪份文档里写着」。
-/// 三者都缺不得 —— 只给表结构的模型会写出语法正确但业务含义错误的 SQL。
+/// 表结构告诉它「真实字段是什么」。只给表结构的模型会写出语法正确但业务含义错误的 SQL。
 pub async fn system_with_context(state: &AppState, req: &AiRequest, base_system: &str) -> String {
     system_with_context_opts(state, req, base_system, true).await
 }
@@ -639,26 +643,7 @@ pub async fn system_build(
         }
     }
 
-    // 4) 知识库召回（`kbIds`: null=全部、[]=本次不注入、[...]=指定库）
-    let question = req.ask_text();
-    if !question.is_empty() {
-        let kb_ids = req.kb_ids.clone();
-        let model_id = req.model_id.clone();
-        // 召回会读文件、（向量模式下）还会打一次 embeddings 接口 —— 都是阻塞操作，
-        // 直接在当前 async 上下文里调会卡住整个运行时
-        let recalled =
-            match tokio::task::spawn_blocking(move || kb::recall(&question, &kb_ids, model_id.as_deref()))
-                .await
-            {
-                Ok(value) => value,
-                Err(_) => None,
-            };
-        if let Some(docs) = recalled {
-            build.add("kb", &docs);
-        }
-    }
-
-    // 语言约束放在最后：它是硬要求，不能被前面几百行表结构/知识库稀释
+    // 语言约束放在最后：它是硬要求，不能被前面几百行表结构稀释
     build.add("lang", language_note(req.lang.as_deref()));
 
     // 一行账本日志：哪一段吃了多少 token。排「这次怎么这么贵」时直接看这行
@@ -686,7 +671,6 @@ fn part_label(key: &str) -> &'static str {
         "memory" => "长期记忆（口径 / 单位）",
         "schema" => "表结构上下文",
         "schemaError" => "表结构读取失败提示",
-        "kb" => "知识库召回",
         "lang" => "回答语言约束",
         "history" => "历史对话",
         "question" => "本次提问",
@@ -944,6 +928,8 @@ pub fn routes() -> Router<AppState> {
         .route("/api/ai/ask/examples", get(ask::examples))
         .route("/api/ai/chat", post(chat::chat))
         .route("/api/ai/chat/stream", post(chat::chat_stream))
+        .route("/api/ai/context/usage", post(chat::context_usage))
+        .route("/api/ai/compress", post(chat::compress))
         .route("/api/ai/warmup", post(chat::warmup))
         .route("/api/ai/nl2sql", post(chat::nl2sql))
         .route("/api/ai/explain", post(chat::explain))
@@ -989,6 +975,7 @@ pub fn routes() -> Router<AppState> {
         )
         // 编辑提问后重新作答：把这条之后的问答从会话里剪掉（只留前 keep 条）
         .route("/api/ai/threads/{id}/trim", post(teammate::thread_trim))
+        .route("/api/ai/threads/{id}/summary", post(teammate::thread_summary))
         .route(
             "/api/ai/memory",
             get(teammate::memory_list).post(teammate::memory_add),

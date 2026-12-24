@@ -183,6 +183,12 @@ fn thread_json(row: &AiThreadRow) -> Value {
         "title": row.title,
         "connectionId": row.connection_id,
         "database": row.database_name,
+        "summary": row.summary,
+        "summaryMeta": if row.summary_meta.is_empty() {
+            Value::Null
+        } else {
+            serde_json::from_str::<Value>(&row.summary_meta).unwrap_or(Value::Null)
+        },
         "createdAt": row.created_at,
         "updatedAt": row.updated_at,
     })
@@ -210,6 +216,8 @@ pub async fn thread_create(State(_state): State<AppState>, Json(body): Json<Valu
         },
         connection_id: text(&body, "connectionId"),
         database_name: text(&body, "database"),
+        summary: String::new(),
+        summary_meta: String::new(),
         created_at: String::new(),
         updated_at: String::new(),
     };
@@ -274,6 +282,8 @@ pub async fn thread_trim(
     // 优先按消息 id 剪（精确）：前端改了哪一条，就把它和它之后的全部删掉
     if let Some(from) = body.get("beforeId").and_then(Value::as_i64) {
         let deleted = store.ai_message_trim_from(&id, from)?;
+        // 历史被剪短后旧摘要可能覆盖了被删掉的对话，直接清空，下一轮重新按需压缩
+        let _ = store.ai_thread_set_summary(&id, "", "");
         return Ok(Json(json!({ "success": true, "deleted": deleted })));
     }
     let keep = body
@@ -281,7 +291,36 @@ pub async fn thread_trim(
         .and_then(Value::as_u64)
         .unwrap_or(0) as usize;
     let deleted = store.ai_message_trim(&id, keep)?;
+    let _ = store.ai_thread_set_summary(&id, "", "");
     Ok(Json(json!({ "success": true, "deleted": deleted })))
+}
+
+/// `POST /api/ai/threads/{id}/summary` —— 保存/清空会话的上下文压缩摘要。
+///
+/// 前端在上下文接近窗口上限时把更早的消息压成摘要，连同已排除消息的指纹一起存下来；
+/// 重开这个会话仍然从摘要 + 最近消息续聊，不会把旧历史重新塞回模型。
+pub async fn thread_summary(
+    State(_state): State<AppState>,
+    Path(id): Path<String>,
+    Json(body): Json<Value>,
+) -> XResult<Json<Value>> {
+    let store = store()?;
+    if store.ai_thread_get(&id)?.is_none() {
+        return Err(XError::bad_request("会话不存在"));
+    }
+    let summary = body
+        .get("summary")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .trim()
+        .to_string();
+    let meta = body
+        .get("meta")
+        .filter(|v| !v.is_null())
+        .map(|v| v.to_string())
+        .unwrap_or_default();
+    store.ai_thread_set_summary(&id, &summary, &meta)?;
+    Ok(Json(json!({ "success": true })))
 }
 
 // ------------------------------------------------------------------ 对话落库
@@ -333,6 +372,8 @@ pub fn begin_turn(
         title: thread_title(question),
         connection_id: connection_id.to_string(),
         database_name: database.to_string(),
+        summary: String::new(),
+        summary_meta: String::new(),
         created_at: String::new(),
         updated_at: String::new(),
     };
@@ -587,6 +628,28 @@ pub fn memory_context(connection_id: &str, database: &str) -> String {
                 || database.is_empty()
                 || row.database_name.eq_ignore_ascii_case(database)
         })
+        .take(MEMORY_INJECT)
+        .collect();
+    if rows.is_empty() {
+        return String::new();
+    }
+    let mut out = String::from("【已确认的约定（用户说过或采纳过，按其执行）】\n");
+    for row in rows {
+        let mark = if row.source == "user" { "" } else { "（推断）" };
+        out.push_str(&format!("- {}{mark}\n", row.fact));
+    }
+    out
+}
+
+/// 服务器 AI 用的记忆段落：只取全局约定（连接级记忆属于数据库上下文，不注入服务器面板）。
+pub fn global_memory_context() -> String {
+    let Some(store) = dbmind_core::global_store() else {
+        return String::new();
+    };
+    let rows = store.ai_memory_list(None, 500).unwrap_or_default();
+    let rows: Vec<&AiMemoryRow> = rows
+        .iter()
+        .filter(|row| row.scope == "global")
         .take(MEMORY_INJECT)
         .collect();
     if rows.is_empty() {

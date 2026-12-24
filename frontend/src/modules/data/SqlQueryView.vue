@@ -679,6 +679,8 @@ import { splitSqlStatements, splitSqlStatementRanges, stripLeadingComments } fro
 import { isNaturalLanguageInput, looksLikeSql, withNlComment, wrapCommentText, blockComment } from '../../utils/sqlNl'
 import { applyTableSort, stripTailSemicolon } from '../../utils/sqlTopLevel'
 import { singleTableOf } from '../../utils/sqlTarget'
+import { readScripts, writeScripts } from '../../utils/sqlScripts'
+import { readBackendSetting, writeBackendSetting } from '../../utils/backendPrefs'
 import { useExcelSelection } from '../../utils/excelSelection'
 import { columnAlignClasses } from '../../utils/cellAlign'
 import SortGlyph from '../../common/SortGlyph.vue'
@@ -2384,11 +2386,34 @@ const toggleTxMode = async () => {
 // 切换连接：事务绑定在旧连接的会话上 —— 回滚收尾并把状态复位
 //（watch 注册在 selectedConnId 声明之后 —— 注册时会立刻读 .value，放前面就是 TDZ 崩溃）
 
-// ===== SQL 片段库：命名保存常用 SQL，双击插入（localStorage，跨会话保留） =====
+// ===== SQL 片段库：命名保存常用 SQL，双击插入（真身在后端 app_settings `sql.snippets`，
+// localStorage 仅作同步缓存与旧数据迁移来源） =====
 const SNIP_LS = 'dbmind_snippets'
+const SNIP_BACKEND_KEY = 'sql.snippets'
+let snippetsTouched = false
 const snippets = ref([])
+const persistSnippets = (delay = 300) => {
+  snippetsTouched = true
+  try { localStorage.setItem(SNIP_LS, JSON.stringify(snippets.value)) } catch { /* 本地缓存写不进不影响后端保存 */ }
+  writeBackendSetting(SNIP_BACKEND_KEY, JSON.stringify(snippets.value), delay)
+}
 const loadSnippets = () => {
   try { snippets.value = JSON.parse(localStorage.getItem(SNIP_LS) || '[]') } catch { snippets.value = [] }
+  // 后端为准：后端有值覆盖本地；后端没有则把本地旧数据迁上去
+  readBackendSetting(SNIP_BACKEND_KEY).then((raw) => {
+    if (snippetsTouched) return
+    if (typeof raw === 'string' && raw) {
+      try {
+        const list = JSON.parse(raw)
+        if (Array.isArray(list)) {
+          snippets.value = list
+          try { localStorage.setItem(SNIP_LS, JSON.stringify(list)) } catch { /* ignore */ }
+        }
+      } catch { /* 后端数据损坏：保留本地 */ }
+    } else if (snippets.value.length) {
+      writeBackendSetting(SNIP_BACKEND_KEY, JSON.stringify(snippets.value), 300)
+    }
+  }).catch(() => { /* 后端不可达：沿用本地 */ })
 }
 loadSnippets()
 const saveSnippet = async () => {
@@ -2414,7 +2439,7 @@ const saveSnippet = async () => {
   snippets.value.unshift({ id: 's_' + Date.now(), name, sql: text, ts: Date.now() })
   if (snippets.value.length > 100) snippets.value.pop()
   try {
-    localStorage.setItem(SNIP_LS, JSON.stringify(snippets.value))
+    persistSnippets(200)
   } catch {
     // 存储不可用 / 配额满：说清楚，别让人以为已经持久化
     ElMessage.error(t('sqlq.snipSaveFailed'))
@@ -2424,7 +2449,7 @@ const saveSnippet = async () => {
 }
 const removeSnippet = (i) => {
   snippets.value.splice(i, 1)
-  try { localStorage.setItem(SNIP_LS, JSON.stringify(snippets.value)) } catch { /* 写盘失败不打扰：界面上已删 */ }
+  try { persistSnippets() } catch { /* 写盘失败不打扰：界面上已删，下次改动会再同步 */ }
 }
 /** 插入片段：编辑器有选区就替换，否则插到光标处 */
 const applySnippet = (sn) => {
@@ -3834,21 +3859,41 @@ const probeVisible = ref(false)
 const probeMode = ref('run')
 const probeSql = ref('')
 
-// ===== SQL 执行历史（本地 localStorage 按连接隔离，最近执行一键回填）=====
+// ===== SQL 执行历史（后端 app_settings `sql.history.<cid>` 按连接隔离，localStorage 作缓存；
+// 最近执行一键回填）=====
 const historyList = ref([])
 /** 历史条目的「库」显示：没有库层的类型（Oracle / DM）只显示模式 —— 服务名不进界面。
  *  历史是按连接隔离存的，所以类型直接取当前连接（条目自带 connType 时优先）。 */
 const histDbText = (h) => dbDisplayOf(h.connType || connType.value, h.db) || t('sqlq.defaultDb')
 const HISTORY_KEY = (cid) => 'xplore:sql-history:' + cid
+const HISTORY_BACKEND_KEY = (cid) => 'sql.history.' + cid
+const historyTouched = new Set()
 const loadHistory = () => {
   const cid = selectedConnId.value || props.conn?.id
   if (!cid) { historyList.value = []; return }
   try { historyList.value = JSON.parse(localStorage.getItem(HISTORY_KEY(cid)) || '[]') } catch { historyList.value = [] }
+  readBackendSetting(HISTORY_BACKEND_KEY(cid)).then((raw) => {
+    const curCid = selectedConnId.value || props.conn?.id
+    if (curCid !== cid || historyTouched.has(cid)) return
+    if (typeof raw === 'string' && raw) {
+      try {
+        const list = JSON.parse(raw)
+        if (Array.isArray(list)) {
+          historyList.value = list
+          try { localStorage.setItem(HISTORY_KEY(cid), JSON.stringify(list)) } catch { /* ignore */ }
+        }
+      } catch { /* 后端数据损坏：保留本地 */ }
+    } else if (historyList.value.length) {
+      writeBackendSetting(HISTORY_BACKEND_KEY(cid), JSON.stringify(historyList.value), 300)
+    }
+  }).catch(() => { /* 后端不可达：沿用本地 */ })
 }
 const persistHistory = () => {
   const cid = selectedConnId.value || props.conn?.id
   if (!cid) return
+  historyTouched.add(cid)
   try { localStorage.setItem(HISTORY_KEY(cid), JSON.stringify(historyList.value)) } catch { /* 忽略配额 */ }
+  writeBackendSetting(HISTORY_BACKEND_KEY(cid), JSON.stringify(historyList.value), 300)
 }
 /** 执行成功后调用：把本次 SQL 记录到本地历史（连接内隔离，最多保留 50 条，同 SQL+同库去重） */
 const recordHistory = (sqlText, db, cost) => {
@@ -3937,13 +3982,14 @@ const saveDialogVisible = ref(false)
 const saveName = ref('')
 const savedScripts = ref([])
 
-// 当前脚本存储 key：dc_scripts:<connId>:<db>
-const scriptKey = () => {
-  // 库标识需与对象树一致：有 schema 层级时用 库.schema（SQL Server 树端按此隔离脚本）
+// 当前脚本存储范围：连接 id + 库标识（有 schema 层级时用 库.schema，与对象树一致），
+// 真身存后端 app_settings（见 utils/sqlScripts.js），localStorage 只是缓存
+const scriptScope = () => {
+  const connId = selectedConnId.value || props.conn?.id || ''
   const db = selectedSchema.value
     ? `${selectedDatabase.value}.${selectedSchema.value}`
     : (selectedDatabase.value || props.database || '')
-  return `dc_scripts:${selectedConnId.value || props.conn?.id || ''}:${db}`
+  return [connId, db]
 }
 
 // 保存/删除脚本后通知 MainView 刷新树中对应库的 Scripts 目录
@@ -4800,7 +4846,9 @@ const onEdCtxItem = (item) => {
         type: 'warning'
       }).then(() => {
         snippets.value = []
+        snippetsTouched = true
         try { localStorage.removeItem(SNIP_LS) } catch { /* 存储不可用：本次界面上已清空 */ }
+        writeBackendSetting(SNIP_BACKEND_KEY, '[]', 100)
       }).catch(() => { /* 取消 */ })
       break
     case 'undo': trigger('undo'); break
@@ -5731,8 +5779,8 @@ const formatSql = () => {
 // 脚本保存/加载
 const loadSavedScripts = () => {
   try {
-    const raw = localStorage.getItem(scriptKey())
-    savedScripts.value = raw ? JSON.parse(raw) : []
+    const [connId, db] = scriptScope()
+    savedScripts.value = connId ? readScripts(connId, db) : []
   } catch {
     savedScripts.value = []
   }
@@ -5770,13 +5818,13 @@ const doSaveScript = (nameOverride, silent = false) => {
   } else {
     savedScripts.value.unshift({ id: 'script_' + Date.now(), name, content: sql.value, time: Date.now() })
   }
+  const [scriptConnId, scriptDb] = scriptScope()
   try {
-    localStorage.setItem(scriptKey(), JSON.stringify(savedScripts.value.slice(0, 50)))
+    writeScripts(scriptConnId, scriptDb, savedScripts.value.slice(0, 50))
   } catch (e) {
-    // 配额满 / 隐私模式：以前这里裸调 setItem，异常没人接 —— Ctrl+S 静默失败（isDirty 还是 true，
-    // 用户以为存上了），「关闭前保存」那条路的 Promise 更是永不 resolve，关闭流程直接卡住。
+    // 写入失败：别让人以为已经持久化（Ctrl+S 静默失败 / 关闭前保存 Promise 永不 resolve 都是旧坑）
     if (!silent) ElMessage.error(t('sqlq.scriptStoreFailed'))
-    else console.warn('[sqlq] 脚本写入本地存储失败：', e)
+    else console.warn('[sqlq] 脚本写入持久化存储失败：', e)
     return false
   }
   saveDialogVisible.value = false

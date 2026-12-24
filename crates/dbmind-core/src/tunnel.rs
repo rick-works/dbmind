@@ -413,10 +413,10 @@ fn base64(bytes: &[u8]) -> String {
 ///
 /// 顺序：用户系统 `~/.ssh/known_hosts` 精确命中即信任 → 本应用钉扎文件
 /// （一致就通过，变了就拦，没见过就学下来）。
-fn verify_host_key(session: &Session, spec: &SshConfig) -> Result<()> {
+fn verify_host_key(session: &Session, spec: &SshConfig, role: &str) -> Result<()> {
     let Some((raw, kind)) = session.host_key() else {
         // 拿不到主机公钥时不该把用户挡在外面（libssh2 只在极端情况下返回空）
-        tracing::debug!(target: "dbmind::tunnel", "跳板机没有给出主机公钥，跳过校验");
+        tracing::debug!(target: "dbmind::tunnel", host_role = role, "SSH 主机没有给出主机公钥，跳过校验");
         return Ok(());
     };
     let key_type = host_key_name(kind);
@@ -448,7 +448,7 @@ fn verify_host_key(session: &Session, spec: &SshConfig) -> Result<()> {
     let text = std::fs::read_to_string(&path).unwrap_or_default();
     match check_host_key_text(&text, &spec.host, spec.port, key_type, &key) {
         HostKeyVerdict::Match => Ok(()),
-        HostKeyVerdict::Changed => Err(host_key_changed(spec, &path, &fingerprint)),
+        HostKeyVerdict::Changed => Err(host_key_changed(spec, &path, &fingerprint, role)),
         HostKeyVerdict::Unknown => {
             learn_host_key(&path, spec, key_type, &key, &fingerprint);
             Ok(())
@@ -492,13 +492,13 @@ fn learn_host_key(path: &Path, spec: &SshConfig, key_type: &str, key: &str, fing
     }
 }
 
-fn host_key_changed(spec: &SshConfig, path: &Path, fingerprint: &str) -> DbMindError {
+fn host_key_changed(spec: &SshConfig, path: &Path, fingerprint: &str, role: &str) -> DbMindError {
     conn_err(format!(
-        "跳板机 {}:{} 的主机公钥和上次记住的不一样",
+        "{role} {}:{} 的主机公钥和上次记住的不一样",
         spec.host, spec.port
     ))
     .with_detail(format!(
-        "跳板机重装系统、换了密钥时会这样；但如果没人动过它，就要当心有人冒充它。\n\
+        "{role}重装系统、换了密钥时会这样；但如果没人动过它，就要当心有人冒充它。\n\
          这次拿到的指纹：{fingerprint}\n\
          核对方式：`ssh-keyscan -p {port} {host} | ssh-keygen -lf -`（与上面这串比对）。\n\
          确认没问题后，把 {file} 里含 {host}:{port} 的那一行删掉，再连一次会重新记住。",
@@ -870,11 +870,21 @@ fn connect(spec: &SshConfig) -> Result<Session> {
 ///
 /// 失败只记 debug：受控环境（企业安全软件接管 socket）可能不让设，
 /// 那样只是少一层自愈，连接本身照常能用。
-fn enable_keepalive(tcp: &TcpStream) {
-    let keepalive = socket2::TcpKeepalive::new()
-        .with_time(KEEPALIVE_TIME)
-        .with_interval(KEEPALIVE_INTERVAL);
-    if let Err(err) = socket2::SockRef::from(tcp).set_tcp_keepalive(&keepalive) {
+fn enable_keepalive_with(tcp: &TcpStream, keepalive: Option<Duration>) {
+    let Some(time) = keepalive else {
+        // 用户把保活间隔设为 0：明确关掉内核级 keepalive（默认一直是开着的）
+        if let Err(err) = socket2::SockRef::from(tcp).set_keepalive(false) {
+            tracing::debug!(
+                target: "dbmind::tunnel",
+                error = %err,
+                "关闭 TCP keepalive 失败"
+            );
+        }
+        return;
+    };
+    let interval = time.min(KEEPALIVE_INTERVAL);
+    let cfg = socket2::TcpKeepalive::new().with_time(time).with_interval(interval);
+    if let Err(err) = socket2::SockRef::from(tcp).set_tcp_keepalive(&cfg) {
         tracing::debug!(
             target: "dbmind::tunnel",
             error = %err,
@@ -882,6 +892,7 @@ fn enable_keepalive(tcp: &TcpStream) {
         );
     }
 }
+
 
 /// 把这条连接的隧道**主动作废**（下次连库重新握手）。
 ///
@@ -911,8 +922,164 @@ pub fn invalidate(config: &ConnectionConfig) -> bool {
     true
 }
 
+/// 供平台「运维 → 服务器」复用同一条 SSH 建连路径（连接超时、keepalive、
+/// known_hosts 校验与 keyboard-interactive 回退都与跳板机一致）。
+pub fn open_ssh_session(host: &str, port: u16, user: &str, auth: SshAuth) -> Result<Session> {
+    open_session(&SshConfig {
+        host: host.to_string(),
+        port,
+        user: user.to_string(),
+        auth,
+    })
+}
+
+/// 同 [`open_ssh_session`]，但允许调用方指定运维主机自己的建连选项：
+/// 握手/连接超时（1~120 秒）、TCP keepalive 间隔（0 = 关闭）与传输压缩。
+pub fn open_ssh_session_with(
+    host: &str,
+    port: u16,
+    user: &str,
+    auth: SshAuth,
+    connect_timeout_secs: u32,
+    keepalive_secs: u32,
+    compress: bool,
+) -> Result<Session> {
+    let timeout = Duration::from_secs(connect_timeout_secs.clamp(1, 120) as u64);
+    let keepalive = if keepalive_secs == 0 {
+        None
+    } else {
+        Some(Duration::from_secs(keepalive_secs.min(3600) as u64))
+    };
+    open_session_opts(
+        &SshConfig {
+            host: host.to_string(),
+            port,
+            user: user.to_string(),
+            auth,
+        },
+        timeout,
+        keepalive,
+        compress,
+    )
+}
+
 /// 建一条 SSH 会话（握手 + 认证）。
 fn open_session(spec: &SshConfig) -> Result<Session> {
+    open_session_opts(spec, CONNECT_TIMEOUT, Some(KEEPALIVE_TIME), false)
+}
+
+/// 通过跳板机连目标主机：先认证跳板机，再由跳板机开 `direct-tcpip` 通道转发到
+/// `target_host:target_port`，最后在转发链路之上完成目标主机的握手与认证。
+///
+/// 与数据库隧道不同，这里是一次性链路（运维主机一次命令执行期间共用），返回的
+/// `Session` 关闭时本地转发连接随之断开，跳板机会话和转发线程一起结束。
+#[allow(clippy::too_many_arguments)]
+pub fn open_ssh_session_via(
+    jump_host: &str,
+    jump_port: u16,
+    jump_user: &str,
+    jump_auth: SshAuth,
+    target_host: &str,
+    target_port: u16,
+    target_user: &str,
+    target_auth: SshAuth,
+    connect_timeout_secs: u32,
+    keepalive_secs: u32,
+    compress: bool,
+) -> Result<Session> {
+    let timeout = Duration::from_secs(connect_timeout_secs.clamp(1, 120) as u64);
+    let keepalive = if keepalive_secs == 0 {
+        None
+    } else {
+        Some(Duration::from_secs(keepalive_secs.min(3600) as u64))
+    };
+    let jump_spec = SshConfig {
+        host: jump_host.to_string(),
+        port: jump_port,
+        user: jump_user.to_string(),
+        auth: jump_auth,
+    };
+    let jump_session = open_session_opts(&jump_spec, timeout, keepalive, compress)?;
+
+    let listener = TcpListener::bind((LOCAL_HOST, 0)).map_err(|err| {
+        conn_err("无法创建跳板机转发端口").with_detail(format!("{err}"))
+    })?;
+    let local_port = listener
+        .local_addr()
+        .map_err(|err| conn_err("无法获取跳板机转发端口").with_detail(format!("{err}")))?
+        .port();
+    let target_label = format!("{target_host}:{target_port}");
+    let (ready_tx, ready_rx) = std::sync::mpsc::channel::<Result<()>>();
+    let relay_host = target_host.to_string();
+    let relay_label = target_label.clone();
+    std::thread::Builder::new()
+        .name("ops-ssh-jump".to_string())
+        .spawn(move || {
+            // 只在跳板机会话上借用通道；pump 结束后先关通道再丢弃会话
+            let jump_session = jump_session;
+            jump_session.set_timeout(timeout.as_millis().min(u32::MAX as u128) as u32);
+            let mut channel = match jump_session.channel_direct_tcpip(&relay_host, target_port, None) {
+                Ok(channel) => {
+                    let _ = ready_tx.send(Ok(()));
+                    channel
+                }
+                Err(err) => {
+                    let _ = ready_tx.send(Err(conn_err(format!(
+                        "跳板机无法转发到 {relay_label}"
+                    ))
+                    .with_detail(format!(
+                        "{err}\n确认跳板机能访问目标主机 {relay_label}，且目标 SSH 端口已开放。"
+                    ))));
+                    return;
+                }
+            };
+            let Ok((mut stream, _)) = listener.accept() else {
+                return;
+            };
+            let _ = stream.set_nonblocking(true);
+            let _ = stream.set_nodelay(true);
+            jump_session.set_blocking(false);
+            let _ = pump(&mut stream, &mut channel);
+            jump_session.set_blocking(true);
+            let _ = channel.send_eof();
+            let _ = channel.close();
+            let _ = stream.shutdown(Shutdown::Both);
+        })
+        .map_err(|err| conn_err("跳板机转发线程创建失败").with_detail(format!("{err}")))?;
+
+    match ready_rx.recv_timeout(timeout + Duration::from_secs(5)) {
+        Ok(Ok(())) => {}
+        Ok(Err(err)) => return Err(err),
+        Err(_) => {
+            return Err(conn_err(format!("跳板机无法转发到 {target_label}"))
+                .with_detail("等待跳板机打开转发通道超时"));
+        }
+    }
+
+    let local = TcpStream::connect_timeout(
+        &SocketAddr::from(([127, 0, 0, 1], local_port)),
+        timeout,
+    )
+    .map_err(|err| {
+        conn_err(format!("跳板机转发端口连接失败：{LOCAL_HOST}:{local_port}"))
+            .with_detail(format!("{err}"))
+    })?;
+    local.set_nodelay(true).ok();
+    let target_spec = SshConfig {
+        host: target_host.to_string(),
+        port: target_port,
+        user: target_user.to_string(),
+        auth: target_auth,
+    };
+    authenticate_stream(local, &target_spec, &target_label, timeout, compress, "目标主机")
+}
+
+fn open_session_opts(
+    spec: &SshConfig,
+    connect_timeout: Duration,
+    keepalive: Option<Duration>,
+    compress: bool,
+) -> Result<Session> {
     let address = format!("{}:{}", spec.host, spec.port);
     let socket = address
         .to_socket_addrs()
@@ -922,22 +1089,34 @@ fn open_session(spec: &SshConfig) -> Result<Session> {
         })?
         .next()
         .ok_or_else(|| conn_err(format!("跳板机地址无法解析：{address}")))?;
-    let tcp = TcpStream::connect_timeout(&socket, CONNECT_TIMEOUT).map_err(|err| {
+    let tcp = TcpStream::connect_timeout(&socket, connect_timeout).map_err(|err| {
         conn_err(format!("连不上 SSH 跳板机 {address}")).with_detail(format!(
             "{err}（{} 秒超时；确认地址端口可达、防火墙放行）",
-            CONNECT_TIMEOUT.as_secs()
+            connect_timeout.as_secs()
         ))
     })?;
     tcp.set_nodelay(true).ok();
-    enable_keepalive(&tcp);
+    enable_keepalive_with(&tcp, keepalive);
+    authenticate_stream(tcp, spec, &address, connect_timeout, compress, "跳板机")
+}
 
+fn authenticate_stream(
+    tcp: TcpStream,
+    spec: &SshConfig,
+    address: &str,
+    connect_timeout: Duration,
+    compress: bool,
+    role: &str,
+) -> Result<Session> {
     let mut session = Session::new().map_err(|err| {
         DbMindError::new(ErrorCode::Internal, "SSH 会话初始化失败").with_detail(format!("{err}"))
     })?;
     session.set_tcp_stream(tcp);
+    // 压缩协商必须在握手前声明；握手/认证期间的超时也跟连接超时一致
+    session.set_compress(compress);
     // 超时交给 libssh2：**不要**在 TCP 流上设读超时 —— 那会让空闲一段时间的隧道
     // 被误判成断开（数据库长连接经常长时间没有字节往来）。
-    session.set_timeout(CONNECT_TIMEOUT.as_millis() as u32);
+    session.set_timeout(connect_timeout.as_millis() as u32);
     session.handshake().map_err(|err| {
         conn_err(format!("SSH 握手失败：{address}")).with_detail(format!(
             "{err}（对方不是 SSH 服务、或版本/算法不被支持时都会走到这里）"
@@ -945,11 +1124,11 @@ fn open_session(spec: &SshConfig) -> Result<Session> {
     })?;
 
     // 主机公钥必须在**把任何凭据交出去之前**核验：等口令发完了再拦就没有意义了。
-    verify_host_key(&session, spec)?;
+    verify_host_key(&session, spec, role)?;
 
     match &spec.auth {
         SshAuth::Password(password) => {
-            password_auth(&session, spec, &address, password)?;
+            password_auth(&session, spec, address, password)?;
         }
         SshAuth::Key { path, passphrase } => {
             let key = Path::new(path);
@@ -961,7 +1140,7 @@ fn open_session(spec: &SshConfig) -> Result<Session> {
             session
                 .userauth_pubkey_file(&spec.user, None, key, passphrase.as_deref())
                 .map_err(|err| {
-                    auth_err(spec, &address, &err.to_string()).with_detail(format!(
+                    auth_err(spec, address, &err.to_string()).with_detail(format!(
                         "私钥：{path}。私钥必须是 OpenSSH 格式（`ssh-keygen -p -f <私钥>` \
                          可原地转换）；带口令短语的私钥要把口令短语一并填上。"
                     ))
@@ -973,10 +1152,10 @@ fn open_session(spec: &SshConfig) -> Result<Session> {
             "SSH 认证未通过：{}@{}",
             spec.user, address
         ))
-        .with_detail(
-            "跳板机拒绝了这组凭据。逐个确认：用户名是否正确、口令/私钥口令短语是否正确、\
-             私钥是否已把公钥加到跳板机的 authorized_keys。",
-        ));
+        .with_detail(format!(
+            "{role}拒绝了这组凭据。逐个确认：用户名是否正确、口令/私钥口令短语是否正确、\
+             私钥是否已把公钥加到{role}的 authorized_keys。"
+        )));
     }
     // 认证之后不设超时：空闲的长连接经常长时间没有字节往来，socket 超时会把它们误判成断开。
     // 需要超时的地方（开通道、探活）由调用方临时设一个，用完恢复 0。
@@ -1495,7 +1674,7 @@ mod tests {
             let _ = listener.accept();
         });
         let tcp = TcpStream::connect_timeout(&addr, Duration::from_secs(2)).expect("connect");
-        enable_keepalive(&tcp);
+        enable_keepalive_with(&tcp, Some(KEEPALIVE_TIME));
         drop(tcp);
         accepted.join().expect("join");
     }

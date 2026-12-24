@@ -11,36 +11,71 @@
             @mouseup="onTopbarMouseUp"
             @mouseleave="onTopbarMouseUp"
             @dblclick="onTopbarDblClick">
-      <nav class="top-nav" ref="topNavEl">
-        <!-- 左侧：数据 → 治理/运维 → 动作（文字 + 图标）；右侧：知识库 / AI / 设置（只留图标 + 悬停提示） -->
-        <!-- 只在侧栏折叠时出现的「展开」入口：展开态由侧栏工具条里那枚钮负责收起，
-             而收起态侧栏整块消失，才需要这里接住。只留图标（对齐右侧那排图标钮），
-             图标沿用原来的 Expand。 -->
-        <el-tooltip v-if="sidebarHidden" :content="$t('nav.expandSidebar')" placement="bottom">
-          <span class="top-nav-item top-icon-btn" @click="sidebarHidden = false"><el-icon><Expand /></el-icon></span>
-        </el-tooltip>
+      <nav class="top-nav">
+        <!-- 平台级工作区导航：首页 / 服务器 / 数据库（当前即数据库管理）。
+             侧栏收起后，「展开」图标出现在「首页」左侧（与首页/服务器页一致，见 WorkspaceNav 的 expand-only）。 -->
+        <WorkspaceNav
+          active="database"
+          show-side-toggle
+          :side-hidden="sidebarHidden"
+          expand-only
+          collapse-label="plat.collapseSide"
+          expand-label="plat.expandSide"
+          @toggle-side="toggleSidebar"
+        />
 
-        <!-- 顶栏菜单项**可配置**：显示哪些、顺序如何，在「设置 → 通用 → 顶栏菜单」里
-             设置并持久化（dbmind.db）。展示规则：启用的菜单最多直接显示 6 个，
-             第 7 个起收进「更多」下拉；启用的不超过 6 个时不显示「更多」。 -->
-        <!-- 窗口窄放不下时逐项收成纯图标（fitTopNav，从右往左），悬浮 v-fast-tip 快速显示文字 -->
-        <span v-for="mi in topMenuPrimary" :key="mi.id" class="top-nav-item top-menu-item"
-              :class="{ 'top-nav-action': mi.id === 'newScript', 'is-current': topMenuActive === mi.id }"
-              v-fast-tip="() => mi.label()"
-              @click="topMenuRun(mi.id)">
-          <el-icon><component :is="mi.icon" /></el-icon><span class="nav-tx">{{ mi.label() }}</span>
-        </span>
-        <el-dropdown v-if="topMenuOverflow.length" trigger="hover" placement="bottom" @command="topMenuRun">
-          <span class="top-nav-item top-nav-more" :class="{ 'is-current': topMenuOverflow.some(m => m.id === topMenuActive) }">{{ $t('nav.more') }}<el-icon class="more-caret"><ArrowDown /></el-icon></span>
-          <template #dropdown>
-            <el-dropdown-menu>
-              <el-dropdown-item v-for="mi in topMenuOverflow" :key="mi.id" :command="mi.id"
-                                :class="{ 'is-current': topMenuActive === mi.id }">
-                <el-icon class="more-item-icon"><component :is="mi.icon" /></el-icon>{{ mi.label() }}
-              </el-dropdown-item>
-            </el-dropdown-menu>
-          </template>
-        </el-dropdown>
+        <!-- 数据库功能菜单：仅数据库工作区显示，紧跟在「首页 / 服务器 / 数据库」后，
+             与前面的导航加一条竖线隔开；屏幕放不下时由 fitTopNav 把放不下的收进「更多」下拉 -->
+        <template v-if="topMenuVisible.length">
+          <span class="top-menu-sep" aria-hidden="true"></span>
+          <div class="top-menu-group" ref="topNavEl">
+            <button
+              v-for="(mi, i) in topMenuVisible"
+              :key="mi.id"
+              v-show="i < topMenuShownCount"
+              type="button"
+              class="top-nav-item top-menu-item"
+              :class="{ 'is-current': topMenuActive === mi.id }"
+              :aria-label="mi.label()"
+              v-fast-tip.always="() => mi.label()"
+              @click="topMenuRun(mi.id)"
+            >
+              <el-icon><component :is="mi.icon" /></el-icon>
+              <span class="nav-tx">{{ mi.label() }}</span>
+            </button>
+            <el-dropdown
+              v-show="topMenuMore.length"
+              trigger="hover"
+              placement="bottom-end"
+              popper-class="dc-top-menu"
+              @command="topMenuRun"
+            >
+              <button
+                type="button"
+                class="top-nav-item top-nav-more"
+                :class="{ 'is-current': topMenuMore.some((m) => m.id === topMenuActive) }"
+                :aria-label="$t('nav.more')"
+              >
+                <span class="nav-tx">{{ $t('nav.more') }}</span>
+                <el-icon class="more-caret"><ArrowDown /></el-icon>
+              </button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                  <el-dropdown-item
+                    v-for="mi in topMenuMore"
+                    :key="mi.id"
+                    :command="mi.id"
+                    :class="{ 'is-current': topMenuActive === mi.id }"
+                  >
+                    <el-icon><component :is="mi.icon" /></el-icon>
+                    <span>{{ mi.label() }}</span>
+                  </el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
+          </div>
+        </template>
+
         <span class="top-nav-right">
           <!-- 产品官网（www.dbmind.top）：Cloudflare Pages 托管，点击交系统浏览器打开
                （壳里 window.open/_blank 都无效，统一走 utils/externalLinks）。
@@ -57,12 +92,13 @@
               <NavIcon name="github" />
             </span>
           </el-tooltip>
-          <el-tooltip :content="$t('nav.knowledge')" placement="bottom"><span class="top-nav-item top-icon-btn" :class="{ 'dc-top-active': knowledgeOpen }" @click="openKnowledge"><NavIcon name="knowledge" /></span></el-tooltip>
-          <!-- AI 助手：仍是自带的自绘机器人（AiMark，内联 SVG + currentColor）。
-               用户 2026-11-19 给的那枚「智能助手」图标在 16px 下辨识度不如它，按要求换回原样。
-               尺寸跟「顶栏右侧图标」设置走（--dc-nav-icon），与旁边 9 枚同一档；
-               写死像素会在用户调大图标后掉队。 -->
-          <el-tooltip :content="$t('nav.ai')" placement="bottom"><span class="top-nav-item top-icon-btn" :class="{ 'dc-top-active': aiActive }" @click="toggleAi"><AiMark :size="'calc(var(--dc-nav-icon, 16px) * 1.03)'" /></span></el-tooltip>
+          <!-- 资料库 / 知识库入口暂时隐藏（KNOWLEDGE_ENABLED=false），恢复时改回 true 即可 -->
+          <el-tooltip v-if="KNOWLEDGE_ENABLED" :content="$t('nav.knowledge')" placement="bottom"><span class="top-nav-item top-icon-btn" :class="{ 'dc-top-active': knowledgeOpen }" @click="openKnowledge"><NavIcon name="knowledge" /></span></el-tooltip>
+          <el-tooltip :content="$t('nav.ai')" placement="bottom">
+            <span class="top-nav-item top-icon-btn" :class="{ 'dc-top-active': aiActive }" @click="toggleAi">
+              <AiMark :size="'calc(var(--dc-nav-icon, 16px) * 1.03)'" />
+            </span>
+          </el-tooltip>
           <!-- 右侧任务图标：**正在执行**的任务 —— 鼠标悬浮直接下拉展示（纯 CSS hover，
                不用 popover/弹窗 —— 定位受顶栏布局影响会飘）。点任务项回到进度窗。 -->
           <span class="bg-hover" @mouseenter="refreshBgStatus()">
@@ -89,10 +125,9 @@
                提示文案就是「刷新」两个字（用户要求去掉"整站"这类解释性说法）。 -->
           <el-tooltip :content="$t('nav.reloadApp')" placement="bottom"><span class="top-nav-item top-icon-btn" @click="reloadApp"><NavIcon name="refresh" /></span></el-tooltip>
 
-          <!-- 主题图标分白天/晚上两枚（用户 2026-11-19 提供）：按**当前解析出的**主题选，
-               浅色显示太阳、深色显示月亮 —— 图标本身就是「现在是什么样子」的提示。 -->
+          <!-- 主题：浅色显示太阳、深色显示月亮（图标即当前外观）；点击按 跟随系统 → 浅色 → 深色 循环 -->
           <el-tooltip :content="themeTip" placement="bottom"><span class="top-nav-item top-icon-btn" :class="{ 'dc-top-active': themeMode !== 'system' }" @click="cycleTheme"><NavIcon :name="themeIcon" /></span></el-tooltip>
-          <!-- 语言图标分「中 / e」两枚：跟着当前界面语言走，切换后立刻换过来 -->
+          <!-- 语言：中文界面显示「中」、英文界面显示「e」，点一下即切换 -->
           <el-tooltip :content="langTip" placement="bottom"><span class="top-nav-item top-icon-btn" @click="toggleLocale"><NavIcon :name="langIcon" /></span></el-tooltip>
 
           <!-- 检查更新：比对 GitHub 最新 Release，有新版可在线下载安装。
@@ -124,6 +159,7 @@
       </div>
     </header>
 
+    <!-- 数据库工作区：左侧连接树 + 中间工作区 + 右侧 AI 面板；功能菜单在顶栏（见上） -->
     <div class="body">
       <!-- 左侧树：连接 → 数据库 → 表/视图/索引/过程/触发器/事件（一棵统一树） -->
       <aside v-show="!sidebarHidden" class="sidebar" :style="{ width: treeWidth + 'px' }">
@@ -140,7 +176,7 @@
             <el-tooltip :content="$t('tree.newFolder')" placement="bottom"><button class="tree-tool" @click="treeCtxNewFolder('')"><el-icon><FolderAdd /></el-icon></button></el-tooltip>
             <el-tooltip :content="$t('tree.newConnection')" placement="bottom"><button class="tree-tool" @click="openNewConn('')"><el-icon><Plus /></el-icon></button></el-tooltip>
             <el-tooltip :content="$t('tree.refresh')" placement="bottom"><button class="tree-tool" @click="refreshTree"><NavIcon name="refresh" size="1em" /></button></el-tooltip>
-          <el-tooltip :content="$t('tree.collapseTree')" placement="bottom"><button class="tree-tool" @click="sidebarHidden = true"><el-icon><Fold /></el-icon></button></el-tooltip>
+            <el-tooltip :content="$t('plat.collapseSide')" placement="bottom"><button class="tree-tool" @click="collapseSidebar"><el-icon><Fold /></el-icon></button></el-tooltip>
           </div>
           <!-- 多选浮条：Ctrl / ⌘ 点选节点后出现，汇总这一批能做的动作。
                只做「打开 / 导出 / 删除连接」三件；删除**只认连接**（表 / 库的删除是 DDL，
@@ -320,162 +356,37 @@
         <div v-if="!tabs.length && !conn && allConnections.length === 0" class="conn-empty">
           <el-empty :description="$t('tree.noConnection')" :image-size="120" />
         </div>
-        <!-- 无 tab 时直接展示引导页 -->
-        <div v-else-if="tabs.length === 0" class="empty-hint">
-          <!-- 空态 = 首页仪表盘：KPI → 快速开始 / 常用操作 → 最近查询 / MCP → 趋势 / 失败查询。
-               KPI（总连接数 / 已连接数 / 连接类型）曾按「只留有操作价值的块」砍掉，
-               但「有多少家底、活了几条」是第一眼问题，已按要求加回顶部；
-               外层 .empty-stack 用 margin:auto 垂直居中：内容不满一屏时上下留白均分，
-               超出一屏时 margin 自动归零 + 容器本身可滚，顶部不会被裁（比
-               justify-content:center 安全）。 -->
-          <div class="empty-stack">
-          <!-- KPI：总连接数 / 已连接数 / 连接类型 —— 先给「家底」，
-               扫一眼就知道有多少数据源、活了几条、都什么类型 -->
-          <div class="empty-kpis">
-            <div class="ek">
-              <span class="ek-k">{{ $t('empty.kpiTotal') }}</span>
-              <span class="ek-v">{{ allConnections.length }}</span>
-            </div>
-            <div class="ek">
-              <span class="ek-k">{{ $t('empty.kpiConnected') }}</span>
-              <span class="ek-v" :class="{ ok: connectedCount > 0 }">{{ connectedCount }}</span>
-            </div>
-            <div class="ek">
-              <span class="ek-k">{{ $t('empty.kpiTypes') }}</span>
-              <span class="ek-v" :title="connTypeSummary">{{ connTypeCount }}</span>
-            </div>
-          </div>
-          <div class="empty-grid">
-            <!-- 左：快速开始（点一行即打开该连接） -->
-            <div class="empty-block">
-              <div class="empty-dss-head">
-                <span>{{ $t('empty.quickStart') }}</span>
-                <span class="empty-dss-count">{{ allConnections.length }}</span>
-              </div>
-              <div v-if="allConnections.length" class="empty-dss-list">
-                <button v-for="c in allConnections.slice(0, 8)" :key="c.id" class="empty-ds"
-                        :title="c.host ? $t('tree.openWithHost', { name: c.name, host: c.host }) : $t('tree.open', { name: c.name })" @click="selectConn(c.id)">
-                  <DbLogo :type="c.type" :size="18"
-                          :connected="isConnOpen(c.id) && !connErrorSet.has(String(c.id))" />
-                  <span class="ds-main">
-                    <span class="ds-name">{{ c.name }}</span>
-                    <span class="ds-sub"><span class="ds-type">{{ typeLabel(c.type) }}</span></span>
-                  </span>
-                  <el-icon class="ds-go"><ArrowRight /></el-icon>
-                </button>
-              </div>
-              <div v-else class="empty-hs-none">{{ $t('empty.noDatasource') }}</div>
-            </div>
+        <!-- 无 tab 时：与首页一致的欢迎页（背景网格 + 光晕 + 快捷功能卡） -->
+        <WelcomeBoard v-else-if="tabs.length === 0" :title="$t('empty.welcome')" :tip="$t('empty.welcomeTip')">
+          <button type="button" class="action-card db" @click="openNewConn('')">
+            <span class="ac-ic"><Coin /></span>
+            <span class="ac-body">
+              <span class="ac-title">{{ $t('plat.home.actDb') }}</span>
+              <span class="ac-hint">{{ $t('plat.home.actDbHint') }}</span>
+            </span>
+            <el-icon class="ac-arrow"><ArrowRight /></el-icon>
+          </button>
 
-            <!-- 右：常用操作 -->
-            <div class="empty-block">
-              <div class="empty-dss-head"><span>{{ $t('empty.commonActions') }}</span></div>
-              <div class="empty-acts">
-                <button class="empty-act" @click="treeCtxNewFolder('')">
-                  <el-icon><FolderAdd /></el-icon><span>{{ $t('tree.menu.newFolder') }}</span>
-                </button>
-                <button class="empty-act" @click="openNewConn('')">
-                  <el-icon><Plus /></el-icon><span>{{ $t('tree.newConnection') }}</span>
-                </button>
-                <button class="empty-act" @click="newQueryTab()">
-                  <el-icon><Document /></el-icon><span>{{ $t('empty.newQuery') }}</span>
-                </button>
-                <button class="empty-act" @click="toggleAi">
-                  <AiMark /><span>{{ $t('empty.aiAssistant') }}</span>
-                </button>
-              </div>
-            </div>
-          </div>
+          <button type="button" class="action-card query" @click="newQueryTab()">
+            <span class="ac-ic"><Document /></span>
+            <span class="ac-body">
+              <span class="ac-title">{{ $t('empty.newQuery') }}</span>
+              <span class="ac-hint">{{ $t('empty.actQueryHint') }}</span>
+            </span>
+            <el-icon class="ac-arrow"><ArrowRight /></el-icon>
+          </button>
 
-          <!-- 第二行两栏：[最近查询 | MCP 集成]
-               历史**不拉高**去填满（拉高后卡里一大片空白，比空着更难看）；
-               宽度改由两栏并排用掉，屏幕窄了自动折成一栏。 -->
-          <div class="empty-grid">
-            <div class="empty-block">
-              <div class="empty-dss-head">
-                <span>{{ $t('empty.recentQueries') }}</span>
-                <span class="empty-dss-count">{{ recentHistory.length }}</span>
-                <!-- 清空历史：后端一直有 DELETE /api/dbmind/history，界面却没有入口。
-                     只在**有记录**时出现 —— 空卡片上摆一个点了也没用的按钮是噪音。 -->
-                <el-tooltip v-if="recentHistory.length" :content="$t('empty.clearHistory')" placement="top">
-                  <el-button type="danger" class="empty-head-btn" text size="small" :icon="Delete"
-                             @click="onClearHistory" />
-                </el-tooltip>
-              </div>
-              <div v-if="recentHistory.length" class="empty-hist-list">
-                <button v-for="h in recentHistory" :key="h.id" class="empty-hi"
-                        :title="h.sql" @click="openHistoryItem(h)">
-                  <span class="hi-dot" :class="h.status === 'ok' ? 'ok' : 'bad'"></span>
-                  <code class="hi-sql">{{ h.sql }}</code>
-                  <span class="hi-meta">{{ h.connectionName }} · {{ clockText(h.createdAt) }}</span>
-                </button>
-              </div>
-              <div v-else class="empty-hs-none">
-                  <!-- 过滤掉程序自动发的查询后，可能出现"历史非空但这里为空"——文案必须说清，
-                       否则用户会以为记录丢了（原来那句"还没有执行过查询"就是这种误导）。 -->
-                  <template v-if="recentHistory.length">{{ $t('empty.autoQueriesOnly') }}</template>
-                  <template v-else>{{ $t('empty.noQueries') }}</template>
-                </div>
-            </div>
-
-            <!-- MCP 集成（`crates/dbmind-mcp` 是真实存在的 stdio 服务） -->
-            <div class="empty-block">
-              <div class="empty-dss-head">
-                <span>{{ $t('empty.mcpTitle') }}</span>
-                <button class="mcp-go" @click="openSettings('mcp')">{{ $t('empty.mcpGoSettings') }} →</button>
-              </div>
-              <div class="mcp-code">
-                <code>{{ mcpSnippet }}</code>
-                <el-button text size="small" class="mcp-copy" @click="copyMcp">{{ $t('empty.copy') }}</el-button>
-              </div>
-            </div>
-          </div>
-<!-- 第三行：[近 7 天趋势 | 失败查询] —— 欢迎页底部的留白补真内容：
-     左边是近一周的执行量柱状图（成功/失败两段堆叠），右边把最近失败的查询列出来，
-     点一条就填进新脚本，改一改重跑 —— 比「记在脑子里再去历史里翻」省事。 -->
-<div class="empty-grid empty-extra">
-  <div class="empty-block trend-block">
-    <div class="empty-dss-head">
-      <span>{{ $t('empty.trendTitle') }}</span>
-      <span class="trend-legend">
-        <i class="lg ok"></i>{{ $t('empty.legendOk') }}
-        <i class="lg bad"></i>{{ $t('empty.legendFail') }}
-      </span>
-    </div>
-    <div class="empty-trend">
-      <div v-for="d in trendDays" :key="d.key" class="trend-col"
-           :title="$t('empty.trendDayTip', { day: d.label, n: d.count })">
-        <div class="trend-bars">
-          <div v-if="d.fails > 0" class="trend-bar bad" :style="{ height: barHeight(d.fails) }"></div>
-          <div v-if="d.count - d.fails > 0" class="trend-bar ok" :style="{ height: barHeight(d.count - d.fails) }"></div>
-        </div>
-        <span class="trend-n">{{ d.count || '' }}</span>
-        <span class="trend-label">{{ d.label }}</span>
-      </div>
-    </div>
-  </div>
-  <div class="empty-block">
-    <div class="empty-dss-head"><span>{{ $t('empty.dataTools') }}</span></div>
-    <div class="empty-acts">
-      <button class="empty-act" @click="openCompare">
-        <el-icon><Operation /></el-icon><span>{{ $t('empty.compare') }}</span>
-      </button>
-      <button class="empty-act" @click="openSync">
-        <el-icon><Switch /></el-icon><span>{{ $t('empty.sync') }}</span>
-      </button>
-      <button class="empty-act" @click="openGovernance('quality')">
-        <el-icon><Collection /></el-icon><span>{{ $t('qa.rulesTitle') }}</span>
-      </button>
-      <button class="empty-act" @click="openGovernance('analysis')">
-        <el-icon><DataAnalysis /></el-icon><span>{{ $t('qa.title') }}</span>
-      </button>
-    </div>
-  </div>
-</div>
-          </div>
-        </div>
-        <el-tabs v-else v-model="activeTab" type="border-card" closable class="dc-tabs"
-                 @tab-remove="closeTab" @tab-change="onMainTabChange">
+          <button type="button" class="action-card ai" @click="toggleAi">
+            <span class="ac-ic"><AiMark :size="24" /></span>
+            <span class="ac-body">
+              <span class="ac-title">{{ $t('empty.aiAssistant') }}</span>
+              <span class="ac-hint">{{ $t('empty.actAiHint') }}</span>
+            </span>
+            <el-icon class="ac-arrow"><ArrowRight /></el-icon>
+          </button>
+        </WelcomeBoard>
+        <el-tabs v-else v-model="activeTab" type="border-card" closable addable class="dc-tabs"
+                 @tab-remove="closeTab" @tab-change="onMainTabChange" @tab-add="newQueryTab()">
           <el-tab-pane v-for="tab in tabs" :key="tab.id" :name="tab.id" :closable="true" lazy>
             <template #label>
               <!-- 拖拽排序：el-tabs 自己不管排序，重排交给下面几个 handler 改 tabs 数组。
@@ -530,16 +441,8 @@
             <ObjectFormTab v-else-if="tab.type === 'form'" :conn="connFor(tab.connId)" :database="tab.database || currentDb"
                            :cat="tab.cat" :mode="tab.mode" :object="tab.object" @saved="onObjFormSaved"
                            @kind="tab.formKind = $event" @close="closeTab(tab.id)" />
-            <!-- AI 助手：中央工作区形态（左侧能力导航 + 大内容区），与表数据/SQL 并列为一个 Tab。
-                 切走再切回对话不丢：对话状态在 ai/panelState.js（跨卸载的模块级 store），
-                 这里 v-else-if 卸载组件也没关系 —— restoreThread 见 messages 非空会跳过恢复 -->
-            <AiPanel v-else-if="tab.type === 'ai'" mode="studio" :conn="conn" :database="currentDb"
-                     :pending="pendingAi"
-                     @insert-sql="insertSqlToActive" @panel="onAiPanelCommand" @run-plan="onRunPlan"
-                     @open-knowledge="openKnowledge"
-                     @close="closeTab(tab.id)" />
             <!-- 知识库工作台：左栏库列表 + 右栏「文档 / 召回测试 / 分段设置」 -->
-            <KnowledgeStudio v-else-if="tab.type === 'knowledge'"
+            <KnowledgeStudio v-else-if="tab.type === 'knowledge' && KNOWLEDGE_ENABLED"
                              :focus-kb-id="pendingKbFocus" @focus-done="pendingKbFocus = ''" />
             <!-- 监控工作台：关键指标卡片 + 锁等待/会话/慢查询/表空间/关键参数，支持终止会话 -->
             <MonitorPanel v-else-if="tab.type === 'monitor'" :conn-id="tab.connId" :database="tab.database" />
@@ -554,15 +457,15 @@
       </main>
 
       <!-- 把表结构存进知识库：内容由「数据字典」生成，这里只负责选目标库 -->
-      <SaveToKbDialog v-model="saveKbOpen" :content="saveKbContent"
+      <SaveToKbDialog v-if="KNOWLEDGE_ENABLED" v-model="saveKbOpen" :content="saveKbContent"
                       :default-title="saveKbTitle" :source="saveKbSource" />
 
       <!-- AI 面板 -->
       <!-- :active 只影响「何时去拉知识库清单/待办/记忆」这三笔隐藏时看不见的数据，
            面板一露出来就会补上；对话恢复、模型清单等仍在挂载时就走，行为不变 -->
-      <AiPanel ref="aiPanelRef" v-show="aiOpen" :active="aiOpen" :conn="conn" :database="currentDb" class="ai-panel"
+      <AiPanel ref="aiPanelRef" v-show="aiOpen" :active="aiOpen" :pending="pendingAi" :conn="conn" :database="currentDb" class="ai-panel"
                @insert-sql="insertSqlToActive" @close="aiOpen = false"
-               @open-knowledge="openKnowledge"
+               @resize-drag="onAiResizeDrag"
                @panel="onAiPanelCommand" @run-plan="onRunPlan" />
     </div>
 
@@ -681,7 +584,7 @@
           <ul v-show="ctxMenu.subKey === 'ai'" class="ctx-submenu">
             <!-- 带上下文提问：把这张表（含连接 / 库）写进问题并开中央 AI 页签 -->
             <li @click.stop="ctxAiInsightTable">{{ $t('menu.aiInsight') }}</li>
-            <li @click.stop="ctxSaveTableToKb">{{ $t('menu.saveTableToKb') }}</li>
+            <li v-if="KNOWLEDGE_ENABLED" @click.stop="ctxSaveTableToKb">{{ $t('menu.saveTableToKb') }}</li>
           </ul>
         </li>
         <li class="divider" />
@@ -1302,10 +1205,10 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onBeforeUnmount, watch, nextTick, defineAsyncComponent, h } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount, onActivated, onDeactivated, watch, nextTick, defineAsyncComponent, h } from 'vue'
 
 import { applyTaskSnapshot, finishExport, pickExportTarget } from '../../utils/useExportTask'
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox, ElLoading } from 'element-plus'
 import { renderMarkdown } from '../../utils/markdown'
 import { errMsg } from '../../utils/errMsg'
@@ -1315,7 +1218,7 @@ import { readSchemaCache, writeSchemaCache, removeSchemaCache, removeSchemaCache
 import { rememberConnNames, connNameOf } from '../../utils/connNames'
 import { connErrorRaw } from '../../utils/connErrors'
 // 脚本存储的读写口径（改名/删除与「脚本管理」弹窗共用，见 utils/sqlScripts.js）
-import { removeScript, renameScript, hasSameName } from '../../utils/sqlScripts'
+import { removeScript, renameScript, hasSameName, readScripts } from '../../utils/sqlScripts'
 /**
  * 模式清单的持久缓存键（与 `dbs:` / `tables:` 同一套 stale-while-revalidate 机制）。
  * 定义在顶部：预热（`prewarmRecentConnections` / `warmUpBeforeFirstClick`）与
@@ -1325,43 +1228,55 @@ const schemaCacheKeyOf = (connId, database) => 'schemas:' + connId + ':' + datab
 import { parseMySqlGrants, parseSqlServerPerms } from '../../utils/grants'
 import { getEditorSettings, uiPersistError } from '../../utils/settings'
 import { topMenuVisible } from '../../utils/topMenu'
-// 顶栏直显上限：启用的菜单超过这个数时，第 N+1 个起收进「更多」下拉
-const TOP_MENU_MAX = 6
-const topMenuPrimary = computed(() => topMenuVisible.value.slice(0, TOP_MENU_MAX))
-const topMenuOverflow = computed(() => topMenuVisible.value.slice(TOP_MENU_MAX))
-
-// ===== 顶栏菜单小屏压缩：永远单行，放不下从右往左逐项收成纯图标（v-fast-tip 快速显示文字） =====
-// 用二分而不是逐级试：逐级法每次改 class 都会让 scrollWidth/clientWidth 重排，
-// Server 2012 R2 上 WebView2 的 DWM/合成链路慢，拖窗口时连续 resize 会把主线程拖死。
+// ===== 顶栏菜单自适应：永远单行，放不下的从右往左收进「更多」下拉 =====
+// 逐级改 class 会反复重排（Server 2012 R2 的 WebView2 上拖窗口会卡），
+// 这里先一次性量出每个入口的宽度，算出能直显几个，最后一次性落到 DOM/状态。
 const topNavEl = ref(null)
+const topMenuShownCount = ref(topMenuVisible.value.length)
+const topMenuMore = computed(() => topMenuVisible.value.slice(topMenuShownCount.value))
 let topNavFitRaf = 0
 const fitTopNav = () => {
   const nav = topNavEl.value
   if (!nav || !nav.offsetParent) return
   const items = [...nav.querySelectorAll('.top-menu-item')]
   if (!items.length) return
-  const setIcon = (item, on) => {
-    if (item.classList.contains('icon-only') !== on) item.classList.toggle('icon-only', on)
+  const more = nav.querySelector('.top-nav-more')
+  // 「更多」按钮包在 el-dropdown 里，v-show 控制的是外层 wrapper；量宽度/隐藏都必须
+  // 操作 wrapper，只改按钮 style.display 时 wrapper 仍是 none → 量出 0 宽 → 多显示一项被裁掉
+  //（用户反馈的「更多被压住」就是这个原因）
+  const moreWrap = more ? (more.closest('.el-dropdown') || more) : null
+  // 量之前先把所有入口直显、隐藏「更多」：拿到每项的完整文字宽度与可用宽度
+  items.forEach((el) => { el.style.display = '' })
+  if (moreWrap) moreWrap.style.display = 'none'
+  const gap = parseFloat(getComputedStyle(nav).columnGap) || 0
+  // 宽度要把外边距算进去：.top-nav-item 带 margin-right:2px，rect.width 不含 margin，
+  // 只按 rect 求和会低估总宽，导致多显示一项被 overflow:hidden 裁掉
+  const outerW = (el) => {
+    const cs = getComputedStyle(el)
+    return el.getBoundingClientRect().width + (parseFloat(cs.marginLeft) || 0) + (parseFloat(cs.marginRight) || 0)
   }
-  const allWide = () => { items.forEach(i => setIcon(i, false)) }
-  const apply = (count) => {
-    const iconCount = Math.max(0, Math.min(items.length, count))
-    items.forEach((item, idx) => setIcon(item, idx >= items.length - iconCount))
+  const widths = items.map(outerW)
+  const avail = nav.clientWidth
+  const total = widths.reduce((a, b) => a + b, 0) + gap * Math.max(0, widths.length - 1)
+  let count = items.length
+  if (total > avail + 1) {
+    // 放不下：先显示「更多」量出真实宽度，再从右往左把放不下的收进去
+    if (moreWrap) moreWrap.style.display = ''
+    const moreW = more ? outerW(more) : 0
+    const limit = avail - (more ? moreW + gap : 0)
+    let used = 0
+    count = 0
+    for (let i = 0; i < widths.length; i++) {
+      const add = widths[i] + (i === 0 ? 0 : gap)
+      if (used + add > limit + 1) break
+      used += add
+      count++
+    }
   }
-  const fits = (count) => {
-    apply(count)
-    return nav.scrollWidth <= nav.clientWidth + 1
-  }
-  allWide()
-  if (fits(0)) return
-  let lo = 0
-  let hi = items.length
-  while (lo < hi) {
-    const mid = Math.ceil((lo + hi) / 2)
-    if (fits(mid)) hi = mid - 1
-    else lo = mid
-  }
-  apply(lo)
+  // 一次性落到最终显示状态（与模板 v-show / v-if 的绑定保持一致，随后 ref 更新不会闪）
+  items.forEach((el, i) => { el.style.display = i < count ? '' : 'none' })
+  if (moreWrap) moreWrap.style.display = count < items.length ? '' : 'none'
+  topMenuShownCount.value = count
 }
 const onTopNavResize = () => {
   if (topNavFitRaf) return
@@ -1378,6 +1293,24 @@ const onUiPersistFailed = (ev) => {
   uiPersistWarnAt.set(key, now)
   ElMessage.warning(t('mv.uiPersistFailed', { detail }))
 }
+// 从平台页顶部全局图标跳转过来（/main?open=knowledge|tasks|update）时执行对应入口。
+// keep-alive 缓存后再次激活不会再走 onMounted，所以 onActivated 也会调；lastRouteOpen 防重复执行。
+let lastRouteOpen = ''
+const handleRouteOpen = () => {
+  if (route.path !== '/main') return
+  const open = String(route.query.open || '')
+  if (!open) { lastRouteOpen = ''; return }
+  if (open === lastRouteOpen) return
+  lastRouteOpen = open
+  if (open === 'knowledge') openKnowledge()
+  else if (open === 'newConn') openNewConn('')
+  else if (open === 'tasks') {
+    bgCenterMode.value = 'history'
+    bgCenterOpen.value = true
+    refreshBgStatus()
+  } else if (open === 'update') checkUpdate()
+  else if (open === 'aiSettings') openSettings('ai')
+}
 onMounted(() => {
   window.addEventListener('resize', onTopNavResize)
   window.addEventListener('dbmind-ui-persist-failed', onUiPersistFailed)
@@ -1385,20 +1318,52 @@ onMounted(() => {
   if (uiPersistError.value) onUiPersistFailed({ detail: uiPersistError.value })
   // 字体就绪后菜单文字宽度会变（首帧回退字体窄），重新量一次，否则溢出残留到手动刷新
   if (document.fonts?.ready) document.fonts.ready.then(() => onTopNavResize()).catch(() => {})
+  nextTick(onTopNavResize)
+  handleRouteOpen()
 })
 onBeforeUnmount(() => {
   window.removeEventListener('resize', onTopNavResize)
   window.removeEventListener('dbmind-ui-persist-failed', onUiPersistFailed)
   if (topNavFitRaf) cancelAnimationFrame(topNavFitRaf)
 })
-// 菜单配置 / 语言切换会改条目数量与文字宽度，重新量一次
-watch([topMenuPrimary, () => locale.value], () => nextTick(onTopNavResize))
+// 菜单配置 / 语言切换会改条目数量与文字宽度，先恢复全部直显再重新量一次
+watch([topMenuVisible, () => locale.value], () => {
+  topMenuShownCount.value = topMenuVisible.value.length
+  nextTick(onTopNavResize)
+})
+// ===== 顶栏右侧：主题 / 语言快速切换（与平台 / 接口测试工作区共享同一套实现口径） =====
+/** 主题模式：system / light / dark，点一次按这个顺序循环 */
+const themeMode = ref(getThemeSettings().mode)
+const resolvedTheme = ref(resolveTheme(themeMode.value))
+const offResolvedTheme = onResolvedThemeChange((v) => {
+  resolvedTheme.value = v
+  themeMode.value = getThemeSettings().mode
+})
+onBeforeUnmount(offResolvedTheme)
+const themeIcon = computed(() => (resolvedTheme.value === 'dark' ? 'theme-night' : 'theme-day'))
+const langIcon = computed(() => (locale.value === 'en-US' ? 'lang-en' : 'lang-zh'))
+const themeTip = computed(() => {
+  void locale.value
+  const mode = themeMode.value
+  return t(mode === 'dark' ? 'nav.themeDark' : mode === 'light' ? 'nav.themeLight' : 'nav.themeSystem')
+})
+const cycleTheme = () => {
+  const order = ['system', 'light', 'dark']
+  const next = order[(order.indexOf(themeMode.value) + 1) % order.length]
+  themeMode.value = saveThemeSettings({ mode: next }).mode
+  applyTheme(themeMode.value)
+}
+const langTip = computed(() => t('nav.switchLang'))
+const toggleLocale = () => setLocale(locale.value === 'en-US' ? 'zh-CN' : 'en-US')
+
 import { Reading, Delete as ElDelete } from '@element-plus/icons-vue'
 import AiMark from '../../common/AiMark.vue'
 // 顶栏右侧那组图标的统一出口（SVG + currentColor，深浅主题同一套资源）
 import NavIcon from '../../common/NavIcon.vue'
-import { getThemeSettings, saveThemeSettings, applyTheme, resolveTheme, getResolvedTheme, onResolvedThemeChange } from '../../utils/theme'
+import WorkspaceNav from '../platform/WorkspaceNav.vue'
+import WelcomeBoard from '../platform/WelcomeBoard.vue'
 import { locale, setLocale } from '../../utils/i18n'
+import { getThemeSettings, saveThemeSettings, applyTheme, resolveTheme, onResolvedThemeChange } from '../../utils/theme'
 import fastTip from '../../utils/fastTip'
 // 模板里的 v-fast-tip（顶栏菜单收成图标后的快速悬浮提示，120ms）
 const vFastTip = fastTip
@@ -1412,7 +1377,7 @@ import { openExternal } from '../../utils/externalLinks'
 import { bgTasks, addBgTask, removeBgTask, clearBgTasks, setBgTaskStatus, ensureBgTasksStore } from '../sync/backgroundTasks'
 // 后台任务的类型分派（状态 / 取消 / 文案 / 能否就地还原）：一处 switch，别再在界面里写第二份
 import { bgKindKey, bgKindClassOf, bgKindStopMsg, bgKindRunningKey, bgTaskStatus, bgTaskCancel, bgIsTerminal, bgInlineResumable } from '../sync/bgTaskApi'
-import { Coin, Setting, SetUp, Plus, Folder, FolderAdd, Grid, View, Mouse, Switch, Promotion, Search, Operation, BellFilled, Timer, DocumentRemove, Document, DocumentCopy, Download, Upload, ArrowRight, ArrowLeft, ArrowUp, Expand, Fold, Edit, Delete, Connection, FolderOpened, CopyDocument, EditPen, Cpu, CircleClose, Close, SwitchButton, Loading, User, UserFilled, CollectionTag, Collection, ArrowDown, DataAnalysis, Monitor, Stopwatch, VideoPlay, MagicStick } from '@element-plus/icons-vue'
+import { Coin, Setting, SetUp, Plus, Folder, FolderAdd, Grid, View, Mouse, Switch, Promotion, Search, Operation, BellFilled, Timer, DocumentRemove, Document, DocumentCopy, Download, Upload, ArrowRight, ArrowLeft, ArrowUp, Edit, Delete, Connection, FolderOpened, CopyDocument, EditPen, Cpu, CircleClose, Close, SwitchButton, Loading, User, UserFilled, CollectionTag, Collection, ArrowDown, DataAnalysis, Monitor, Stopwatch, VideoPlay, MagicStick, Fold } from '@element-plus/icons-vue'
 import { listConnections, listCatalogs, listDatabases, listSchemas, listTables, listColumns, listIndexes, getTableCounts, disconnectSessions, disconnectDatabase, noSqlDatabases, noSqlCollections, noSqlDeleteCollection, listProcedures, listTriggers, listEvents, listUsers, getUserInfo, userAction, getTableDdl, getObjectInfo, exportData, exportStart, exportTask, exportCancel, testConnectionById, deleteConnection, tableAction, getFeatures, alterTable, executeSql, copyConnection, saveConnection, aiNl2sql, aiExplain, aiInsight, aiDataDict, listHistory, clearHistory } from '../../api'
 import TaskProgressDialog from '../../common/TaskProgressDialog.vue'
 // 任务状态查询/取消已全部按 kind 分派到 modules/sync/bgTaskApi.js，这里只留设置读取
@@ -1916,7 +1881,6 @@ const ObjectListView = defineAsyncComponent(() => import('./ObjectListView.vue')
 const PluginCenter = defineAsyncComponent(() => import('../settings/PluginCenter.vue'))  // 插件中心（顶栏「更多」→ 弹窗）
 
 const route = useRoute()
-const router = useRouter()
 const conn = ref(null)
 const allConnections = ref([])
 // 按 tab 归属的连接 ID 解析连接对象；找不到时回退到当前选中连接。
@@ -2040,6 +2004,9 @@ const openTab = (tab) => {
 // ===== 知识库工作台（顶部导航入口）=====
 // 团队资料是全局资源、与「当前连接」无关：点入口打开页签，已经开着就直接切过去，
 // 不重复开第二个（两个知识库页签会各自维护状态，容易让人分不清在改哪个）。
+// 资料库（知识库）入口暂时隐藏：顶栏图标、常驻页签、右键「存入知识库」一并关掉。
+// 后端 /api/ai/kb/* 仍保留，后续要恢复把这里改回 true 即可。
+const KNOWLEDGE_ENABLED = false
 const KNOWLEDGE_TAB_ID = 'knowledge:studio'
 const knowledgeOpen = computed(() => {
   const t = tabs.value.find(x => x.id === activeTab.value)
@@ -2048,6 +2015,7 @@ const knowledgeOpen = computed(() => {
 /** 待聚焦的知识库：从别处跳过来时带到工作台，让它选中对应那个库（用掉后清空） */
 const pendingKbFocus = ref('')
 const openKnowledge = (kbId) => {
+  if (!KNOWLEDGE_ENABLED) return
   if (kbId) pendingKbFocus.value = String(kbId)
   if (tabs.value.some(t => t.id === KNOWLEDGE_TAB_ID)) {
     activeTab.value = KNOWLEDGE_TAB_ID
@@ -2260,7 +2228,7 @@ onMounted(() => {
 })
 onBeforeUnmount(() => { if (offWinMax) offWinMax(); if (offMacFs) offMacFs() })
 
-const aiOpen = ref(false)
+const aiOpen = ref(true)
 /**
  * 交给**中央 AI 工作区页签**的「待填入问题」载荷（`{ seq, text }`）。
  * 对象树右键「发送到 AI」用它把上下文送进面板 —— 走页签而不是右侧窄面板：
@@ -2277,6 +2245,34 @@ const aiPanelRef = ref(null)
  */
 const treeWidth = ref(360)
 const sidebarHidden = ref(false)
+// 因把右侧 AI 面板往左拖宽而自动收起左侧树时置真；面板关闭或往回拖时还原
+const sidebarAutoHidden = ref(false)
+const toggleSidebar = () => {
+  sidebarAutoHidden.value = false
+  sidebarHidden.value = !sidebarHidden.value
+}
+const collapseSidebar = () => {
+  sidebarAutoHidden.value = false
+  sidebarHidden.value = true
+}
+const onAiResizeDrag = (dx) => {
+  // 与服务器工作区一致：向左拖（面板变宽）收起左侧树，向右拖回时再展开
+  if (dx < 0) {
+    if (!sidebarHidden.value) {
+      sidebarHidden.value = true
+      sidebarAutoHidden.value = true
+    }
+  } else if (dx > 0 && sidebarAutoHidden.value) {
+    sidebarHidden.value = false
+    sidebarAutoHidden.value = false
+  }
+}
+watch(aiOpen, (open) => {
+  if (!open && sidebarAutoHidden.value) {
+    sidebarHidden.value = false
+    sidebarAutoHidden.value = false
+  }
+})
 
 // ===== 顶栏菜单：显示哪些 + 顺序，在「设置 → 通用」里配置（utils/topMenu.js 共享状态）=====
 const topMenuRun = (id) => {
@@ -2771,28 +2767,7 @@ onBeforeUnmount(() => window.removeEventListener('dc-open-conn', onOpenConnEvent
 // 通用任务详情窗的 500ms 轮询：组件没了必须停，否则定时器会一直打后端
 onBeforeUnmount(stopBgDetailPoll)
 
-// ===== 顶栏右侧：主题 / 语言 快速切换（原来只有知识库 / AI / 设置三枚）=====
-/** 主题模式：system / light / dark，点一次按这个顺序循环 */
-const themeMode = ref(getThemeSettings().mode)
-/**
- * 解析后的**实际外观**（light / dark）：system 档跟随系统，所以不能只看 themeMode。
- * theme.js 在 applyTheme 里广播变化，这里跟着换图标（浅色→太阳，深色→月亮）。
- */
-const resolvedTheme = ref(resolveTheme(themeMode.value))
-const offResolvedTheme = onResolvedThemeChange((v) => { resolvedTheme.value = v })
-onBeforeUnmount(offResolvedTheme)
-const themeIcon = computed(() => (resolvedTheme.value === 'dark' ? 'theme-night' : 'theme-day'))
-const langIcon = computed(() => (locale.value === 'en-US' ? 'lang-en' : 'lang-zh'))
-
-const themeTip = computed(() => t(themeMode.value === 'dark' ? 'nav.themeDark' : themeMode.value === 'light' ? 'nav.themeLight' : 'nav.themeSystem'))
-const cycleTheme = () => {
-  const order = ['system', 'light', 'dark']
-  const next = order[(order.indexOf(themeMode.value) + 1) % order.length]
-  themeMode.value = saveThemeSettings({ mode: next }).mode
-  applyTheme(themeMode.value)
-}
-const langTip = computed(() => t('nav.switchLang'))
-const toggleLocale = () => setLocale(locale.value === 'en-US' ? 'zh-CN' : 'en-US')
+// ===== 顶栏右侧：主题 / 语言快速切换已统一收进「设置」弹窗（全局 → 通用）=====
 const governanceOpen = ref(false)
 /** 治理弹窗要定位到的页签：sensitive / capacity / quality / analysis（AI 助手的面板命令会改它） */
 const governanceTab = ref('sensitive')
@@ -2807,8 +2782,8 @@ const GOVERNANCE_AUTORUN_TABS = ['sensitive', 'capacity']
 // 口径与右上角「知识库图标跟随页签」一致：页签型功能看 activeTab.type，面板型看弹窗开关。
 // 只改颜色与底纹、**不改字重** —— 顶栏放不放得下由 fitTopNav 按实测宽度收口，字重一变宽度就跳。
 const activeTabType = computed(() => tabs.value.find(x => x.id === activeTab.value)?.type || '')
-/** AI 有两种形态：右侧窄面板 / 中央工作区页签，两种开着都算「在 AI 里」 */
-const aiActive = computed(() => aiOpen.value || activeTabType.value === 'ai')
+/** 顶栏 AI 图标：开着右侧面板时点亮 */
+const aiActive = computed(() => aiOpen.value)
 const topMenuActive = computed(() => {
   if (scriptsOpen.value) return 'scripts'
   if (syncDialogOpen.value) return 'sync'
@@ -2881,10 +2856,9 @@ const dbsByConn = ref({})        // connId -> 数据库列表（展开时缓存�
 const catalogsByConn = ref({})
 const currentDbByConn = ref({})  // connId -> 上次选中的当前库
 // 与「当前连接」无关的全局工作区：页签只认自己的 ×，切连接、删连接都不会消失。
-const GLOBAL_TABS = [
-  { id: 'ai:studio', type: 'ai', label: t('sqlq.aiAssistant') },
-  { id: 'knowledge:studio', type: 'knowledge', label: t('mv.knowledge') },
-]
+const GLOBAL_TABS = KNOWLEDGE_ENABLED
+  ? [{ id: 'knowledge:studio', type: 'knowledge', label: t('mv.knowledge') }]
+  : []
 const isGlobalTab = (t) => !!t && GLOBAL_TABS.some(g => g.type === t.type)
 /** 常驻页签的开关与位置（全局共享，key = 页签 id） */
 const globalTabState = ref({})
@@ -2984,7 +2958,12 @@ const restoreSession = () => {
     const raw = sessionStorage.getItem(SESSION_KEY)
     if (!raw) return
     const d = JSON.parse(raw)
-    if (d.globalTabState) globalTabState.value = d.globalTabState
+    if (d.globalTabState) {
+      const gs = { ...d.globalTabState }
+      delete gs['ai:studio']
+      if (!KNOWLEDGE_ENABLED) delete gs['knowledge:studio']
+      globalTabState.value = gs
+    }
     // 旧快照里可能还带着 `dbsByConn` —— **故意不恢复**：那是服务端状态，
     // 跨页面加载复用会让一份过期的库列表永远生效（见 saveConnState 的注释）。
     // 展开连接时按需重新拉取，拿到的一定是现状。
@@ -3003,7 +2982,9 @@ const restoreSession = () => {
     // 而保存又是「以表单为准」的 —— 中间在库里新增的权限会被静默撤掉。
     // （实测踩到：root@% 的 GRANT OPTION 刷新后显示成未勾，实际它有。）
     // 「新建用户」没有这个风险（权限区本来就是空的），照旧恢复。
-    tabs.value = tabs.value.filter(t => !(t && t.type === 'user-form' && t.mode === 'edit'))
+    // 旧快照里的 AI 助手页签（`ai:studio`）也一并丢弃：AI 助手已改成右侧面板，不再占页签。
+    tabs.value = tabs.value.filter(t => t && t.type !== 'ai' && !(t.type === 'user-form' && t.mode === 'edit')
+      && (KNOWLEDGE_ENABLED || t.type !== 'knowledge'))
     if (!tabs.value.some(t => t.id === activeTab.value)) activeTab.value = tabs.value[0]?.id || ''
     // 桌面版 / 新开窗口时 sessionStorage 的 dbmind.currentConnId 是空的 ——
     // 不补一个的话，页签恢复进内存了却没有连接去承载它，界面上依旧什么都没有。
@@ -4104,8 +4085,7 @@ const sendNodeToAi = async (data) => {
     if (dbChanged) setCurrentDb(db)
     if (connChanged || dbChanged) await refreshAllTables()
   }
-  // ② 开的是**中央工作区页签**（`ai:studio`），不是右侧窄面板：
-  //    「分析这张表 / 这个库」是要一块大地方看结果的场景；右侧窄栏留给 Ctrl/⌘+K 的"边看数据边问"。
+  // ② 开的是**右侧 AI 面板**（不再占中央工作区页签），并带上右键对象的表名做上下文标签。
   //    seq 自增 → 同一张表连点两次也会重新填一次（只比文本的话第二次不响应）。
   // `table` 一并带过去：面板的上下文标签会显示到「表」这一级
   // （只到库的话，面板写着 dify、问题里说的却是 dify.orders，等于又缺一层）
@@ -4540,13 +4520,8 @@ const onConnSaved = async (savedConn) => {
 // ====== 环境分组 / 树构建 ======
 // （PREDEF_ENVS / ENV_ORDER_BASE / envLabel / envColor / envShort / envTitle 已统一收敛到 src/utils/envs.js）
 
-// 读取某连接某库下保存的脚本（localStorage，按连接+库隔离）
-const getDbScripts = (connId, db) => {
-  try {
-    const raw = localStorage.getItem(`dc_scripts:${connId}:${db}`)
-    return raw ? JSON.parse(raw) : []
-  } catch { return [] }
-}
+// 读取某连接某库下保存的脚本（真身在 app_settings，见 utils/sqlScripts.js）
+const getDbScripts = (connId, db) => readScripts(connId, db)
 
 // 连接失败统一弹窗（selectConn 校验失败 / 树连接节点懒加载失败共用，避免 selectConn 已弹过后重复打扰）
 // 与「无法加载」保持同一套关闭方式：右上角 X + 「知道了」
@@ -6536,6 +6511,8 @@ const newQueryTab = (opts = {}) => {
 // ===== Ctrl/⌘ + K：唤起统一的 AI 助手入口（并直接切到「指令」页签）=====
 // 命令面板的能力已整合进 AI 助手，界面只保留 AI 助手这一个入口
 const onGlobalKey = (e) => {
+  // keep-alive 缓存后 MainView 在平台页仍挂载着，快捷键只在数据库页生效
+  if (route.path !== '/main') return
   // Esc：退出多选（多选状态下最顺手的"取消"）
   if (e.key === 'Escape' && multiSel.value.length) {
     clearMultiSelect()
@@ -7014,28 +6991,10 @@ const onTabsStripDragLeave = (e) => {
 }
 
 /**
- * 顶部「AI 助手」：打开中央工作区形态（与「表数据 / SQL 查询」并列的 Tab）。
- * 侧栏形态（Ctrl/⌘+K）保留用于「边看数据边问」，两者共用同一个 AiPanel 组件。
+ * 顶部「AI 助手」：打开右侧窄面板（不再开中央工作区页签）。
  */
 const toggleAi = () => {
-  openTab({ id: 'ai:studio', type: 'ai', label: t('empty.aiAssistant') })
-}
-
-/**
- * 启动即摆出「AI 助手」页签（用户要求：每次打开软件都能直接看到它）。
- * 只补不抢：刷新恢复出来的页签仍是原来那个活动页签，AI 助手只是挂在那儿；
- * 全新启动（一张页签都没有）时它自然成为当前页签。已经开着就不重复插。
- */
-const ensureAiStudioTab = () => {
-  const id = 'ai:studio'
-  if (!tabs.value.some(t => t.id === id)) {
-    tabs.value.push({ id, type: 'ai', label: t('empty.aiAssistant') })
-    globalTabState.value = {
-      ...globalTabState.value,
-      [id]: { open: true, index: tabs.value.length - 1 }
-    }
-  }
-  if (!activeTab.value) activeTab.value = id
+  aiOpen.value = true
 }
 
 /**
@@ -9358,7 +9317,10 @@ onMounted(async () => {
   // ⚠️ 必须**自己包一层 try/catch**：这里失败（记忆里的连接已经连不上是最常见的）以前会
   // 直接把整个 onMounted 打断 —— 后面的初始化全都不执行，而且一点痕迹都没有。
   // 实测踩到：末尾那句「静默预热」的 setTimeout 因此从未注册，预热等于没做。
-  const memId = sessionStorage.getItem('dbmind.currentConnId')
+  const storedId = sessionStorage.getItem('dbmind.currentConnId') || ''
+  const routeConnId = String(route.query.id || '')
+  const routeConn = routeConnId ? allConnections.value.find(x => String(x.id) === routeConnId) : null
+  const memId = routeConn ? String(routeConn.id) : storedId
   if (memId) {
     const c = allConnections.value.find(x => String(x.id) === String(memId))
     if (c) {
@@ -9377,8 +9339,6 @@ onMounted(async () => {
       if (!tabs.value.some(t => t.id === g.id)) tabs.value.push({ ...g })
     }
   }
-  // 每次启动都摆出「AI 助手」页签：新开软件直接进 AI，刷新时只补不抢焦点
-  ensureAiStudioTab()
   // 静默预热（不 await）：延迟 2.5 秒再发，避开首屏渲染最忙的那一下。
   // 这一步让"用户手动点开第一条连接"从 5~10 秒变成 ~250ms —— 上面那条自动展开
   // 走的是同一条路，所以它仍要等一次冷启动（那本来就是"第一次"，绕不过去）。
@@ -9421,6 +9381,16 @@ onBeforeUnmount(() => {
   if (dangerShowTimer) { clearTimeout(dangerShowTimer); dangerShowTimer = null }
   if (dlTimer) { clearInterval(dlTimer); dlTimer = null }
   if (filterTimer) { clearTimeout(filterTimer); filterTimer = null }
+})
+
+// keep-alive：离开数据库页只是停用，回到数据库页时原页签/编辑器/树展开等状态原样保留。
+// 从平台页顶部图标带着 ?open=... 再进来时由 onActivated 补执行入口；停用期间清掉防重标记。
+onActivated(() => {
+  handleRouteOpen()
+  nextTick(onTopNavResize)
+})
+onDeactivated(() => {
+  lastRouteOpen = ''
 })
 
 // 监听 URL id 变化（如外部链接跳转）
@@ -9503,6 +9473,25 @@ const connTypeSummary = computed(() =>
    currentColor，尺寸由组件里的 `--dc-nav-icon` 决定（与「设置 → 界面尺寸 → 顶栏右侧图标」
    同一个变量）。别在这里再加 width/height —— 两处尺寸规则迟早打架。 */
 .top-nav { display: flex; align-items: center; gap: 6px; min-width: 0; }
+/* 数据库功能区与前面的工作区导航之间加一条竖线分隔；功能区吃满剩余宽度，
+   放不下时由 fitTopNav 从右往左把菜单项收成纯图标（文字隐藏、v-fast-tip 提示） */
+.top-menu-sep { width: 1px; height: 18px; flex: 0 0 auto; margin: 0 4px; background: var(--dc-border); }
+.top-menu-group { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 2px; overflow: hidden; }
+.top-nav-item.top-menu-item,
+.top-nav-item.top-nav-more { border: none; background: transparent; font-family: inherit; }
+/* 右侧图标组与平台页 GlobalTopActions 对齐：通用 .top-nav-item 带 2px 右外边距，
+   会让每枚图标 spacing 变成 14px、整组比平台宽 14px，切工作区时按钮位置会跳 */
+/* 右侧图标组与左侧菜单之间留出明确空白，不要贴在一起（用户反馈「更多」贴着星星图标）；
+   同时禁止被压缩，避免窄屏下图标被挤变形 */
+.top-nav-right .top-nav-item.top-icon-btn { margin-right: 0; height: 30px; min-height: 30px; }
+.topbar .top-nav-right { padding-left: 14px; flex-shrink: 0; }
+/* 窄屏：右侧图标组间距收紧、顶栏各组更紧凑（配合 WorkspaceNav 的纯图标收窄），
+   保证功能菜单的「更多」始终完整可见、有空白与图标组分隔 */
+@media (max-width: 1160px) {
+  .topbar .top-nav { gap: 4px; }
+  .topbar .top-menu-sep { margin: 0 2px; }
+  .topbar .top-nav-right { gap: 6px; padding-left: 10px; }
+}
 .top-nav-item {
   display: inline-flex; align-items: center; gap: 5px;
   flex-shrink: 0;
@@ -9520,7 +9509,7 @@ const connTypeSummary = computed(() =>
   user-select: none;
 }
 .top-nav-item:hover { background: var(--dc-primary-wash); color: var(--dc-text-strong); }
-.top-nav-item.dc-top-active { color: var(--dc-primary); font-weight: 600; }
+.top-nav-item.dc-top-active { color: var(--dc-primary); background: var(--dc-primary-wash); font-weight: 600; }
 /* 当前停留的功能入口（脚本管理 / 数据传输 / 用户管理……）：颜色 + 底纹点亮。
    **不加 font-weight** —— 顶栏放不放得下由 fitTopNav 按实测宽度收口，字重一变宽度就跳，
    会连带把「更多」菜单的折叠位置也抖一下。 */
@@ -9790,8 +9779,17 @@ const connTypeSummary = computed(() =>
 .tab-ctx-menu .ctx-item .el-icon { font-size: 14px; }
 .tab-ctx-menu .divider { height: 1px; background: var(--dc-border); margin: 4px 6px; }
 .dc-tabs { flex: 1; min-height: 0; display: flex !important; flex-direction: column; border: none; }
-.dc-tabs :deep(.el-tabs__header) { margin: 0; background: var(--dc-bg-input); padding: 0; border: none; border-left: 1px solid var(--dc-border); }
-.dc-tabs :deep(.el-tabs__nav-wrap) { margin-bottom: 0; }
+.dc-tabs :deep(.el-tabs__header) { margin: 0; height: 35px; box-sizing: border-box; background: var(--dc-bg-input); padding: 0; border: none; border-left: 1px solid var(--dc-border); border-bottom: 1px solid var(--dc-border); justify-content: flex-start; }
+/* 「+」新建查询紧贴最后一个页签（与服务器页签栏一致），不推到最右；
+   nav-wrap 按内容宽收缩、页签多时自身横向滚动，留出 36px 给「+」。 */
+.dc-tabs :deep(.el-tabs__nav-wrap) { margin-bottom: 0; flex: 0 1 auto; min-width: 0; }
+.dc-tabs :deep(.el-tabs__new-tab) {
+  width: 36px; height: 34px; margin: 0; border: none; border-radius: 0;
+  background: transparent; color: var(--dc-text-dim); flex-shrink: 0;
+  transition: color .15s, background .15s;
+}
+.dc-tabs :deep(.el-tabs__new-tab:hover) { color: var(--dc-primary); background: var(--dc-bg-hover); }
+.dc-tabs :deep(.el-tabs__new-tab .is-icon-plus) { font-size: 15px; transform: none; }
 .dc-tabs :deep(.el-tabs__nav-prev),
 .dc-tabs :deep(.el-tabs__nav-next) {
   top: 0;
@@ -9829,7 +9827,7 @@ const connTypeSummary = computed(() =>
    （起点→prev、终点→next，随滚动实时切换），直接借这个类隐藏，无需自建监听 */
 .dc-tabs :deep(.el-tabs__nav-prev.is-disabled),
 .dc-tabs :deep(.el-tabs__nav-next.is-disabled) { display: none; }
-.dc-tabs :deep(.el-tabs__nav-wrap::after) { background-color: var(--dc-border); height: 1px; }
+.dc-tabs :deep(.el-tabs__nav-wrap::after) { display: none; }
 .dc-tabs :deep(.el-tabs__item) {
   border: none !important;
   border-radius: 0 !important;
@@ -10370,26 +10368,6 @@ const connTypeSummary = computed(() =>
 </style>
 
 <style>
-/* 「更多」下拉里当前停留的那一项：图标与文字点亮。
-   dropdown 是 teleport 到 body 的（不带本组件作用域属性），只能写在全局块里。 */
-.el-dropdown-menu__item.is-current { color: var(--dc-primary); }
-.el-dropdown-menu__item.is-current .el-icon,
-.el-dropdown-menu__item.is-current .nav-ic { color: var(--dc-primary); }
-
-/* 「更多」下拉四项的图标对齐：任务中心用自绘 nav-ic（display:block 的 mask <i>），
-   其余三项是 Element 线性 SVG（el-icon 的 font-size 体系）。两者盒模型不同 ——
-   nav-ic 默认吃 --dc-nav-icon(16px)，比旁边的 14px 线性图标大一号、基线也不齐。
-   这里把下拉里的 nav-ic 按 1em 走、与 el-icon 同盒模型，四项尺寸与垂直位置就一致了。 */
-.el-dropdown-menu__item .more-item-icon { display: inline-flex; align-items: center; justify-content: center; }
-.el-dropdown-menu__item .more-item-icon .nav-ic {
-  display: block; width: 1em; height: 1em; font-size: inherit;
-  /* nav-ic 嵌在 el-icon 里会继承到 Element 的 margin-right:5px，
-     flex 居中时整块右移 2.5px —— 第一项比其余三项明显偏左（实测 x=258.5 vs 261）。
-     这里把 margin 清零，四个图标盒的 x 才完全一致。 */
-  margin: 0 !important;
-  vertical-align: middle;
-}
-
 /* 在线更新流程里的消息框，两个共用（customClass: upd-box）：
    更新前的确认框，以及更新成功后的提示框。
    **必须放在全局块**：消息框是 Element 用 JS 创建再 teleport 到 body 的 —— 它不带本组件的
@@ -10409,9 +10387,7 @@ const connTypeSummary = computed(() =>
 }
 .upd-box .el-message-box__btns .el-button + .el-button { margin-left: 10px; }
 
-/* 顶栏「数据」下拉菜单（teleport 到 body，需全局样式） */
-.dc-top-menu { min-width: 160px; }
-.dc-top-menu .el-dropdown-menu__item { min-height: 36px; }
+/* 顶栏「更多」下拉菜单（teleport 到 body，需全局样式见 index.css .dc-top-menu） */
 .dc-conn-error-box {
   width: 720px !important;
   max-width: 92vw !important;

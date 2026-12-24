@@ -1,9 +1,9 @@
-//! 提示词模板：内置 21 个，用户可在 `<home>/prompts/` 里覆盖。
+//! 提示词模板：内置 12 个，用户可在 `<home>/prompts/` 里覆盖。
 //!
 //! ## 文案：能省的字符都省，**输出契约一个字不动**
 //!
 //! 提示词就是这套 AI 功能的「业务逻辑」：`sql.fix` 约定输出「错误原因：/修复SQL：」两行、
-//! `command.parse` 要求严格 JSON、`kb.*` 系列要求特定 JSON 字段 —— 前端是**按这些约定解析**的。
+//! `command.parse` 要求严格 JSON —— 前端是**按这些约定解析**的。
 //! 所以压缩的边界很清楚：
 //!
 //! - **能压**：客套话、复述、同一条规则在两处各写一遍、以及「第 1 条」这类排版开销；
@@ -76,35 +76,18 @@ const BUILTIN: &[(&str, &str)] = &[
         "command.parse.user",
         include_str!("../../../prompts/command.parse.user.md"),
     ),
-    (
-        "kb.inspect.system",
-        include_str!("../../../prompts/kb.inspect.system.md"),
-    ),
-    (
-        "kb.inspect.user",
-        include_str!("../../../prompts/kb.inspect.user.md"),
-    ),
-    (
-        "kb.polish.system",
-        include_str!("../../../prompts/kb.polish.system.md"),
-    ),
-    (
-        "kb.polish.user",
-        include_str!("../../../prompts/kb.polish.user.md"),
-    ),
-    (
-        "kb.plan.system",
-        include_str!("../../../prompts/kb.plan.system.md"),
-    ),
-    ("kb.plan.user", include_str!("../../../prompts/kb.plan.user.md")),
-    (
-        "kb.outline.system",
-        include_str!("../../../prompts/kb.outline.system.md"),
-    ),
-    (
-        "kb.outline.user",
-        include_str!("../../../prompts/kb.outline.user.md"),
-    ),
+];
+
+/// 已下线的内置模板（知识库相关提示词）：启动时清理老用户目录里的旧文件并移除清单记录。
+const REMOVED: &[&str] = &[
+    "kb.inspect.system",
+    "kb.inspect.user",
+    "kb.polish.system",
+    "kb.polish.user",
+    "kb.plan.system",
+    "kb.plan.user",
+    "kb.outline.system",
+    "kb.outline.user",
 ];
 
 fn user_dir() -> PathBuf {
@@ -115,6 +98,13 @@ fn user_dir() -> PathBuf {
 pub(crate) fn release_defaults() -> XResult<PathBuf> {
     let dir = user_dir();
     dbmind_core::paths::ensure_dir(&dir)?;
+    // 已删除的知识库提示词：老版本释放到用户目录的副本一并清掉，避免残留误导
+    let mut manifest = read_manifest(&dir);
+    for id in REMOVED {
+        let _ = std::fs::remove_file(dir.join(format!("{id}.md")));
+        manifest.remove(*id);
+    }
+    write_manifest(&dir, &manifest);
     let upgraded = release_into(&dir)?;
     if upgraded > 0 {
         tracing::info!(upgraded, "提示词模板已升级到内置新版（用户自定义的模板不动）");

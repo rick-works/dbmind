@@ -19,6 +19,10 @@ const makeState = () => ({
   messages: [],
   /** 服务端会话 id（自由对话） */
   chatThreadId: '',
+  /** 更早对话的压缩摘要（上下文接近窗口上限时自动生成，随请求带给后端） */
+  summary: '',
+  /** 摘要覆盖范围：{ upToMsgId, count, at }；重开记录时按 upToMsgId 标记已压缩消息 */
+  summaryMeta: null,
   /** 问数对话的本地记录 id（追问并进同一条「记录」） */
   askThreadId: '',
   /**

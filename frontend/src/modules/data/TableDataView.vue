@@ -389,6 +389,7 @@ import { getQuerySettings } from '../../utils/settings'
 import { useShortcutScope } from '../../utils/useShortcuts'
 import { useExcelSelection } from '../../utils/excelSelection'
 import { columnAlignClasses } from '../../utils/cellAlign'
+import { readBackendSetting, writeBackendSetting, writeBackendSettingNow } from '../../utils/backendPrefs'
 import SortGlyph from '../../common/SortGlyph.vue'
 import SortChip from '../../common/SortChip.vue'
 // 多列排序（直接点表头箭头即追加）：状态变更与序号由公共工具给出，三张网格同一套口径
@@ -2372,41 +2373,65 @@ const colWidths = ref({})
 // 旧版本下保存的窄列宽会让新表头截断（真机：表头全是 ord…/sale…，右侧却留白）。
 // 升 v2 让旧存档一次性作废，自动测量（保证表头完整）重新接管；此后用户拖过的宽度照常记住。
 const colWidthStoreKey = () => 'xplore.colw:v2:' + [props.conn?.id || '', props.database || '', props.table || ''].join('|')
+const colWidthBackendKey = (key) => 'data.colw:' + key
+const colTouchedKeys = new Set()
+
+const applySavedColWidths = (saved) => {
+  if (!saved || typeof saved !== 'object') return
+  const next = { ...colWidths.value }
+  const manual = new Set(manualCols.value)
+  for (const [col, w] of Object.entries(saved)) {
+    const n = Number(w)
+    if (!Number.isFinite(n) || n <= 0) continue
+    // 自愈下限：旧存档可能是在旧表头预算下保存的窄宽度，直接用会让表头截断
+    // （真机：表头全是 ord…/sale…，右侧却留白）—— 至少抬到「表头完整显示」所需宽度
+    //（canvas 按粗体实测 + 非文字预算）。表头完整优先于"记住更窄的手动宽度"。
+    const headerMin = Math.ceil(measureTextWidth(col, true) + headerExtraOf(col))
+    next[col] = Math.max(MIN_COL_WIDTH, Math.min(800, Math.round(Math.max(n, headerMin))))
+    // 存过的算"用户手动列"：自动测量不再覆盖它（与拖拽后的行为一致）
+    manual.add(col)
+  }
+  colWidths.value = next
+  manualCols.value = manual
+}
 
 const loadSavedColWidths = () => {
   if (!props.table) return
+  const key = colWidthStoreKey()
+  let localRaw = ''
   try {
-    const raw = localStorage.getItem(colWidthStoreKey())
-    if (!raw) return
-    const saved = JSON.parse(raw)
-    if (!saved || typeof saved !== 'object') return
-    const next = { ...colWidths.value }
-    const manual = new Set(manualCols.value)
-    for (const [col, w] of Object.entries(saved)) {
-      const n = Number(w)
-      if (!Number.isFinite(n) || n <= 0) continue
-      // 自愈下限：旧存档可能是在旧表头预算下保存的窄宽度，直接用会让表头截断
-      // （真机：表头全是 ord…/sale…，右侧却留白）—— 至少抬到「表头完整显示」所需宽度
-      //（canvas 按粗体实测 + 非文字预算）。表头完整优先于"记住更窄的手动宽度"。
-      const headerMin = Math.ceil(measureTextWidth(col, true) + headerExtraOf(col))
-      next[col] = Math.max(MIN_COL_WIDTH, Math.min(800, Math.round(Math.max(n, headerMin))))
-      // 存过的算"用户手动列"：自动测量不再覆盖它（与拖拽后的行为一致）
-      manual.add(col)
-    }
-    colWidths.value = next
-    manualCols.value = manual
+    localRaw = localStorage.getItem(key) || ''
+    if (localRaw) applySavedColWidths(JSON.parse(localRaw))
   } catch (e) { /* 存的东西坏了就当没有，不影响使用 */ }
+  // 后端为准（app_settings）：后端有值覆盖本地；后端没有则把本地旧数据迁上去
+  readBackendSetting(colWidthBackendKey(key)).then((raw) => {
+    if (colWidthStoreKey() !== key || colTouchedKeys.has(key)) return
+    if (typeof raw === 'string' && raw) {
+      try {
+        const saved = JSON.parse(raw)
+        applySavedColWidths(saved)
+        try { localStorage.setItem(key, raw) } catch { /* ignore */ }
+      } catch { /* 后端数据损坏：保留本地 */ }
+    } else if (localRaw) {
+      writeBackendSettingNow(colWidthBackendKey(key), localRaw)
+    }
+  }).catch(() => { /* 后端不可达：沿用本地 */ })
 }
 
 const saveColWidths = () => {
   if (!props.table) return
+  const key = colWidthStoreKey()
+  colTouchedKeys.add(key)
+  let outRaw = '{}'
   try {
     const out = {}
     for (const [col, w] of Object.entries(colWidths.value)) {
       if (manualCols.value.has(col) && Number.isFinite(w)) out[col] = Math.round(w)
     }
-    localStorage.setItem(colWidthStoreKey(), JSON.stringify(out))
-  } catch (e) { /* 隐私模式 / 配额满：存不进去就算了 */ }
+    outRaw = JSON.stringify(out)
+  } catch { /* 计算失败按空处理 */ }
+  try { localStorage.setItem(key, outRaw) } catch (e) { /* 隐私模式 / 配额满：存不进去就算了 */ }
+  writeBackendSetting(colWidthBackendKey(key), outRaw, 300)
 }
 // ========== 列窗口（横向虚拟化）==========
 // 宽表真正的开销在**单元格总数**：行窗口只解决纵向，30 列 × 五十来行仍是一千五百多个格子，

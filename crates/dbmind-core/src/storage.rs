@@ -169,6 +169,7 @@ impl Store {
             let _ = conn.execute_batch("PRAGMA auto_vacuum = INCREMENTAL;");
         }
         conn.execute_batch(SCHEMA)?;
+        crate::ops::ensure_schema(&conn)?;
         Self::migrate_columns(&conn)?;
         let store = Self {
             conn: Mutex::new(conn),
@@ -186,7 +187,7 @@ impl Store {
     ///
     /// 单独一把键（不是脱敏的 `ai.maskKey`）：那个键在界面上可改，改一次就会把所有
     /// 连接口令解不开。
-    fn secret_key(&self) -> crate::mask::MaskKey {
+    pub(crate) fn secret_key(&self) -> crate::mask::MaskKey {
         if let Some(key) = self.secret.get() {
             return *key;
         }
@@ -279,7 +280,7 @@ impl Store {
         &self.path
     }
 
-    fn lock(&self) -> MutexGuard<'_, Connection> {
+    pub(crate) fn lock(&self) -> MutexGuard<'_, Connection> {
         self.conn.lock().unwrap_or_else(|e| e.into_inner())
     }
 
@@ -630,6 +631,17 @@ impl Store {
         // 的行为一致，不会因为升级悄悄变成模型默认的 1.0。
         if !has_col("ai_models", "temperature")? {
             conn.execute_batch("ALTER TABLE ai_models ADD COLUMN temperature REAL NOT NULL DEFAULT 0.2;")?;
+        }
+        // ai_settings 加 context_window：上下文窗口（tokens，0 = 按模型自动）
+        if !has_col("ai_settings", "context_window")? {
+            conn.execute_batch("ALTER TABLE ai_settings ADD COLUMN context_window INTEGER NOT NULL DEFAULT 0;")?;
+        }
+        // ai_threads 加 summary / summary_meta：上下文压缩后保存摘要与已压缩消息指纹
+        if !has_col("ai_threads", "summary")? {
+            conn.execute_batch("ALTER TABLE ai_threads ADD COLUMN summary TEXT NOT NULL DEFAULT '';")?;
+        }
+        if !has_col("ai_threads", "summary_meta")? {
+            conn.execute_batch("ALTER TABLE ai_threads ADD COLUMN summary_meta TEXT NOT NULL DEFAULT '';")?;
         }
         // ai_messages 加 meta：存「这条消息按哪个技能问的」（老库补空串，历史消息照旧无标签）
         if !has_col("ai_messages", "meta")? {
@@ -1270,6 +1282,8 @@ pub struct AiSettingsRow {
     pub enabled: bool,
     pub privacy_mode: String,
     pub audit_enabled: bool,
+    /// 上下文窗口（tokens，0 = 按模型自动）
+    pub context_window: u64,
     pub models: Vec<AiModelRow>,
 }
 
@@ -1332,18 +1346,19 @@ impl Store {
         let conn = self.lock();
         let head = conn
             .query_row(
-                "SELECT enabled, privacy_mode, audit_enabled FROM ai_settings WHERE id = 1",
+                "SELECT enabled, privacy_mode, audit_enabled, context_window FROM ai_settings WHERE id = 1",
                 [],
                 |row| {
                     Ok((
                         row.get::<_, i64>(0)? != 0,
                         row.get::<_, String>(1)?,
                         row.get::<_, i64>(2)? != 0,
+                        row.get::<_, i64>(3)?.max(0) as u64,
                     ))
                 },
             )
             .optional()?;
-        let Some((enabled, privacy_mode, audit_enabled)) = head else {
+        let Some((enabled, privacy_mode, audit_enabled, context_window)) = head else {
             return Ok(None);
         };
         let models = {
@@ -1369,6 +1384,7 @@ impl Store {
             enabled,
             privacy_mode,
             audit_enabled,
+            context_window,
             models,
         }))
     }
@@ -1380,14 +1396,15 @@ impl Store {
         let tx = conn.transaction()?;
         let now = now_iso();
         tx.execute(
-            "INSERT INTO ai_settings (id, enabled, privacy_mode, audit_enabled, updated_at) \
-             VALUES (1, ?1, ?2, ?3, ?4) \
+            "INSERT INTO ai_settings (id, enabled, privacy_mode, audit_enabled, context_window, updated_at) \
+             VALUES (1, ?1, ?2, ?3, ?4, ?5) \
              ON CONFLICT(id) DO UPDATE SET enabled = ?1, privacy_mode = ?2, \
-                audit_enabled = ?3, updated_at = ?4",
+                audit_enabled = ?3, context_window = ?4, updated_at = ?5",
             params![
                 settings.enabled as i64,
                 settings.privacy_mode,
                 settings.audit_enabled as i64,
+                settings.context_window as i64,
                 now
             ],
         )?;
@@ -2115,6 +2132,10 @@ pub struct AiThreadRow {
     pub title: String,
     pub connection_id: String,
     pub database_name: String,
+    /// 上下文压缩摘要（空 = 没压缩过）
+    pub summary: String,
+    /// 压缩元信息（JSON 原文：已压缩消息指纹 / 压缩时间等）
+    pub summary_meta: String,
     pub created_at: String,
     pub updated_at: String,
 }
@@ -2246,7 +2267,7 @@ impl Store {
     pub fn ai_thread_list(&self, limit: usize) -> Result<Vec<AiThreadRow>> {
         let conn = self.lock();
         let mut stmt = conn.prepare(
-            "SELECT id, title, connection_id, database_name, created_at, updated_at \
+            "SELECT id, title, connection_id, database_name, summary, summary_meta, created_at, updated_at \
              FROM ai_threads ORDER BY updated_at DESC LIMIT ?1",
         )?;
         let rows = stmt.query_map(params![limit as i64], |row| {
@@ -2255,8 +2276,10 @@ impl Store {
                 title: row.get(1)?,
                 connection_id: row.get(2)?,
                 database_name: row.get(3)?,
-                created_at: row.get(4)?,
-                updated_at: row.get(5)?,
+                summary: row.get(4)?,
+                summary_meta: row.get(5)?,
+                created_at: row.get(6)?,
+                updated_at: row.get(7)?,
             })
         })?;
         Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
@@ -2274,18 +2297,30 @@ impl Store {
         let now = now_iso();
         let conn = self.lock();
         conn.execute(
-            "INSERT INTO ai_threads (id, title, connection_id, database_name, created_at, updated_at) \
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6) \
+            "INSERT INTO ai_threads (id, title, connection_id, database_name, summary, summary_meta, created_at, updated_at) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8) \
              ON CONFLICT(id) DO UPDATE SET title = ?2, connection_id = ?3, \
-                database_name = ?4, updated_at = ?6",
+                database_name = ?4, updated_at = ?8",
             params![
                 thread.id,
                 thread.title,
                 thread.connection_id,
                 thread.database_name,
+                thread.summary,
+                thread.summary_meta,
                 if thread.created_at.is_empty() { now.clone() } else { thread.created_at.clone() },
                 now
             ],
+        )?;
+        Ok(())
+    }
+
+    /// 写入/清空会话的上下文压缩摘要（编辑消息后由 `thread_trim` 清空）。
+    pub fn ai_thread_set_summary(&self, id: &str, summary: &str, meta: &str) -> Result<()> {
+        let conn = self.lock();
+        conn.execute(
+            "UPDATE ai_threads SET summary = ?2, summary_meta = ?3, updated_at = ?4 WHERE id = ?1",
+            params![id, summary, meta, now_iso()],
         )?;
         Ok(())
     }
@@ -3095,11 +3130,12 @@ CREATE TABLE IF NOT EXISTS schema_cache (
 -- 以前是 ~/.dbmind/ai-config.json（含 apiKey 明文）—— 搬进库只是换了存放位置，
 -- 明文这一点没变，备份/外发时同样要当机密看待。
 CREATE TABLE IF NOT EXISTS ai_settings (
-    id            INTEGER PRIMARY KEY CHECK (id = 1),
-    enabled       INTEGER NOT NULL DEFAULT 0,
-    privacy_mode  TEXT NOT NULL DEFAULT 'allow',
-    audit_enabled INTEGER NOT NULL DEFAULT 0,
-    updated_at    TEXT NOT NULL
+    id             INTEGER PRIMARY KEY CHECK (id = 1),
+    enabled        INTEGER NOT NULL DEFAULT 0,
+    privacy_mode   TEXT NOT NULL DEFAULT 'allow',
+    audit_enabled  INTEGER NOT NULL DEFAULT 0,
+    context_window INTEGER NOT NULL DEFAULT 0,
+    updated_at     TEXT NOT NULL
 );
 
 -- ordinal 既是顺序也是主键：模型列表的顺序就是界面上的顺序，整体替换时不会乱。
@@ -3255,6 +3291,8 @@ CREATE TABLE IF NOT EXISTS ai_threads (
     title         TEXT NOT NULL DEFAULT '',
     connection_id TEXT NOT NULL DEFAULT '',
     database_name TEXT NOT NULL DEFAULT '',
+    summary       TEXT NOT NULL DEFAULT '',
+    summary_meta  TEXT NOT NULL DEFAULT '',
     created_at    TEXT NOT NULL,
     updated_at    TEXT NOT NULL
 );

@@ -5,8 +5,28 @@
  * 只记顺序，每次展示时与当前连接列表求交，失效的 id 自然被丢掉。
  */
 
+import { readBackendSetting, writeBackendSettingNow } from './backendPrefs'
+
 const KEY = 'dbmind.recent-connection-ids'
+const BACKEND_KEY = 'ui.recentConns'
 export const MAX_RECENT = 5
+let recentTouched = false
+readBackendSetting(BACKEND_KEY).then((raw) => {
+  if (recentTouched) return
+  if (typeof raw === 'string' && raw) {
+    try {
+      const list = JSON.parse(raw)
+      if (Array.isArray(list)) {
+        try { localStorage.setItem(KEY, JSON.stringify(list)) } catch { /* ignore */ }
+      }
+    } catch { /* 后端损坏：保留本地 */ }
+  } else {
+    try {
+      const cur = localStorage.getItem(KEY)
+      if (cur) writeBackendSettingNow(BACKEND_KEY, cur)
+    } catch { /* ignore */ }
+  }
+}).catch(() => { /* 后端不可达：沿用本地 */ })
 
 /** 读出来（解析失败 / 类型不对一律当空） */
 export function readRecentConnectionIds() {
@@ -36,9 +56,10 @@ export function recordRecentConnection(connectionId) {
   const id = String(connectionId || '').trim()
   if (!id) return readRecentConnectionIds()
   const next = [id].concat(readRecentConnectionIds().filter(x => x !== id)).slice(0, MAX_RECENT)
-  try {
-    localStorage.setItem(KEY, JSON.stringify(next))
-  } catch (e) { /* 隐私模式 / 配额满：记不住就算了，不影响主流程 */ }
+  recentTouched = true
+  const raw = JSON.stringify(next)
+  try { localStorage.setItem(KEY, raw) } catch (e) { /* 隐私模式 / 配额满：记不住就算了，不影响主流程 */ }
+  writeBackendSettingNow(BACKEND_KEY, raw)
   return next
 }
 

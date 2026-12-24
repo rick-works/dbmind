@@ -39,7 +39,6 @@ use axum::Json;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
-use crate::api::ai::{prompts, run_blocking};
 use crate::api::error::{XError, XResult};
 use crate::api::tasks;
 use crate::AppState;
@@ -1543,80 +1542,17 @@ pub async fn save_config_handler(Json(req): Json<KbReq>) -> XResult<Json<Value>>
 pub async fn inspect(req: Request) -> XResult<Json<Value>> {
     let req = kb_payload(req).await?;
     let text = req.text()?;
-    let source = req.source.clone().unwrap_or_default();
     let stats = text_stats(&text);
     let fatal = stats["fatal"].as_bool().unwrap_or(false);
-    let mut reject_reason = stats["rejectReason"].as_str().unwrap_or("").to_string();
-    let mut suitable = !fatal;
-    let mut kind = "文本资料".to_string();
-    let mut verdict = if fatal {
+    let reject_reason = stats["rejectReason"].as_str().unwrap_or("").to_string();
+    let suitable = !fatal;
+    let kind = "文本资料".to_string();
+    let verdict = if fatal {
         "物理层判定不适合入库".to_string()
     } else {
         "未发现致命问题，可以入库".to_string()
     };
-    let mut problems: Vec<Value> = stats["problems"].as_array().cloned().unwrap_or_default();
-    let mut ai_used = false;
-    let mut ai_error: Option<String> = None;
-
-    // 有模型时再做一次语义判定；**模型失败也放行**（规则层已经挡掉了明显不可用的）
-    if !fatal {
-        if let Ok(model) = crate::api::ai::config::resolve(req.model_id.as_deref()) {
-            let sample: String = text.chars().take(4000).collect();
-            let system = prompts::text_of("kb.inspect.system").unwrap_or_default();
-            let user = prompts::render(
-                "kb.inspect.user",
-                &[
-                    (
-                        "source",
-                        if source.is_empty() {
-                            "（未命名）"
-                        } else {
-                            &source
-                        },
-                    ),
-                    ("text", &sample),
-                ],
-            );
-            match user {
-                Ok(user) => {
-                    let messages = vec![crate::api::ai::config::Msg {
-                        role: "user".to_string(),
-                        content: user,
-                    }];
-                    match run_blocking(move || crate::api::ai::config::chat(&model, &system, &messages)).await
-                    {
-                        Ok(raw) => {
-                            ai_used = true;
-                            if let Ok(value) = serde_json::from_str::<Value>(&extract_json(&raw)) {
-                                suitable = value.get("suitable").and_then(Value::as_bool).unwrap_or(suitable);
-                                kind = value
-                                    .get("kind")
-                                    .and_then(Value::as_str)
-                                    .unwrap_or(&kind)
-                                    .to_string();
-                                verdict = value
-                                    .get("verdict")
-                                    .and_then(Value::as_str)
-                                    .unwrap_or(&verdict)
-                                    .to_string();
-                                if let Some(reason) = value.get("rejectReason").and_then(Value::as_str) {
-                                    if !reason.trim().is_empty() {
-                                        reject_reason = reason.to_string();
-                                    }
-                                }
-                                if let Some(list) = value.get("problems").and_then(Value::as_array) {
-                                    problems.extend(list.iter().cloned());
-                                }
-                            }
-                        }
-                        Err(err) => ai_error = Some(err.message),
-                    }
-                }
-                Err(err) => ai_error = Some(err.message),
-            }
-        }
-    }
-
+    let problems: Vec<Value> = stats["problems"].as_array().cloned().unwrap_or_default();
     Ok(Json(json!({
         "stats": stats,
         "suitable": suitable,
@@ -1625,8 +1561,8 @@ pub async fn inspect(req: Request) -> XResult<Json<Value>> {
         "kind": kind,
         "verdict": verdict,
         "problems": problems,
-        "aiUsed": ai_used,
-        "aiError": ai_error,
+        "aiUsed": false,
+        "aiError": Value::Null,
     })))
 }
 
@@ -1715,96 +1651,9 @@ fn text_stats(text: &str) -> Value {
     })
 }
 
-fn extract_json(text: &str) -> String {
-    let text = text.trim();
-    if let (Some(start), Some(end)) = (text.find('{'), text.rfind('}')) {
-        if end > start {
-            return text[start..=end].to_string();
-        }
-    }
-    text.to_string()
-}
-
-/// `POST /api/ai/kb/polish` —— 规范优化（模型 + 事实校验）。
-pub async fn polish(req: Request) -> XResult<Json<Value>> {
-    let req = kb_payload(req).await?;
-    let text = req.text()?;
-    let original_chars = text.chars().count();
-    // 单次润色的字数上限。**以前这里是整篇直接发**：资料可以入库到 200 万字，
-    // 一次润色就是几十万 token —— 既超出模型上下文（必然报错），又是最贵的一种失败。
-    // 这里不偷偷截断（润色是「改写内容」，截断等于吞掉后半篇），而是明确告诉用户分段。
-    const MAX_POLISH_CHARS: usize = 8_000;
-    if original_chars > MAX_POLISH_CHARS {
-        return Err(XError::bad_request(format!(
-            "单次润色最多 {MAX_POLISH_CHARS} 字（当前 {original_chars} 字），请分段处理：\
-             长文档一次润色既会超出模型上下文，也会把 token 花在重复的规则说明上"
-        )));
-    }
-    let model = crate::api::ai::config::resolve(req.model_id.as_deref())?;
-    let system = prompts::text_of("kb.polish.system").unwrap_or_default();
-    let user = prompts::render("kb.polish.user", &[("text", &text)])?;
-    let messages = vec![crate::api::ai::config::Msg {
-        role: "user".to_string(),
-        content: user,
-    }];
-    let polished = run_blocking(move || crate::api::ai::config::chat(&model, &system, &messages)).await?;
-
-    // 事实校验：把原文里的「事实性 token」（数字、日期、编号）抽出来，
-    // 看润色后还剩多少 —— 润色最危险的失败是**把数字改掉**，那比文字不通顺严重得多
-    let facts = fact_tokens(&text);
-    let kept: Vec<String> = facts
-        .iter()
-        .filter(|fact| polished.contains(fact.as_str()))
-        .cloned()
-        .collect();
-    let missing: Vec<String> = facts
-        .iter()
-        .filter(|fact| !polished.contains(fact.as_str()))
-        .take(20)
-        .cloned()
-        .collect();
-    let keep_rate = if facts.is_empty() {
-        100.0
-    } else {
-        (kept.len() as f64 * 100.0 / facts.len() as f64 * 10.0).round() / 10.0
-    };
-    let changed = polished.trim() != text.trim();
-    Ok(Json(json!({
-        "text": polished,
-        "originalChars": original_chars,
-        "polishedChars": polished.chars().count(),
-        "changed": changed,
-        "factsTotal": facts.len(),
-        "factsKept": kept.len(),
-        "keepRate": keep_rate,
-        "factsMissing": missing,
-        "factsMissingCount": facts.len().saturating_sub(kept.len()),
-        "risk": if keep_rate < 95.0 { Some("润色后丢失了部分数字/编号，请人工确认") } else { None },
-    })))
-}
-
-/// 抽取「不该被改写」的事实片段：数字串与日期。
-fn fact_tokens(text: &str) -> Vec<String> {
-    let mut out: Vec<String> = Vec::new();
-    let mut current = String::new();
-    let flush = |current: &mut String, out: &mut Vec<String>| {
-        if current.chars().filter(|c| c.is_ascii_digit()).count() >= 2 {
-            out.push(current.clone());
-        }
-        current.clear();
-    };
-    for ch in text.chars() {
-        if ch.is_ascii_digit() || matches!(ch, '-' | '/' | '.' | ':' | '%') {
-            current.push(ch);
-        } else {
-            flush(&mut current, &mut out);
-        }
-    }
-    flush(&mut current, &mut out);
-    out.sort();
-    out.dedup();
-    out.truncate(200);
-    out
+/// `POST /api/ai/kb/polish` —— 规范优化。知识库入口已隐藏，相关提示词已删除，暂不可用。
+pub async fn polish(_req: Request) -> XResult<Json<Value>> {
+    Err(XError::bad_request("知识库功能已隐藏，暂不可用"))
 }
 
 /// `POST /api/ai/kb/auto-plan` —— 推荐配置 + 起名（模型，失败兜底）。
@@ -1816,7 +1665,7 @@ pub async fn auto_plan(req: Request) -> XResult<Json<Value>> {
     // 规则推荐：字符分布决定分段长度，内容规模决定索引模式
     let suggest_vector = text.chars().count() >= 20_000;
     let recommend = if suggest_vector { "hybrid" } else { "keyword" };
-    let mut name = req
+    let name = req
         .name
         .clone()
         .filter(|value| !value.trim().is_empty())
@@ -1826,54 +1675,11 @@ pub async fn auto_plan(req: Request) -> XResult<Json<Value>> {
                 .map(|stem| stem.to_string_lossy().to_string())
         })
         .unwrap_or_else(|| "新建知识库".to_string());
-    let mut description = format!(
+    let description = format!(
         "{}，约 {}",
         stats["charText"].as_str().unwrap_or(""),
         stats["lines"].as_i64().unwrap_or(0)
     );
-    let mut ai_used = false;
-    let mut ai_error: Option<String> = None;
-    if let Ok(model) = crate::api::ai::config::resolve(req.model_id.as_deref()) {
-        let sample: String = text.chars().take(3000).collect();
-        let system = prompts::text_of("kb.plan.system").unwrap_or_default();
-        if let Ok(user) = prompts::render(
-            "kb.plan.user",
-            &[
-                (
-                    "source",
-                    if source.is_empty() {
-                        "（未命名）"
-                    } else {
-                        &source
-                    },
-                ),
-                ("text", &sample),
-            ],
-        ) {
-            let messages = vec![crate::api::ai::config::Msg {
-                role: "user".to_string(),
-                content: user,
-            }];
-            match run_blocking(move || crate::api::ai::config::chat(&model, &system, &messages)).await {
-                Ok(raw) => {
-                    ai_used = true;
-                    if let Ok(value) = serde_json::from_str::<Value>(&extract_json(&raw)) {
-                        if let Some(found) = value.get("name").and_then(Value::as_str) {
-                            if !found.trim().is_empty() {
-                                name = found.to_string();
-                            }
-                        }
-                        if let Some(found) = value.get("description").and_then(Value::as_str) {
-                            if !found.trim().is_empty() {
-                                description = found.to_string();
-                            }
-                        }
-                    }
-                }
-                Err(err) => ai_error = Some(err.message),
-            }
-        }
-    }
     Ok(Json(json!({
         "stats": stats,
         "recommend": recommend,
@@ -1881,63 +1687,15 @@ pub async fn auto_plan(req: Request) -> XResult<Json<Value>> {
         "indexMode": recommend,
         "name": name,
         "description": description,
-        "aiUsed": ai_used,
-        "aiError": ai_error,
+        "aiUsed": false,
+        "aiError": Value::Null,
         "source": source,
     })))
 }
 
 /// `POST /api/ai/kb/outline` —— 归纳整个库（模型，严格 JSON）。
-pub async fn outline(Json(req): Json<KbReq>) -> XResult<Json<Value>> {
-    let kb_id = safe_id(&req.kb()?)?;
-    let info = load_index()
-        .into_iter()
-        .find(|item| item.id == kb_id)
-        .ok_or_else(|| XError::bad_request("知识库不存在"))?;
-    let docs = docs_of(&kb_id);
-    if docs.is_empty() {
-        return Err(XError::bad_request("这个库还没有资料，先入库再归纳"));
-    }
-    // 取样：每份资料取前若干块，**总量硬封顶**。
-    // 上限是「20 份 × 3 块 × 500 字」= 3 万字 ≈ 8~9k token —— 只为一句话的大纲，
-    // 这里没必要按体量付钱：大纲要的是覆盖面，不是把每份资料都念一遍。
-    const SAMPLE_CHARS: usize = 10_000;
-    let mut sample = String::new();
-    'outer: for doc in docs.iter().take(20) {
-        sample.push_str(&format!("### {}\n", doc.title));
-        for chunk in doc.chunks.iter().take(3) {
-            sample.push_str(&chunk.text.chars().take(500).collect::<String>());
-            sample.push('\n');
-            if sample.chars().count() >= SAMPLE_CHARS {
-                sample.push_str("（资料较多，其余内容未展开）\n");
-                break 'outer;
-            }
-        }
-    }
-    let model = crate::api::ai::config::resolve(req.model_id.as_deref())?;
-    let system = prompts::text_of("kb.outline.system").unwrap_or_default();
-    let user = prompts::render(
-        "kb.outline.user",
-        &[
-            ("kbName", &info.name),
-            ("docCount", &docs.len().to_string()),
-            ("text", &sample),
-        ],
-    )?;
-    let messages = vec![crate::api::ai::config::Msg {
-        role: "user".to_string(),
-        content: user,
-    }];
-    let raw = run_blocking(move || crate::api::ai::config::chat(&model, &system, &messages)).await?;
-    let value: Value = serde_json::from_str(&extract_json(&raw)).unwrap_or_else(
-        |_| json!({ "summary": raw.chars().take(200).collect::<String>(), "questions": [], "terms": [] }),
-    );
-    Ok(Json(json!({
-        "summary": value.get("summary").cloned().unwrap_or(Value::Null),
-        "questions": value.get("questions").cloned().unwrap_or(json!([])),
-        "terms": value.get("terms").cloned().unwrap_or(json!([])),
-        "aiUsed": true,
-    })))
+pub async fn outline(Json(_req): Json<KbReq>) -> XResult<Json<Value>> {
+    Err(XError::bad_request("知识库功能已隐藏，暂不可用"))
 }
 
 /// 供对话调用：按提问召回知识库片段（`kbIds`：null=全部、[]=不注入、[...]=指定）。

@@ -283,6 +283,13 @@ export const getSettings = () => once('dbmind-settings', () => http.get('/api/db
 // 写回单个设置项（值统一当字符串存，结构化数据自己 JSON.stringify）：
 // 模板变量库 / 记住的执行值就走这条路，落的是 dbmind.db 的 app_settings 表
 export const putAppSetting = (key, value) => http.put(`/api/dbmind/settings/${encodeURIComponent(key)}`, { value }).then(r => r.data)
+// 笔记：正文状态落 app_settings（后端接口直接读写单个键，避免拉全量设置），
+// 图片附件落数据目录 notes-assets/<id>.json —— 换端口 / 清浏览器数据不丢。
+export const getNotesState = () => http.get('/api/notes/state').then(r => r.data)
+export const putNotesState = (value) => http.put('/api/notes/state', { value }).then(r => r.data)
+export const listNotesAssets = () => http.get('/api/notes/assets').then(r => r.data)
+export const putNotesAsset = (id, item) => http.put(`/api/notes/assets/${encodeURIComponent(id)}`, item).then(r => r.data)
+export const deleteNotesAsset = (id) => http.delete(`/api/notes/assets/${encodeURIComponent(id)}`).then(r => r.data)
 // 在线更新：检查 Gitee 最新发行版 / 下载安装包并拉起安装器（桌面端覆盖安装）
 export const checkUpdate = () => http.get('/api/update/check', { timeout: 20000 }).then(r => r.data)
 // 下载安装包并由后端自动选源（源快慢由后端现场测速决定，界面不提供选择）
@@ -557,6 +564,13 @@ export const aiExplain = (payload) => http.post('/api/ai/explain', payload).then
 export const aiOptimize = (payload) => http.post('/api/ai/optimize', payload).then(r => r.data)
 export const aiFix = (payload) => http.post('/api/ai/fix', payload).then(r => r.data)
 export const aiChat = (payload) => http.post('/api/ai/chat', payload).then(r => r.data)
+// 上下文用量预览（不调模型）：返回 { window, used, percent, threshold, remaining, breakdown }
+export const aiContextUsage = (payload) => http.post('/api/ai/context/usage', payload).then(r => r.data)
+// 把更早的对话压成可接续摘要（调模型，返回 { summary, usage }）
+export const aiCompress = (payload) => http.post('/api/ai/compress', payload, { timeout: 180000 }).then(r => r.data)
+// 保存 / 清空某个会话的压缩摘要（重开会话继续用摘要续聊）
+export const aiThreadSummary = (id, payload) =>
+  http.post('/api/ai/threads/' + encodeURIComponent(id) + '/summary', payload).then(r => r.data)
 // 智能问数：一问一答（选表 → 出图 → 结论），后端一次性返回 SQL + 图表规格 + 结果集
 // 一次问数要跑「模型 + 查库」，客户端超时给足（后端自己还有模型超时与查询超时）
 export const aiAsk = (payload) => http.post('/api/ai/ask', payload, { timeout: 180000 }).then(r => r.data)
@@ -760,6 +774,8 @@ export const aiChatStream = async (payload, onDelta, opts = {}) => {
             // 用回调交给调用方挂到这条回答下面 —— 不改本函数的返回值（返回值是文本，很稳）
             if (obj && obj.usage && typeof opts.onUsage === 'function') opts.onUsage(obj.usage)
             if (obj && obj.thread && typeof opts.onThread === 'function') opts.onThread(obj.thread)
+            // 上下文用量帧（首帧之后）：界面据此更新用量环
+            if (obj && obj.context && typeof opts.onContext === 'function') opts.onContext(obj.context)
             // 服务端提示（如「本月预算已超，本次已降级」）：不进正文，单独挂一条
             if (obj && obj.notice && typeof opts.onNotice === 'function') opts.onNotice(obj.notice)
             if (obj && obj.error) errMsg = obj.error
@@ -883,6 +899,8 @@ const agentSse = async (url, payload, onEvent, opts = {}) => {
   return result
 }
 
+// 通用 SSE POST：自动带语言/本地 token，按空行拆帧，回false把帧交给 onEvent。
+export const ssePost = agentSse
 // 深度思考（智能体）流式：思考/工具/变更单边走边到
 export const aiAgentStream = (payload, onEvent, opts = {}) => agentSse('/api/ai/agent/stream', payload, onEvent, opts)
 // 审批后继续（接上次那段任务往下跑），同样是流式

@@ -8,8 +8,12 @@
  *
  * 只增不删：连接被删掉时它的名字也要留着，否则连"按名字找回"的线索都没了。
  */
+import { readBackendSetting, writeBackendSetting, writeBackendSettingNow } from './backendPrefs'
+
 const KEY = 'dbmind.connNames'
+const BACKEND_KEY = 'ui.connNames'
 const MAX = 500
+let namesTouched = false
 
 const read = () => {
   try {
@@ -17,6 +21,24 @@ const read = () => {
     return v && typeof v === 'object' ? v : {}
   } catch { return {} }
 }
+
+// 后端为准（app_settings `ui.connNames`）：localStorage 仅作同步缓存与迁移来源
+readBackendSetting(BACKEND_KEY).then((raw) => {
+  if (namesTouched) return
+  if (typeof raw === 'string' && raw) {
+    try {
+      const v = JSON.parse(raw)
+      if (v && typeof v === 'object') {
+        try { localStorage.setItem(KEY, JSON.stringify(v)) } catch { /* ignore */ }
+      }
+    } catch { /* 后端损坏：保留本地 */ }
+  } else {
+    try {
+      const cur = localStorage.getItem(KEY)
+      if (cur) writeBackendSettingNow(BACKEND_KEY, cur)
+    } catch { /* ignore */ }
+  }
+}).catch(() => { /* 后端不可达：沿用本地 */ })
 
 /** 用一次连接列表刷新记忆（在拿到 /api/connections 后调用） */
 export const rememberConnNames = (list) => {
@@ -35,7 +57,10 @@ export const rememberConnNames = (list) => {
     if (keys.length > MAX) {
       for (const k of keys.slice(0, keys.length - MAX)) delete map[k]
     }
-    localStorage.setItem(KEY, JSON.stringify(map))
+    namesTouched = true
+    const rawText = JSON.stringify(map)
+    try { localStorage.setItem(KEY, rawText) } catch { /* 隐私模式 / 配额满：只是少一条兜底线索，不影响功能 */ }
+    writeBackendSetting(BACKEND_KEY, rawText, 300)
   } catch { /* 隐私模式 / 配额满：只是少一条兜底线索，不影响功能 */ }
 }
 

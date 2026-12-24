@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>DBmind — 给数据库装上「大脑」的 AI 数据库工作台</title>
+<title>DBmind — 给数据库装上「大脑」的 AI 数据库与运维工作台</title>
 <script>
 /* 主题：在样式表生效前先落 data-theme，避免刷新时闪一下深色 */
 (function () {
@@ -14,13 +14,13 @@
 })();
 </script>
 <link rel="icon" type="image/png" href="favicon.png">
-<meta name="description" content="DBmind：给数据库装上「大脑」—— AI 原生的多数据库管理平台。一个客户端管理所有数据库，AI 解释/优化/修错每一条 SQL，事务级数据编辑、千万级结果集秒开，本地运行，数据不出内网。" />
+<meta name="description" content="DBmind：给数据库装上「大脑」—— AI 原生的数据库与服务器运维工作台。一个客户端覆盖数据库、SSH 服务器运维、接口测试、47 个常用工具与 Markdown 笔记；AI 解释 / 优化 / 修错 SQL，支持上下文用量与自动压缩；本地运行，数据不出内网。" />
 <!-- 分享预览：之前只有 description，贴到微信 / Slack / X 上都只有一行文字没有配图 -->
 <meta property="og:type" content="website" />
 <meta property="og:site_name" content="DBmind" />
 <meta property="og:url" content="https://www.dbmind.top/" />
-<meta property="og:title" content="DBmind — 给数据库装上「大脑」的 AI 数据库工作台" />
-<meta property="og:description" content="一个客户端管好每一个数据库：AI 解释 / 优化 / 修错 SQL，技能插件随心扩展，事务级数据编辑，千万级结果集秒开。26 种数据源，本地运行，数据不出内网。" />
+<meta property="og:title" content="DBmind — 给数据库装上「大脑」的 AI 数据库与运维工作台" />
+<meta property="og:description" content="一个客户端搞定数据库、服务器运维、接口测试、常用工具与笔记：AI 解释 / 优化 / 修错 SQL，技能插件随心扩展，26 种数据源，本地运行，数据不出内网。" />
 <meta property="og:image" content="https://www.dbmind.top/images/shot-home-dark.png" />
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="theme-color" content="#16171b" />
@@ -1093,6 +1093,7 @@
   <div class="orb b"></div>
   <div class="wrap">
     <h1 data-i18n-html="hero.title">给数据库装上<span class="grad">「大脑」</span><br/>一个客户端，管好你的<br class="m-br" />每一个数据库</h1>
+    <p class="hero-sub" data-i18n-html="hero.sub">从数据库到服务器运维、接口测试、常用工具与笔记 —— <b>一个工作台全部搞定</b>。本地运行，数据不出内网；AI 全程加持，先验证再落地。</p>
     <div class="cta-row">
       <a class="btn btn-primary" href="https://gitee.com/rick-works/dbmind/releases" target="_blank" rel="noopener" data-i18n="hero.download">免费下载</a>
       <a class="btn btn-ghost" href="#features" data-i18n="hero.more">看看能做什么 ↓</a>
@@ -1113,28 +1114,19 @@
             </button>
             <figcaption>产品宣传片 · 2 分 15 秒 · 点击播放</figcaption>
           </figure>
-          <figure class="shot"><img src="images/shot-home-dark.png" alt="工作台：连接树、最近查询、查询趋势与数据工具一屏尽览（深色主题）"><figcaption data-i18n="shot.1">工作台 · 深色主题</figcaption></figure>
-          <figure class="shot"><img src="images/shot-home-light.png" alt="工作台：连接树、最近查询、查询趋势与数据工具一屏尽览（浅色主题）" loading="lazy"><figcaption data-i18n="shot.2">工作台 · 浅色主题</figcaption></figure>
-          <figure class="shot"><img src="images/shot-sql-dark.png" alt="SQL 编辑器：补全、格式化、分块执行，结果与行数耗时并列（深色主题）" loading="lazy"><figcaption data-i18n="shot.3">SQL 编辑器与结果 · 深色主题</figcaption></figure>
-          <figure class="shot"><img src="images/shot-table-dark.png" alt="表数据浏览：高级搜索、列类型提示、分页与导出（深色主题）" loading="lazy"><figcaption data-i18n="shot.4">表数据浏览 · 深色主题</figcaption></figure>
-          <figure class="shot"><img src="images/shot-ai-dark.png" alt="AI 助手问数：自然语言出图，附数据概况、结论与追问建议（深色主题）" loading="lazy"><figcaption data-i18n="shot.5">AI 助手问数 · 深色主题</figcaption></figure>
-          <figure class="shot"><img src="images/shot-sync-dark.png" alt="数据传输：源与目标配对，四步走完选对象、选项与替换（深色主题）" loading="lazy"><figcaption data-i18n="shot.6">数据传输 · 深色主题</figcaption></figure>
-          <figure class="shot"><img src="images/shot-sync-light.png" alt="数据传输：源与目标配对，四步走完选对象、选项与替换（浅色主题）" loading="lazy"><figcaption data-i18n="shot.7">数据传输 · 浅色主题</figcaption></figure>
-          <figure class="shot"><img src="images/shot-compare-dark.png" alt="结构与数据对比：源目标并排选库，差异逐项列出（深色主题）" loading="lazy"><figcaption data-i18n="shot.8">结构与数据对比 · 深色主题</figcaption></figure>
-          <figure class="shot"><img src="images/shot-compare-light.png" alt="结构与数据对比：源目标并排选库，差异逐项列出（浅色主题）" loading="lazy"><figcaption data-i18n="shot.9">结构与数据对比 · 浅色主题</figcaption></figure>
-          <figure class="shot"><img src="images/shot-monitor-dark.png" alt="服务监控：连接数、QPS、命中率与会话清单，可疑会话就地终止（深色主题）" loading="lazy"><figcaption data-i18n="shot.10">服务监控 · 深色主题</figcaption></figure>
-          <figure class="shot"><img src="images/shot-monitor-light.png" alt="服务监控：连接数、QPS、命中率与会话清单，可疑会话就地终止（浅色主题）" loading="lazy"><figcaption data-i18n="shot.11">服务监控 · 浅色主题</figcaption></figure>
-          <figure class="shot"><img src="images/shot-users-dark.png" alt="用户与权限：用户清单、超级用户标记，编辑 / 授权 / 删除就地操作（深色主题）" loading="lazy"><figcaption data-i18n="shot.12">用户与权限 · 深色主题</figcaption></figure>
-          <figure class="shot"><img src="images/shot-users-light.png" alt="用户与权限：用户清单、超级用户标记，编辑 / 授权 / 删除就地操作（浅色主题）" loading="lazy"><figcaption data-i18n="shot.13">用户与权限 · 浅色主题</figcaption></figure>
-          <figure class="shot"><img src="images/shot-tasks-dark.png" alt="任务中心：数据传输与对比的历史任务、耗时与状态一目了然（深色主题）" loading="lazy"><figcaption data-i18n="shot.14">任务中心 · 深色主题</figcaption></figure>
-          <figure class="shot"><img src="images/shot-tasks-light.png" alt="任务中心：数据传输与对比的历史任务、耗时与状态一目了然（浅色主题）" loading="lazy"><figcaption data-i18n="shot.15">任务中心 · 浅色主题</figcaption></figure>
-          <figure class="shot"><img src="images/shot-drivers-dark.png" alt="驱动管理：按连接类型自动下载 JDBC 驱动，可上传自有版本（深色主题）" loading="lazy"><figcaption data-i18n="shot.16">驱动管理 · 深色主题</figcaption></figure>
-          <figure class="shot"><img src="images/shot-drivers-light.png" alt="驱动管理：按连接类型自动下载 JDBC 驱动，可上传自有版本（浅色主题）" loading="lazy"><figcaption data-i18n="shot.17">驱动管理 · 浅色主题</figcaption></figure>
-          <figure class="shot"><img src="images/shot-models-dark.png" alt="AI 模型配置：多套服务并存，接口地址、模型名与温度随场景切换（深色主题）" loading="lazy"><figcaption data-i18n="shot.18">AI 模型配置 · 深色主题</figcaption></figure>
-          <figure class="shot"><img src="images/shot-scripts-dark.png" alt="脚本管理：常用 SQL 存成脚本，按库归类随时调出（深色主题）" loading="lazy"><figcaption data-i18n="shot.19">脚本管理 · 深色主题</figcaption></figure>
-          <figure class="shot"><img src="images/shot-menu-conn-dark.png" alt="连接右键：新建查询、备份 / 还原、发送到 AI 等操作就地可达（深色主题）" loading="lazy"><figcaption data-i18n="shot.20">连接右键菜单 · 深色主题</figcaption></figure>
-          <figure class="shot"><img src="images/shot-menu-table-dark.png" alt="表右键：查看数据、编辑结构、生成 SQL、导入导出与统计（深色主题）" loading="lazy"><figcaption data-i18n="shot.21">表右键菜单 · 深色主题</figcaption></figure>
-          <figure class="shot"><img src="images/shot-menu-ai-dark.png" alt="右键把表发给 AI 助手，结合上下文继续提问（深色主题）" loading="lazy"><figcaption data-i18n="shot.22">表右键菜单 · 交给 AI 助手 · 深色主题</figcaption></figure>
+          <figure class="shot"><img src="images/shot-home-dark.png" alt="首页：主机与数据库连接一目了然，一键新建主机、数据库连接或打开设置（深色主题）"><figcaption data-i18n="shot.1">首页 · 深色主题</figcaption></figure>
+          <figure class="shot"><img src="images/shot-home-light.png" alt="首页：主机与数据库连接一目了然，一键新建主机、数据库连接或打开设置（浅色主题）" loading="lazy"><figcaption data-i18n="shot.2">首页 · 浅色主题</figcaption></figure>
+          <figure class="shot"><img src="images/shot-ops-dark.png" alt="服务器运维：主机概览展示 CPU、内存、磁盘、负载与趋势，右侧 AI 运维助手随时待命（深色主题）" loading="lazy"><figcaption data-i18n="shot.3">服务器运维 · 主机概览 · 深色主题</figcaption></figure>
+          <figure class="shot"><img src="images/shot-ops-terminal-dark.png" alt="服务器运维：内置终端、SFTP 文件、进程、服务、端口与日志，AI 运维助手支持只读问答与自动执行（深色主题）" loading="lazy"><figcaption data-i18n="shot.4">服务器运维 · 终端与 AI 助手 · 深色主题</figcaption></figure>
+          <figure class="shot"><img src="images/shot-api-dark.png" alt="接口测试：请求参数、断言与 JSON 响应同屏展示，支持集合、环境变量与历史（深色主题）" loading="lazy"><figcaption data-i18n="shot.5">接口测试 · 请求与响应 · 深色主题</figcaption></figure>
+          <figure class="shot"><img src="images/shot-api-light.png" alt="接口测试：请求参数、断言与 JSON 响应同屏展示（浅色主题）" loading="lazy"><figcaption data-i18n="shot.6">接口测试 · 浅色主题</figcaption></figure>
+          <figure class="shot"><img src="images/shot-sql-dark.png" alt="SQL 编辑器：补全、格式化、分块执行，结果与行数耗时并列（深色主题）" loading="lazy"><figcaption data-i18n="shot.7">SQL 编辑器与结果 · 深色主题</figcaption></figure>
+          <figure class="shot"><img src="images/shot-ai-dark.png" alt="AI 助手：结合表结构回答问题，给出 SQL、索引建议与上下文用量（深色主题）" loading="lazy"><figcaption data-i18n="shot.8">AI 助手 · 上下文与建议 · 深色主题</figcaption></figure>
+          <figure class="shot"><img src="images/shot-table-dark.png" alt="表数据浏览：高级搜索、列类型提示、分页与导出（深色主题）" loading="lazy"><figcaption data-i18n="shot.9">表数据浏览 · 深色主题</figcaption></figure>
+          <figure class="shot"><img src="images/shot-tools-dark.png" alt="常用工具：JSON 格式化、校验与压缩，结果实时对照（深色主题）" loading="lazy"><figcaption data-i18n="shot.10">常用工具 · JSON 格式化 · 深色主题</figcaption></figure>
+          <figure class="shot"><img src="images/shot-notes-dark.png" alt="笔记工作区：笔记本、标签、收藏与 Markdown 预览，内容落在本地数据库（深色主题）" loading="lazy"><figcaption data-i18n="shot.11">笔记 · Markdown 预览 · 深色主题</figcaption></figure>
+          <figure class="shot"><img src="images/shot-notes-light.png" alt="笔记工作区：笔记本、标签、收藏与 Markdown 预览（浅色主题）" loading="lazy"><figcaption data-i18n="shot.12">笔记 · 浅色主题</figcaption></figure>
+          <figure class="shot"><img src="images/shot-settings-dark.png" alt="设置中心：22 个分组页签，覆盖外观、编辑器、服务器终端、AI、安全与驱动管理（深色主题）" loading="lazy"><figcaption data-i18n="shot.13">设置中心 · 深色主题</figcaption></figure>
         </div>
       </div>
       <button class="shot-nav prev" id="shotPrev" aria-label="上一张">&#8249;</button>
@@ -1290,9 +1282,39 @@
 
 <section id="features">
   <div class="wrap">
-    <h2 class="sec-title reveal" data-eyebrow="FEATURES" data-i18n="feat.title">为「每天写 SQL 的人」打造</h2>
-    <p class="sec-sub reveal" data-i18n="feat.sub">每个功能都冲着你每天真会做的事来 —— 用法细节，文档里逐条说清</p>
+    <h2 class="sec-title reveal" data-eyebrow="FEATURES" data-i18n="feat.title">从数据库到服务器，一个工作台全搞定</h2>
+    <p class="sec-sub reveal" data-i18n="feat.sub">五个新工作区 + 全面升级的 AI 与数据库能力 —— 每个细节，文档里都有</p>
     <div class="grid">
+      <div class="feature reveal">
+        <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.6"/></svg></div>
+        <h3 data-i18n="feat.workspace.t">全新工作区 · 一站式</h3>
+        <p data-i18n="feat.workspace.d">首页 / 服务器 / 数据库 / 接口测试 / 常用工具 / 笔记 —— 六个入口放在顶栏同一排，切换不丢状态；首页把主机和数据库连接放进同一张清单。</p>
+        <a class="doc-link" href="#d-workspace" data-i18n="common.seeDocs">查看文档 →</a>
+      </div>
+      <div class="feature reveal">
+        <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="12" rx="2"/><path d="M8.5 20h7M12 16.5V20"/><path d="M7.5 10.5l1.6 1.6 3.4-3.4"/></svg></div>
+        <h3 data-i18n="feat.ops.t">服务器运维</h3>
+        <p data-i18n="feat.ops.d">SSH 主机分组与环境标签；概览看 CPU / 内存 / 磁盘 / 负载与趋势，内置终端、SFTP 文件、进程 / 服务 / 端口 / 日志，还有会自己排查的 AI 运维助手。</p>
+        <a class="doc-link" href="#d-ops" data-i18n="common.seeDocs">查看文档 →</a>
+      </div>
+      <div class="feature reveal">
+        <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13.8a4 4 0 0 0 5.7 0l2.6-2.6a4 4 0 0 0-5.7-5.7L11.4 6.7"/><path d="M14 10.2a4 4 0 0 0-5.7 0l-2.6 2.6a4 4 0 0 0 5.7 5.7l1.2-1.2"/></svg></div>
+        <h3 data-i18n="feat.api.t">接口测试</h3>
+        <p data-i18n="feat.api.d">后端代理发送，不受 CORS 限制；集合 / 环境变量 / 历史 / 断言与变量提取 / cURL 导入 / 并发压测 / 本地抓包代理（抓 HTTPS）一站配齐。</p>
+        <a class="doc-link" href="#d-api" data-i18n="common.seeDocs">查看文档 →</a>
+      </div>
+      <div class="feature reveal">
+        <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 6.5a3.5 3.5 0 0 0-4.8 4.3L4.5 16v3.5H8l5.2-5.2a3.5 3.5 0 0 0 4.3-4.8l-2 2-1.7-1.7z"/></svg></div>
+        <h3 data-i18n="feat.tools.t">47 个常用工具</h3>
+        <p data-i18n="feat.tools.d">JSON 格式化与对比、编码加密、JWT、正则、时间戳、文本统计、Diff、二维码…… 五类工具搜索即用，全部在本地算，不联网。</p>
+        <a class="doc-link" href="#d-tools" data-i18n="common.seeDocs">查看文档 →</a>
+      </div>
+      <div class="feature reveal">
+        <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 4h11.5a2 2 0 0 1 2 2v14H7.5a2 2 0 0 1-2-2z"/><path d="M5.5 17.5A2 2 0 0 1 7.5 16H19"/><path d="M9.5 8h5.5M9.5 11.5h3.5"/></svg></div>
+        <h3 data-i18n="feat.notes.t">笔记工作区</h3>
+        <p data-i18n="feat.notes.d">仿印象笔记的文档库：笔记本 / 标签 / 收藏 / 回收站 / 全文搜索，Markdown 编辑、预览、分栏三模式与导入导出；内容落本地库，换端口不丢。</p>
+        <a class="doc-link" href="#d-notes" data-i18n="common.seeDocs">查看文档 →</a>
+      </div>
       <div class="feature reveal">
         <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 8l-4 4 4 4"/><path d="M15 8l4 4-4 4"/><path d="M13.5 5.5l-3 13"/></svg></div>
         <h3 data-i18n="feat.editor.t">智能 SQL 编辑器</h3>
@@ -1302,7 +1324,7 @@
       <div class="feature reveal">
         <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4l1.7 4.3L17 10l-4.3 1.7L11 16l-1.7-4.3L5 10l4.3-1.7z"/><path d="M17.5 15l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9z"/></svg></div>
         <h3 data-i18n="feat.ai.t">AI 全程加持</h3>
-        <p data-i18n="feat.ai.d">解释、优化、修错、自主排查；AI 写的 SQL 先看执行计划、试跑一次再落地，数据不出你的网络。</p>
+        <p data-i18n="feat.ai.d">解释、优化、修错、自主排查；上下文用量看得见，到 80% 自动把更早对话压成摘要继续聊；AI 写的 SQL 先看执行计划、试跑再落地。</p>
         <a class="doc-link" href="#d-ai-data" data-i18n="common.seeDocs">查看文档 →</a>
       </div>
       <div class="feature reveal">
@@ -1313,21 +1335,9 @@
       </div>
       <div class="feature reveal">
         <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 4.5V9h-4.5"/></svg></div>
-        <h3 data-i18n="feat.tx.t">事务模式</h3>
-        <p data-i18n="feat.tx.d">一键开启，写语句不再自动提交：改完自查、随时回滚、确认后才对其他会话可见。</p>
+        <h3 data-i18n="feat.tx.t">事务与结果集编辑</h3>
+        <p data-i18n="feat.tx.d">写语句不自动提交，改完自查、随时回滚；结果集双击改值自动生成 WHERE，快照守卫绝不改错行；千万级结果集虚拟滚动秒开。</p>
         <a class="doc-link" href="#d-tx" data-i18n="common.seeDocs">查看文档 →</a>
-      </div>
-      <div class="feature reveal">
-        <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="12" height="12" rx="2"/><path d="M3.5 9h12M8.5 4.5v12"/><path d="M17.5 18.5l3.2-3.2 1.8 1.8-3.2 3.2-2.4.6z"/></svg></div>
-        <h3 data-i18n="feat.edit.t">结果集直接编辑</h3>
-        <p data-i18n="feat.edit.d">双击单元格改值、一次提交，WHERE 自动生成；过期缓冲自动作废，绝不改错行。</p>
-        <a class="doc-link" href="#d-grid" data-i18n="common.seeDocs">查看文档 →</a>
-      </div>
-      <div class="feature reveal">
-        <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M13.5 3.5L6.5 13.5h4l-1 7 7-10h-4l1-7z"/></svg></div>
-        <h3 data-i18n="feat.million.t">千万级结果集秒开</h3>
-        <p data-i18n="feat.million.d">虚拟滚动 + 服务端分页 + 压缩传输（4.2MB → 233KB），大 JOIN 也是 1 秒见数。</p>
-        <a class="doc-link" href="#d-grid" data-i18n="common.seeDocs">查看文档 →</a>
       </div>
       <div class="feature reveal">
         <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 4h4v2.6a1.9 1.9 0 1 0 0 3.8V13h2.6a1.9 1.9 0 1 1 0 3.8H14V20h-4v-3.2H7.4a1.9 1.9 0 1 1 0-3.8H10v-2.6a1.9 1.9 0 1 0 0-3.8z"/></svg></div>
@@ -1470,14 +1480,36 @@
     <h2 class="sec-title reveal" data-eyebrow="RELEASES">版本</h2>
 
     <div class="rel-timeline">
-      <!-- v2.5.0（最新） -->
+      <!-- v2.6.0（最新） -->
+      <article class="rel-item reveal">
+        <div class="rel-rail"><span class="rel-dot"></span></div>
+        <div class="rel-body">
+          <div class="rel-head">
+            <span class="rel-ver">v2.6.0</span>
+            <span class="rel-tag tag-minor">小版本</span>
+            <span class="rel-tag tag-latest">最新</span>
+            <span class="rel-date">2026-12-24</span>
+          </div>
+          <ul class="rel-notes">
+            <li><b>全新工作区</b>：顶部六个入口 —— 首页 / 服务器 / 数据库 / 接口测试 / 常用工具 / 笔记。从数据库客户端升级为一站式工作台：首页统一呈现主机与数据库连接，数据库工作区保留 SQL 编辑、表结构与全部数据能力。</li>
+            <li><b>服务器运维</b>：SSH 主机支持分组、环境标签与多机页签；主机概览看 CPU / 内存 / 磁盘 / 负载与趋势，内置终端（xterm，支持跳板机与超时 / 保活 / 压缩）、SFTP 文件管理、进程 / 服务 / 端口 / 日志；AI 运维助手既能只读问答排查，也能生成命令自动执行，高风险命令先等你批准。</li>
+            <li><b>接口测试</b>：请求由后端代理发送，不受浏览器 CORS 限制；支持集合、环境变量、历史、断言与变量提取、cURL 导入、并发压测，以及本地抓包代理（装好 CA 即可抓 HTTPS）；Params / Headers / JSON 与表单体 / 多种认证都在一页里配好。</li>
+            <li><b>常用工具与笔记</b>：47 个常用工具按 JSON、编码加密、格式化文本、转换、网络开发五类，搜索即用；笔记工作区支持笔记本、标签、收藏、回收站、全文搜索、Markdown 编辑 / 预览 / 分栏与导入导出，内容落本地数据库，换端口或重启都不丢。</li>
+            <li><b>AI 与体验升级</b>：AI 助手新增上下文用量环与明细，到 80% 自动把更早对话压成摘要并跨会话续接，深度思考过程可见；设置页重构为 22 个分组页签，顶栏在窄屏自动收进「更多」或收成纯图标；偏好与工作区数据（笔记、接口集合、运维会话）统一持久化到本地库。</li>
+          </ul>
+          <div class="rel-links">
+            <a class="btn btn-primary" href="https://gitee.com/rick-works/dbmind/releases/tag/v2.6.0" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://gitee.com/rick-works/dbmind/releases/tag/v2.6.0" target="_blank" rel="noopener">下载 v2.6.0</a>
+          </div>
+        </div>
+      </article>
+      <!-- v2.5.0 -->
       <article class="rel-item reveal">
         <div class="rel-rail"><span class="rel-dot"></span></div>
         <div class="rel-body">
           <div class="rel-head">
             <span class="rel-ver">v2.5.0</span>
             <span class="rel-tag tag-minor">小版本</span>
-            <span class="rel-tag tag-latest">最新</span>
             <span class="rel-date">2026-12-22</span>
           </div>
           <ul class="rel-notes">
@@ -4585,6 +4617,14 @@
           <a href="#d-sources">支持的数据源</a>
         </div>
         <div class="group">
+          <div class="gt">工作区与效率</div>
+          <a href="#d-workspace">工作区导航与首页</a>
+          <a href="#d-ops">服务器运维</a>
+          <a href="#d-api">接口测试</a>
+          <a href="#d-tools">常用工具</a>
+          <a href="#d-notes">笔记工作区</a>
+        </div>
+        <div class="group">
           <div class="gt">快速开始</div>
           <a href="#d-install">下载与安装</a>
           <a href="#d-conn">创建第一个连接</a>
@@ -4645,15 +4685,20 @@
       <main class="doc-main">
         <div class="docs-lang-note" id="docsLangNote" hidden>The documentation is currently available in Chinese only.</div>
         <h2 id="d-what">什么是 DBmind？</h2>
-<figure class="doc-shot"><a href="images/shot-home-dark.png" target="_blank" rel="noopener"><img src="images/shot-home-dark.png" alt="工作台：左侧连接树，右侧最近查询、查询趋势与数据工具" loading="lazy" decoding="async"></a><figcaption>工作台：左侧连接树，右侧最近查询、查询趋势与数据工具</figcaption></figure>
-        <p><b>DBmind = Database + Mind</b>：给数据库装上「大脑」的统一管理工作台。它把连接管理、SQL 编辑、数据表格、AI 助手、事务与安全护栏放进同一个客户端，开箱即用。</p>
+<figure class="doc-shot"><a href="images/shot-home-dark.png" target="_blank" rel="noopener"><img src="images/shot-home-dark.png" alt="首页：左侧主机与数据库连接，右侧欢迎与快捷入口" loading="lazy" decoding="async"></a><figcaption>首页：主机与数据库连接一张清单，从这里进入服务器、数据库、接口测试、工具与笔记</figcaption></figure>
+        <p><b>DBmind = Database + Mind</b>：给数据库装上「大脑」的一站式工作台。它以数据库为核心，又不止于数据库 —— 一个客户端同时覆盖 <b>数据库管理、服务器运维、接口测试、常用工具与 Markdown 笔记</b>，AI 贯穿其中，开箱即用。</p>
         <p>DBmind 不绑定某一种数据库：MySQL、PostgreSQL、Oracle、SQL Server、ClickHouse、Redis、MongoDB、达梦、人大金仓、TiDB、OceanBase、openGauss 等 26 种数据源共用一套操作习惯 —— 学一次，到处用。</p>
         <div class="tip"><b>数据边界</b>：本地运行、默认不联网；AI 默认关闭，只在你配好模型之后才工作 —— 它到底带走了什么，逐项写在 <a class="dlink" href="#d-ai-data">AI 会把什么发给模型</a>，不是一句「我们重视隐私」。</div>
 
         <h2 id="d-overview">核心特性一览</h2>
         <div class="feature-grid">
+          <div class="fcard"><b>🧭 六个工作区</b><span>首页 / 服务器 / 数据库 / 接口测试 / 常用工具 / 笔记，顶栏一键切换，页面状态保留。</span></div>
+          <div class="fcard"><b>🖥️ 服务器运维</b><span>SSH 主机分组与环境标签；概览 / 终端 / SFTP / 进程 / 服务 / 端口 / 日志，AI 运维助手只读排查或授权后自动执行。</span></div>
+          <div class="fcard"><b>🔗 接口测试</b><span>后端代理发送不受 CORS 限制；集合 / 环境 / 历史 / 断言 / 提取 / cURL 导入 / 压测 / 抓包代理。</span></div>
+          <div class="fcard"><b>🧰 47 个常用工具</b><span>JSON、编码加密、格式化文本、转换、网络开发五类，本地计算，搜索即用。</span></div>
+          <div class="fcard"><b>📝 笔记工作区</b><span>笔记本 / 标签 / 收藏 / 回收站 / 全文搜索；Markdown 编辑、分栏与预览，导入导出，本地落库。</span></div>
           <div class="fcard"><b>⌨️ 智能 SQL 编辑器</b><span>VS Code 同款内核：上下文补全、格式化、分块执行、执行历史。</span></div>
-          <div class="fcard"><b>🧠 AI 同事</b><span>解释 / 优化 / 修错 / 诊断 / 问答之外，还能自主排查：自己巡检、给索引建议、看同步备份状态，改动做成变更单等你批准。</span></div>
+          <div class="fcard"><b>🧠 AI 同事</b><span>解释 / 优化 / 修错 / 诊断 / 问答之外，还能自主排查：自己巡检、给索引建议、看同步备份状态，改动做成变更单等你批准；上下文用量可见，到 80% 自动压成摘要续聊。</span></div>
           <div class="fcard"><b>🛡️ 事务模式</b><span>写语句不再自动提交：先改、自查、回滚或提交，安全闭环。</span></div>
           <div class="fcard"><b>✏️ 结果集直接编辑</b><span>双击改值、缓冲提交，快照守卫绝不改错行。</span></div>
           <div class="fcard"><b>⚡ 千万级结果集</b><span>虚拟滚动 + 服务端分页 + 18× 压缩，首屏 &lt;1s。</span></div>
@@ -4665,6 +4710,59 @@
           <div class="fcard"><b>🧩 插件与技能</b><span>官网插件一键装：SQL 审查、报错诊断、表设计体检……纯声明式（清单 + 提示词），在 AI 对话里选中即生效。</span></div>
           <div class="fcard"><b>🔌 26 种数据源</b><span>关系型 14、OLAP 5、嵌入式 4、NoSQL 3，含 TiDB / OceanBase / openGauss / StarRocks 等兼容库。</span></div>
         </div>
+
+        <h2 id="d-workspace">工作区导航与首页</h2>
+<figure class="doc-shot"><a href="images/shot-home-dark.png" target="_blank" rel="noopener"><img src="images/shot-home-dark.png" alt="首页：左侧主机与数据库连接，右侧欢迎与快捷入口" loading="lazy" decoding="async"></a><figcaption>首页：主机与数据库连接一张清单，一键新建主机 / 数据库连接 / 打开设置</figcaption></figure>
+        <p>顶栏从左到右固定六个工作区入口：<b>首页 / 服务器 / 数据库 / 接口测试 / 常用工具 / 笔记</b>。切换工作区时页面实例保留，正在编辑的 SQL、打开的终端页签、填了一半的接口请求，切走再回来都还在。</p>
+        <ul>
+          <li><b>首页</b>：左侧统一列出所有主机与数据库连接（带分组、环境标签与类型图标），支持搜索、刷新与新建；中间是「新建主机 / 新建数据库连接 / 系统设置」三个快捷入口。</li>
+          <li><b>顶栏右侧</b>：官网、GitHub、AI 助手、任务中心、刷新、主题（跟随系统 → 浅色 → 深色循环）、语言（中 / En 一键切换）、检查更新、设置。窄屏时功能菜单自动收进「更多」，工作区入口收成纯图标（悬停提示）。</li>
+          <li><b>偏好全部落库</b>：主题、语言、界面尺寸、快捷键、AI 会话、笔记、接口集合、运维会话都写到本机 <code>dbmind.db</code>（<code>app_settings</code>），桌面壳换端口或重启后保持一致。</li>
+        </ul>
+
+        <h2 id="d-ops">服务器运维</h2>
+<figure class="doc-shot"><a href="images/shot-ops-dark.png" target="_blank" rel="noopener"><img src="images/shot-ops-dark.png" alt="服务器运维：主机概览与 AI 运维助手" loading="lazy" decoding="async"></a><figcaption>主机概览：CPU / 内存 / 磁盘 / 负载与实时趋势，右侧是 AI 运维助手</figcaption></figure>
+        <ul>
+          <li><b>主机与分组</b>：添加 SSH 主机（密码或私钥，支持跳板机、连接超时、保活、压缩）；主机可分组、置顶、标环境（开发 / 测试 / 生产），多台主机以页签并行打开；Windows 主机可按 RDP 方式填写。</li>
+          <li><b>主机概览</b>：CPU 核数 / 型号 / 负载（1 / 5 / 15 分钟）、内存与交换分区、磁盘各挂载点、内核与系统版本、网络地址、运行时长；支持实时刷新与趋势图。</li>
+          <li><b>终端</b>：内置 xterm 终端，支持命令补全、历史记录、窗口自适应与断线重连；终端会话跟随主机页签保存。</li>
+          <li><b>文件</b>：SFTP 文件管理 —— 浏览、上传 / 下载、新建目录、重命名、删除、在线预览文本文件，传输过程带进度并可取消。</li>
+          <li><b>进程 / 服务 / 端口 / 日志</b>：查看并终止进程、启停服务、查看监听端口与占用进程、按关键字 / 行数查看系统与应用日志。</li>
+          <li><b>AI 运维助手</b>：<b>Ask</b> 模式只读排查（例如「nginx 为什么返回 502」），<b>Agent</b> 模式自动生成并执行命令，高风险命令先停下来等你允许或拒绝；每次运行保留步骤记录与审计。</li>
+        </ul>
+<figure class="doc-shot"><a href="images/shot-ops-terminal-dark.png" target="_blank" rel="noopener"><img src="images/shot-ops-terminal-dark.png" alt="服务器运维：终端会话与 AI 运维助手" loading="lazy" decoding="async"></a><figcaption>终端会话：命令补全、实时输出，旁边就是 AI 运维助手</figcaption></figure>
+
+        <h2 id="d-api">接口测试</h2>
+<figure class="doc-shot"><a href="images/shot-api-dark.png" target="_blank" rel="noopener"><img src="images/shot-api-dark.png" alt="接口测试：请求、断言与 JSON 响应" loading="lazy" decoding="async"></a><figcaption>接口测试：Params / Headers / Body / 断言 / 提取与响应一览</figcaption></figure>
+        <ul>
+          <li><b>后端代理发送</b>：请求由 DBmind 后端发出，不受浏览器 CORS 限制；展示状态码、耗时、响应头、响应体（JSON 自动格式化）与大小。</li>
+          <li><b>请求构造</b>：GET / POST / PUT / DELETE / PATCH / HEAD / OPTIONS；Params、Headers、JSON / XML / Raw / 表单 / 表单文件、Bearer / Basic / API Key 认证；支持 <code>{{baseUrl}}</code> 环境变量与动态变量。</li>
+          <li><b>集合、环境与历史</b>：请求按集合树组织，支持环境变量切换、历史记录回看与重发；集合与环境保存在本地库。</li>
+          <li><b>断言与变量提取</b>：对状态码、耗时、JSONPath、响应头、响应体做断言并标出通过 / 失败；用 JSONPath / 响应头 / 状态码提取变量写入环境，供后续请求引用。</li>
+          <li><b>导入与批量</b>：粘贴 cURL 一键转成请求；支持批量运行集合。</li>
+          <li><b>压测</b>：配置并发数与持续时长 / 总请求数，实时统计 QPS、成功数、P50 / P95 / P99 耗时与错误分布。</li>
+          <li><b>抓包代理</b>：一键启动本地 HTTP / HTTPS 代理（端口可设，默认 8899），安装 CA 证书后即可解密 HTTPS；抓到的请求可回放为接口请求、导出 HAR。</li>
+        </ul>
+
+        <h2 id="d-tools">常用工具</h2>
+<figure class="doc-shot"><a href="images/shot-tools-dark.png" target="_blank" rel="noopener"><img src="images/shot-tools-dark.png" alt="常用工具：JSON 格式化、校验与压缩" loading="lazy" decoding="async"></a><figcaption>常用工具：47 个工具按类分组，搜索即用</figcaption></figure>
+        <p>47 个开发日常会用到的工具，全部在本地计算，不联网、不上传任何文本：</p>
+        <ul>
+          <li><b>JSON 工具 · 11 个</b>：JSON 格式化 / 校验、转义与去转义、键排序、合并、JSON ↔ YAML / XML / CSV / URL 参数、转 JSON Schema、转实体类。</li>
+          <li><b>编码 / 加密 · 11 个</b>：JWT 解析 / 生成、Base64 / Base32 / Base58、URL 编解码、Unicode 中文互转、Escape、HTML 实体、摩斯电码、哈希计算、AES 加解密、随机生成。</li>
+          <li><b>格式化 / 文本 · 11 个</b>：SQL / XML / CSS / HTML 格式化与压缩、Cookie 解析、HTTP Header 解析、URL 参数解析、文本统计、文本对比、行处理、变量命名转换。</li>
+          <li><b>转换工具 · 7 个</b>：时间戳转换、进制转换、十六进制 / 文本互转、大小写转换、颜色转换、字节单位换算、px / rem / em 换算。</li>
+          <li><b>网络 / 开发 · 7 个</b>：URL 解析、正则表达式测试、Cron 表达式、IPv4 子网计算、二维码生成 / 解析、常用 User-Agent、HTTP 状态码查询。</li>
+        </ul>
+
+        <h2 id="d-notes">笔记工作区</h2>
+<figure class="doc-shot"><a href="images/shot-notes-dark.png" target="_blank" rel="noopener"><img src="images/shot-notes-dark.png" alt="笔记工作区：笔记本、标签、笔记列表与 Markdown 预览" loading="lazy" decoding="async"></a><figcaption>笔记工作区：笔记本 / 标签 / 收藏 / 回收站，Markdown 编辑、分栏与预览</figcaption></figure>
+        <ul>
+          <li><b>组织方式</b>：笔记本、标签、收藏、置顶、回收站；左侧按全部 / 收藏 / 回收站 / 笔记本 / 标签筛选与排序，顶部支持标题 + 正文 + 标签全文搜索。</li>
+          <li><b>Markdown 编辑</b>：编辑 / 分栏 / 预览三种模式，工具栏支持标题、加粗、斜体、删除线、行内代码、引用、列表、任务清单、表格、分割线、链接与图片插入。</li>
+          <li><b>导入导出</b>：导出 Markdown / HTML / 纯文本与整库 JSON 备份，导入 Markdown 或恢复 JSON 备份。</li>
+          <li><b>本地持久化</b>：笔记正文落本地库（<code>notes.state</code>），图片落在数据目录 <code>notes-assets/</code>；换端口或换机器都还在，停止输入后自动保存。</li>
+        </ul>
 
         <h2 id="d-sources">支持的数据源</h2>
         <p>26 种数据源共用一套操作习惯：同一个编辑器、同一张结果表格、同一套事务按钮与对象树 —— 换库不用换脑子。JDBC 驱动按需下载，首次连接对应类型时自动取，内网可指向私有镜像。</p>
@@ -4827,6 +4925,9 @@ dbmind setting list           # 读写设置</code></pre>
           <li><b>变更单</b>：要动数据或结构的动作统一生成变更单，批准才执行、高危再确认一次、执行完还能撤销 —— 执行权始终在人手里</li>
           <li><b>记忆与记录</b>：说一句「记住：本库金额单位是分」，下次在同一个库提问自动带上（区分「你说过 / AI 推断」，随时可删）；对话有记录，能续上一轮接着说</li>
           <li><b>用量与预算</b>：每条回答脚注消耗的 token；大库上下文按预算裁剪，库级问题给全库清单（表名 + 注释）而不是整库列结构 —— 实测同一条修复从 2345 降到 956 prompt tokens</li>
+          <li><b>上下文用量与自动压缩</b>：输入框上方有上下文用量环，点开能看到系统提示、历史、当前问题各占多少 token；用到窗口的 80% 自动把更早的对话压成一段摘要（随会话保存，重开继续可用），最近两轮始终保留原文</li>
+          <li><b>深度思考过程可见</b>：支持推理的模型会把思考内容按时间线展示，结论保留在回答正文里；主面板与服务器 AI 助手都有同样的用量与压缩能力</li>
+          <li><b>编辑与重问</b>：对话里的用户消息可以复制或编辑；编辑后从该轮重新回答并丢弃旧回答，压缩摘要清空后按新上下文重算</li>
         </ul>
         <div class="tip"><b>安全边界</b>：AI 给出的 SQL 会先「看执行计划、试跑一次」再由你决定是否执行；写操作默认阻断，结构 / 数据变更要批准变更单（高危二次确认），生产库连接还要再过一道写确认。</div>
 
@@ -4847,11 +4948,12 @@ dbmind setting list           # 读写设置</code></pre>
         <p>担心数据，多半是「不知道到底发了什么」。这里不写「我们重视隐私」，直接把一次请求摊开 —— 你自己判断能不能接外部模型。<b>DBmind 没有任何中转服务器</b>：请求从本机直连你在设置里填的接口地址（OpenAI 兼容协议），AI 默认关闭，不配模型时一个字节都不会发。</p>
         <ul>
           <li><b>会发 · 你的问题</b>：提问原文、当前 SQL、报错文本，加最近 6 条对话（合计上限 6000 字符，超长的一条掐中间）</li>
+          <li><b>会发 · 压缩摘要</b>：对话变长触发自动压缩后，更早的对话会整理成一段摘要（可在摘要栏展开回看原文）随请求发出；没有触发压缩时不产生摘要</li>
           <li><b>会发 · 表结构</b>：表名 + 列名 / 类型 / 是否可空 / 默认值 / 主键（<b>不含列注释</b>）；点名或命中的表最多 40 张，没点名默认前 8 张</li>
           <li><b>会发 · 一行样例</b>：每张展开的表 <b>1 行真实数据</b>，最多前 20 列，每个值截到 24 字符 —— 模型靠它判断日期格式与状态枚举，才不会把 <code>PAID</code> 当成 <code>1</code></li>
           <li><b>可关闭 · 字段脱敏</b>：设置 →「数据脱敏」里给指定表的指定列配规则（支持 <code>*_phone</code> 这类通配），命中列换成 <b>MD5 / SHA-256 摘要</b>或 <b>AES-256 密文</b>（如 <code>f3a9c2…</code>）；一份规则、四个开关：发给 AI 的内容（样例行 + 智能体只读结果）、MCP 服务返回给外部客户端的数据、结果表格的显示（只影响显示）、导出的文件（CSV / Excel / JSON / SQL 里落盘的就是打码值）。<b>表名 / 列名 / 表注释不脱敏</b>（脱了模型就不知道该查哪张表），你在 SQL 里手写的字面量也不脱敏</li>
           <li><b>会发 · 全库清单</b>：只在你问「这个库是干嘛的」这类库级问题时，给表名 + 表注释，一行数据都不带</li>
-          <li><b>会发 · 你自己配过的</b>：团队术语与采纳示例、长期记忆（你说过的口径）、知识库命中片段（每段 ≤900 字符并标注来源）、以及你选中的插件技能提示词（清单与 Markdown，不含你的数据）；没配就是空的</li>
+          <li><b>会发 · 你自己配过的</b>：团队术语与采纳示例、长期记忆（你说过的口径）、以及你选中的插件技能提示词（清单与 Markdown，不含你的数据）；没配就是空的</li>
           <li><b>不发 · 整表数据与结果集</b>：只有上面那 1 行样例。唯一例外是「自主排查」——它执行的只读 SQL 最多返回 100 行、裁到 3200 字符进入对话，它要「自己看数据」就得付这个代价，这一点写在明面上</li>
           <li><b>不发 · 密码与密钥</b>：连接密码、SSH 口令、API Key 只存本机 <code>~/.dbmind/dbmind.db</code>，接口只回「已保存」、不回显</li>
           <li><b>不发 · 遥测</b>：没有使用统计、没有崩溃上报、不请求 DBmind 的任何服务器（「检查更新」只读版本号，与 AI 无关）</li>
@@ -5075,23 +5177,16 @@ WHERE dt = :dt AND org = :org;</code></pre>
         </ul>
 
         <h2 id="d-settings">设置中心</h2>
-        <p>左侧 14 个页签，改完基本都立即生效，不用重启。下面按页签说清每一项是干什么的。</p>
-        <figure class="doc-shot"><a href="images/shot-models-dark.png" target="_blank" rel="noopener"><img src="images/shot-models-dark.png" alt="设置 → AI 服务：一台模型一张卡，接口地址、模型名、Token 与温度都在卡里" loading="lazy" decoding="async"></a><figcaption>设置 → AI 服务 → 模型服务：一台模型一张卡</figcaption></figure>
+        <p>设置页是弹窗形态，左侧按 <b>全局 / 服务器 / 数据库 / 关于</b> 四组共 22 个页签排列，改完基本立即生效，不用重启。</p>
+        <figure class="doc-shot"><a href="images/shot-settings-dark.png" target="_blank" rel="noopener"><img src="images/shot-settings-dark.png" alt="设置中心：四个分组、22 个页签" loading="lazy" decoding="async"></a><figcaption>设置中心：按全局 / 服务器 / 数据库 / 关于分组排列的 22 个页签</figcaption></figure>
         <ul>
-          <li><b>通用</b>：界面语言（简体中文 / English）、界面主题（跟随系统 / 浅色 / 深色）、顶栏菜单逐项显隐与上下排序、8 组界面尺寸（顶栏文字、顶栏图标、页签文字、首页卡片、弹窗、结果表格、消息提示、左侧树，各有区间与默认值）、消息提示开关；「恢复默认」只重置尺寸与提示，不动菜单顺序</li>
-          <li><b>编辑器</b>：编辑器字号 10–20、结果表格行高 20–48、Tab 宽度 2 / 4 空格、行号、自动换行、括号自动补齐、智能补全、脚本自动保存（停止输入 1.5 秒静默存，未命名脚本按时建档）</li>
-          <li><b>格式化</b>：方言不用选（按连接类型自动识别）。关键字 / 标识符 / 数据类型 / 函数名四类大小写、AND·OR 前换行或后换行、密集运算符、缩进宽度与风格（标准 / 表格左对齐 / 右对齐）、Tab 缩进、表达式换行宽度、逗号位置、查询间空行、分号前换行；下面还有一张<b>关键字排版规则表</b>，能逐个关键字指定大小写、换行与缩进，改完上方有实时预览</li>
-          <li><b>快捷键</b>：点一行开始录制、按下新组合即改（Esc 取消），单条可清除为未绑定，「恢复默认」整体重置</li>
-          <li><b>查询</b>：默认分页条数（20 ~ 1000000，默认 1000；末尾有 20 万 / 50 万 / 100 万三档，整表一眼看完用，实际返回量仍受「返回行数上限」约束）、执行超时 1–600 秒（默认 300，超时即中断）、返回行数上限（0 = 不限）、结构缓存有效期（默认 300 秒）、NULL 显示样式；另有「清空查询历史」与「刷新结构缓存」（前后端一起清）</li>
-          <li><b>AI 服务</b>：三个子页签。<b>基础</b> —— 启用 AI、隐私模式（允许外部模型 / 仅本地·内网模型）、调用审计（记进本地库，不含提示词原文与密钥）；<b>模型服务</b> —— 一台模型一张卡：名称、模型名、接口地址、API Key（留空则不修改）、最大 Token（0 = 不限）、温度 0–2（0 = 跟随服务端）、支持向量化，另附 DeepSeek / 通义千问 / 智谱 / Kimi / 豆包 / 千帆 / 讯飞 / MiniMax / 硅基流动 / OpenAI / Gemini / xAI / Groq / OpenRouter / Ollama 等 15 个服务商一键填充，可测试连接；<b>用量统计</b> —— 近 N 天的调用次数、活跃天数、日均调用、输入 / 输出 / 合计 Token</li>
-          <li><b>数据脱敏</b>：见 <a class="dlink" href="#d-mask">数据脱敏</a></li>
-          <li><b>安全与会话</b>：生产保护（默认开）、允许 AI 写库（默认关）、AI 月度 Token 上限与超限策略（降级回答 / 直接拒绝）及降级模型、写语句执行前安全确认（显示语句类型、预估行数、是否缺条件，不含 SQL 原文）、最多同时连接数（默认 32）、连接空闲回收、跳板机连接空闲回收、危险操作拦截（无条件的改 / 删、清空表、删表）、单次改动行数上限、允许旧版加密连接（SQL Server 2008 / 2012 那代，改完需重启）</li>
-          <li><b>MCP 服务</b>：默认连接与默认库、单次最大行数（默认 2000）、默认超时（默认 30 秒）、三类工具开关，见 <a class="dlink" href="#d-mcp">MCP 服务</a></li>
-          <li><b>驱动管理</b>：镜像源（自动按网络挑最快 / Maven Central / 阿里云 / 华为云 / 腾讯云 / 自定义内网仓库）并显示「实际下载源」；按关系型 / 分析型 / 文件型 / NoSQL 分组列出每个数据源的状态（内置 / 已就绪 / 未安装）与 jar 名，逐行可下载（带百分比进度）、上传本地 jar（可多选，主驱动与依赖一次传完）、打开驱动目录</li>
-          <li><b>存储路径</b>：数据目录是唯一可改项（连接、AI 配置、查询历史、<code>drivers/</code> 都在里面），填新目录保存即执行迁移，原目录保持不动；驱动目录与日志目录在「关于 → 目录说明」里看</li>
-          <li><b>缓存</b>：列出结构缓存、查询历史、AI 调用审计、AI 用量（按天 / 按模型）、知识库文档与向量、备份文件、导出产物、日志文件，各自标注规模，勾选后「清理所选」需二次确认（知识库清掉要重新导入）</li>
-          <li><b>日志</b>：运行时日志级别 error / warn / info / debug / trace（写进数据目录的 <code>logs/server.err.log</code>，热切换）；审计日志按类别（查询 / 写入 / DDL / 事务 / 执行 / AI / 错误）筛选、关键字搜索、翻页、复制单条 SQL，「清空日志」不可恢复</li>
-          <li><b>关于</b>：版本号分三段（悬停看含义）、数据目录 / 驱动目录 / 日志目录、可折叠的版本说明、Apache-2.0 许可；检查更新在顶栏的下载图标，启动 3 秒后自动查一次</li>
+          <li><b>全局</b>：语言与主题（跟随系统 / 浅色 / 深色，可直接切换界面语言）、AI 服务（模型服务一张卡一台、上下文窗口、调用审计、用量统计）、存储路径、缓存清理、运行日志级别、配置包（导出 / 导入偏好与规则）。</li>
+          <li><b>服务器</b>：终端外观（字体、字号、行高与配色）、终端交互（补全、历史、粘贴确认）、文件与日志（SFTP 与日志查看偏好）。</li>
+          <li><b>数据库 · 界面</b>：界面尺寸（顶栏文字 / 图标、页签、首页卡片、弹窗、结果表格、消息提示、左侧树）、顶栏工具栏（菜单显隐与排序）、消息提示。</li>
+          <li><b>数据库 · 编辑器 / 格式化 / 查询</b>：编辑器字号、结果行高、Tab 宽度、行号、自动换行、括号补齐、智能补全、脚本自动保存；格式化的大小写 / 换行 / 缩进 / 对齐规则与关键字规则表（带实时预览）；默认分页条数、执行超时、返回行数上限、结构缓存有效期、NULL 显示样式。</li>
+          <li><b>数据库 · 安全与会话</b>：生产保护、允许 AI 写库、AI 月度 Token 上限与降级模型、写语句安全确认、最大连接数、空闲回收、危险操作拦截、单次改动行数上限、旧版加密连接开关。</li>
+          <li><b>数据库 · 数据脱敏 / MCP 服务 / 快捷键 / 驱动管理 / 审计日志</b>：分别见 <a class="dlink" href="#d-mask">数据脱敏</a>、<a class="dlink" href="#d-mcp">MCP 服务</a>、<a class="dlink" href="#d-shortcuts">快捷键</a>、<a class="dlink" href="#d-drivers">驱动管理</a>、<a class="dlink" href="#d-audit">执行审计</a>。</li>
+          <li><b>关于</b>：版本号、数据 / 驱动 / 日志目录、可折叠的版本说明、开源许可与赞助入口。</li>
         </ul>
 
         <h2 id="d-drivers">驱动管理</h2>
@@ -5201,16 +5296,16 @@ WHERE dt = :dt AND org = :org;</code></pre>
   "stat.2": "Result set compression ratio",
   "stat.3": "rows / minute · measured on big tables",
   "stat.4": "first page on a 10M-row table",
-  "feat.title": "Built for people who write SQL every day",
-  "feat.sub": "Every feature targets something you really do daily — the details are spelled out in the docs",
+  "feat.title": "From databases to servers, one workbench does it all",
+  "feat.sub": "Five new workspaces plus upgraded AI and database power — every detail is in the docs",
   "feat.editor.t": "SQL editor",
   "feat.editor.d": "VS Code kernel underneath: completion, formatting, per-statement execution, history, template variables — large scripts stay organised.",
   "feat.ai.t": "AI all the way through",
-  "feat.ai.d": "Explain, optimise, fix, investigate on its own; AI-written SQL shows the plan and runs a dry pass first, and your data never leaves your network.",
+  "feat.ai.d": "Explain, optimise, fix, investigate on its own; context usage is visible, and at 80% earlier turns are compressed into a summary so the chat continues; AI-written SQL always shows the plan and gets a dry run first.",
   "feat.ask.t": "Ask in plain words",
   "feat.ask.d": "Ask a question in one sentence: AI picks the tables, writes the SQL, runs it, and answers with numbers, charts and conclusions — follow-ups keep the context.",
-  "feat.tx.t": "Transaction mode",
-  "feat.tx.d": "One switch and writes stop auto-committing: review your own changes, roll back any time, commit only when it is right.",
+  "feat.tx.t": "Transactions & result editing",
+  "feat.tx.d": "Writes stop auto-committing — review your own changes and roll back any time; double-click a result cell and WHERE is generated for you, with a snapshot guard that never edits the wrong row; millions of rows scroll instantly.",
   "feat.edit.t": "Edit results in place",
   "feat.edit.d": "Double-click a cell and submit once, WHERE is generated for you; stale buffers are dropped so the wrong row is never touched.",
   "feat.million.t": "Millions of rows, instantly",
@@ -5267,19 +5362,19 @@ WHERE dt = :dt AND org = :org;</code></pre>
   "final.cta": "Go to download",
   "foot.copyright": "© 2026 DBmind · a mind for your databases",
   "foot.tagline": "One client to manage every database you have",
-  "shot.1": "Workbench · dark",
-  "shot.2": "Workbench · light",
-  "shot.3": "SQL editor & results · dark",
-  "shot.4": "Table data · dark",
-  "shot.5": "AI answers · dark",
-  "shot.6": "Data transfer · dark",
-  "shot.7": "Data transfer · light",
-  "shot.8": "Schema & data compare · dark",
-  "shot.9": "Schema & data compare · light",
-  "shot.10": "Monitoring · dark",
-  "shot.11": "Monitoring · light",
-  "shot.12": "Users & privileges · dark",
-  "shot.13": "Users & privileges · light",
+  "shot.1": "Home · dark",
+  "shot.2": "Home · light",
+  "shot.3": "Server ops · overview · dark",
+  "shot.4": "Server ops · terminal & AI assistant · dark",
+  "shot.5": "API testing · request & response · dark",
+  "shot.6": "API testing · light",
+  "shot.7": "SQL editor & results · dark",
+  "shot.8": "AI assistant · context & advice · dark",
+  "shot.9": "Table data · dark",
+  "shot.10": "Everyday tools · JSON formatter · dark",
+  "shot.11": "Notes · Markdown preview · dark",
+  "shot.12": "Notes · light",
+  "shot.13": "Settings center · dark",
   "shot.14": "Task center · dark",
   "shot.15": "Task center · light",
   "shot.16": "Drivers · dark",
@@ -5289,7 +5384,24 @@ WHERE dt = :dt AND org = :org;</code></pre>
   "shot.20": "Connection menu · dark",
   "shot.21": "Table menu · dark",
   "shot.22": "Table menu · send to AI · dark",
-  "rel.more": "Show earlier versions"
+  "rel.more": "Show earlier versions",
+  "hero.sub": "From databases to server ops, API testing, everyday tools and notes — <b>one workbench does it all</b>. Runs locally, your data never leaves your network; AI at every step, verified before it lands.",
+  "feat.workspace.t": "A brand-new workspace",
+  "feat.workspace.d": "Home / Servers / Databases / API Test / Tools / Notes — all six entry points in one top bar, and switching never loses your state; Home puts hosts and database connections in a single list.",
+  "feat.ops.t": "Server operations",
+  "feat.ops.d": "SSH hosts with groups and environment tags; an overview of CPU / memory / disk / load and trends, a built-in terminal, SFTP files, processes / services / ports / logs, and an AI ops assistant that investigates on its own.",
+  "feat.api.t": "API testing",
+  "feat.api.d": "Requests go through the backend, so CORS never gets in the way; collections / environments / history / assertions and variable extraction / cURL import / concurrent load tests / a local capture proxy (HTTPS included) all in one place.",
+  "feat.tools.t": "47 everyday tools",
+  "feat.tools.d": "JSON formatting and diff, encoding and crypto, JWT, regex, timestamps, text stats, diff, QR codes… five categories, search and use, everything computed locally with no network.",
+  "feat.notes.t": "Notes workspace",
+  "feat.notes.d": "An Evernote-style library: notebooks / tags / favourites / trash / full-text search, Markdown editing, preview and split view, import and export; everything is stored in the local database, so changing ports loses nothing.",
+  "feat.plugin.t": "Plugin center · skills in chat",
+  "feat.plugin.d": "Install from the website in one click: SQL review, error diagnosis, schema health check… pure declarative (a manifest + prompt, no executable files), and once installed it works right inside AI chat.",
+  "feat.sources.t": "26 data sources, one client",
+  "feat.sources.d": "14 relational, 5 OLAP, 4 embedded, 3 NoSQL — including TiDB / OceanBase / openGauss / StarRocks; anything an engine cannot do is greyed out with the reason.",
+  "feat.firstconn.t": "Fast on the very first connect",
+  "feat.firstconn.d": "A bundled JVM name resolver skips the reverse-lookup stall: 4.5s → about 0.1s, and hostname connections no longer hang before the handshake.",
 };
   var root = document.documentElement;
   var btn = document.getElementById('langToggle');

@@ -23,6 +23,10 @@
 //! 同一个 URL 只归一方所有，避免「两个 `/api/connections` 谁生效」这种只能靠运气的问题。
 
 pub mod ai;
+/// 接口测试（Postman / ApiPost 风格）的 HTTP 发送代理。
+pub mod apitest;
+/// 抓包代理（本地 HTTP/HTTPS MITM 捕获）。
+pub(crate) mod apitest_capture;
 pub mod backup;
 pub mod catalog_scope;
 pub mod compare;
@@ -36,8 +40,12 @@ pub mod export;
 pub mod import;
 pub mod meta;
 pub mod monitor;
+/// 笔记工作区持久化（正文状态 + 图片附件）。
+pub mod notes;
 pub mod mssql_scope;
 pub mod nosql;
+// 平台运维（服务器主机 / SSH / AI 步骤确认 / 审计）
+pub mod ops;
 /// 插件中心：官网托管、产品内一键安装的声明式扩展包（当前只有 skill 类型）。
 pub mod plugins;
 pub mod query;
@@ -430,6 +438,12 @@ pub fn routes() -> Router<AppState> {
             "/api/backup/restore/task/{id}/{decision}",
             post(backup::install_decision),
         );
+    // 平台运维：服务器主机 / AI 操作计划与逐步确认 / 审计
+    router = router.merge(ops::routes());
+    // 接口测试：HTTP 发送代理（浏览器跨域兜底 + 压测复用）
+    router = router.merge(apitest::routes());
+    // 笔记：正文状态落 app_settings、图片落数据目录（避免浏览器存储随端口 origin 丢失）
+    router = router.merge(notes::routes());
     // 说明：`/api/ai/kb/…` 已由 `/api/ai/{*rest}` 覆盖，不能再单独注册一条更具体的分支
     // （matchit 不允许在 catch-all 之下再挂静态段）。知识库的文案并在 AI 那条里说清。
 

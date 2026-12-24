@@ -7,7 +7,7 @@ import { consumeSafetyMessage } from './utils/safetyNotice'
 import {
   ElAlert, ElAutocomplete, ElButton, ElButtonGroup, ElCheckbox, ElCheckboxGroup, ElDatePicker, ElDialog, ElDivider, ElDrawer,
   ElDropdown, ElDropdownItem, ElDropdownMenu, ElEmpty, ElForm, ElFormItem, ElIcon,
-  ElInput, ElInputNumber, ElOption, ElOptionGroup, ElPagination, ElProgress,
+  ElInput, ElInputNumber, ElOption, ElOptionGroup, ElPagination, ElPopover, ElProgress,
   ElRadio, ElRadioButton, ElRadioGroup, ElScrollbar, ElSelect, ElSlider, ElStep, ElSteps, ElSwitch, ElTabPane, ElTable,
   ElTableColumn, ElTabs, ElTag, ElTooltip, ElTree, ElUpload, ElConfigProvider,
   ElMessage, ElLoading
@@ -46,6 +46,7 @@ import 'element-plus/es/components/message-box/style/css'
 import 'element-plus/es/components/option/style/css'
 import 'element-plus/es/components/option-group/style/css'
 import 'element-plus/es/components/pagination/style/css'
+import 'element-plus/es/components/popover/style/css'
 import 'element-plus/es/components/progress/style/css'
 import 'element-plus/es/components/radio/style/css'
 import 'element-plus/es/components/radio-button/style/css'
@@ -142,7 +143,7 @@ const app = createApp(App)
 for (const comp of [
   ElAlert, ElAutocomplete, ElButton, ElButtonGroup, ElCheckbox, ElCheckboxGroup, ElDatePicker, ElDialog, ElDivider, ElDrawer,
   ElDropdown, ElDropdownItem, ElDropdownMenu, ElEmpty, ElForm, ElFormItem, ElIcon,
-  ElInput, ElInputNumber, ElOption, ElOptionGroup, ElPagination, ElProgress,
+  ElInput, ElInputNumber, ElOption, ElOptionGroup, ElPagination, ElPopover, ElProgress,
   ElRadio, ElRadioButton, ElRadioGroup, ElScrollbar, ElSelect, ElSlider, ElStep, ElSteps, ElSwitch, ElTabPane, ElTable,
   ElTableColumn, ElTabs, ElTag, ElTooltip, ElTree, ElUpload, ElConfigProvider
 ]) {

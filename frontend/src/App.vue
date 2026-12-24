@@ -1,6 +1,12 @@
 <template>
   <el-config-provider :locale="epLocale">
-    <router-view />
+    <!-- 工作区常驻：首页/服务器/设置/数据库之间切换只做激活/隐藏，不卸载组件，
+         回来时原来的页签、输入、终端输出、滚动态等都还在（keep-alive 按组件类型缓存）。 -->
+    <router-view v-slot="{ Component }">
+      <keep-alive>
+        <component :is="Component" />
+      </keep-alive>
+    </router-view>
   </el-config-provider>
 </template>
 

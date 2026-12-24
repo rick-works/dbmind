@@ -1,5 +1,12 @@
 {
   "_readme": "应用「关于」页的英文要点，与 release-notes/<版本>.md 里的中文逐条对应（条数应一致）。由 scripts/release/sync-release-notes.mjs 同步进 en-US.js；新增版本时在这里补一段即可。",
+  "v2.6.0": [
+    "A new workspace shell: six top entries - Home / Servers / Database / API Test / Tools / Notes. It turns the database client into an all-in-one workbench: Home lists hosts and database connections, while the Database workspace keeps the SQL editor, table designer and every data feature.",
+    "Server operations: SSH hosts with groups, environment tags and multi-host tabs; an overview with CPU / memory / disk / load and trends; a built-in terminal (xterm, with jump hosts plus timeout / keepalive / compression), SFTP file management and process / service / port / log views. The AI ops assistant can answer read-only questions or plan and run commands, asking approval before anything risky.",
+    "API testing: requests are sent by the backend so browser CORS never gets in the way; collections, environment variables, history, assertions, variable extraction, cURL import, concurrent load testing and a local capture proxy (install its CA and HTTPS is captured too) all live on one screen with params, headers, JSON / form bodies and auth.",
+    "47 everyday tools and a notes workspace: tools are grouped into JSON, encoding / crypto, formatting / text, converters and network / dev and are one search away; notes support notebooks, tags, favourites, trash, full-text search, Markdown edit / preview / split view and import / export, stored in the local database so nothing is lost across ports or restarts.",
+    "AI and polish: the AI panel adds a context usage ring and breakdown, automatically condenses older turns into a summary at 80% so conversations continue across sessions, and shows the thinking process; Settings is rebuilt with 22 grouped tabs, narrow screens fold the top bar into 'More' or icons only, and preferences plus workspace data (notes, API collections, ops sessions) are persisted in the local database."
+  ],
   "v2.3.1": [
     "Fixed PostgreSQL trigger backups: the generated DROP now includes the owning table, so restoring no longer fails with a syntax error.",
     "Cross-database sync is more reliable: t/f, yes/no and on/off text now lands in boolean columns, Doris catalog-qualified names no longer miscount rows, Oracle and Dameng upserts no longer abort on a bad row, and cancelling a long task or losing an AI stream no longer leaks connections or burns tokens.",

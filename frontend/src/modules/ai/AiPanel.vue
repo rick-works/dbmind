@@ -2,136 +2,114 @@
   <!-- 关键：必须挂上 is-studio 类，否则 .ai-panel.is-studio 的 width:100% 永不命中；
        同时中央工作区形态下不再套用内联固定宽度（否则仍被锁成 420px 窄条）。 -->
   <div class="ai-panel" :class="{ 'is-studio': isStudio }"
-       :style="isStudio ? null : { width: panelWidth + 'px' }">
+       :style="isStudio ? null : { '--ai-w': panelWidth + 'px' }">
     <div v-if="!isStudio" class="ai-resize-bar" :title="$t('ai.resizeTip')" @mousedown.prevent="startResize"></div>
 
     <!-- 头部：仅侧栏形态需要（品牌 + 关闭）。
          中央工作区形态由外层承载标题，这里不再重复一行，内容直接从顶部铺满。 -->
     <div v-if="!isStudio" class="ai-head">
       <div class="ai-brand">
-        <span class="ai-brand-ic"><AiMark :size="15" /></span>
-        <span class="ai-brand-tx">
-          <span class="ai-brand-name">{{ $t('empty.aiAssistant') }}</span>
-          <span class="ai-brand-sub">{{ $t('ai.brandSub') }}</span>
-        </span>
+        <span class="ai-brand-ic"><AiMark :size="13" /></span>
+        <span class="ai-brand-name">{{ $t('empty.aiAssistant') }}</span>
       </div>
       <div class="ai-head-right">
+        <!-- 空态（未选择连接）时与服务器 AI 面板一致：只留关闭，不显示新对话/记忆/历史 -->
+        <template v-if="hasContext">
+          <el-tooltip :content="$t('ai.newThread')" placement="bottom">
+            <button class="dc-btn-icon" type="button" :disabled="generating" @click="onHistoryNew">
+              <el-icon><EditPen /></el-icon>
+            </button>
+          </el-tooltip>
+          <el-tooltip :content="$t('ai.mateTip')" placement="bottom">
+            <button class="dc-btn-icon ai-head-mate" type="button" :aria-label="$t('ai.mate')" @click="openMate('records')">
+              <el-icon><Bell /></el-icon>
+              <span v-if="alertCount" class="mate-badge">{{ alertCount }}</span>
+            </button>
+          </el-tooltip>
+          <el-tooltip :content="$t('ai.history')" placement="bottom">
+            <button class="dc-btn-icon" :class="{ active: histOpen }" type="button" @click="toggleHist">
+              <el-icon><Clock /></el-icon>
+            </button>
+          </el-tooltip>
+        </template>
         <el-tooltip :content="$t('ai.closePanel')" placement="left">
           <button class="dc-btn-icon" @click="$emit('close')"><el-icon><Close /></el-icon></button>
         </el-tooltip>
       </div>
     </div>
 
+    <!-- 当前连接条（与服务器 AI 面板的「当前主机」同结构）：
+         选中左侧连接时显示连接信息；未选择时不显示这条（改为面板中间的空态提示） -->
+    <div v-if="!isStudio && hasContext" class="ai-context">
+      <span class="ctx-dot"></span>
+      <span class="ctx-label">{{ $t('ai.contextConn') }}</span>
+      <span class="ctx-host">{{ ctxConnName }}</span>
+      <span v-if="ctxConnAddr" class="ctx-addr">{{ ctxConnAddr }}</span>
+    </div>
+
     <div class="ai-main">
-      <!-- 左栏「记录」：只有中央工作区（studio）摆得下 —— 侧边 420px 窄面板再切一栏就没对话区了。
-           一个会话一行：点开续聊、悬浮出删除；顶部 + 号新建。 -->
-      <aside v-if="isStudio" class="ai-hist" :class="{ 'is-collapsed': !histOpen }">
-        <!-- 展开态：标题 + 新建 + 收起 -->
-        <div v-if="histOpen" class="hist-top">
-          <span class="hist-title">{{ $t('ai.history') }}</span>
-          <button class="hist-new" type="button" :title="$t('ai.newThread')" @click="onHistoryNew">
-            <el-icon :size="13"><Plus /></el-icon>
-          </button>
-          <button class="hist-toggle" type="button" :title="$t('ai.historyCollapse')" @click="toggleHist">
-            <el-icon :size="13"><ArrowLeft /></el-icon>
-          </button>
-        </div>
-        <!-- 收起态：只剩竖排标题 + 两个图标，对话区因此变宽 -->
-        <div v-else class="hist-top is-col">
-          <button class="hist-toggle" type="button" :title="$t('ai.historyExpand')" @click="toggleHist">
-            <el-icon :size="13"><ArrowRight /></el-icon>
-          </button>
-          <button class="hist-new" type="button" :title="$t('ai.newThread')" @click="onHistoryNew">
-            <el-icon :size="13"><Plus /></el-icon>
-          </button>
-          <span class="hist-vlabel">{{ $t('ai.history') }}</span>
-        </div>
-        <div v-show="histOpen" v-loading="histLoading" class="hist-list">
-          <!-- 问数（本地）与对话（服务端）合成一份列表：长得一样、按时间新的在前，
-               点哪条就把技能自动切到对应的类型（问数 → 智能问数，会话 → 自由对话） -->
-          <button
-            v-for="it in histItems"
-            :key="it.kind + ':' + it.id"
-            type="button"
-            class="hist-item"
-            :class="{ active: it.kind === 'thread' && it.raw.id === chatThreadId }"
-            :data-kind="it.kind"
-            :title="it.title"
-            @click="it.kind === 'ask' ? openAskHistory(it.raw) : openThread(it.raw)"
-          >
-            <span class="hist-item-tx">{{ it.title }}</span>
-            <span class="hist-item-day">{{ it.day }}</span>
-            <span
-              v-if="it.kind === 'thread'"
-              class="hist-ren"
-              :title="$t('ai.historyRename')"
-              @click.stop="renameThread(it.raw)"
-            >
-              <el-icon :size="12"><Edit /></el-icon>
-            </span>
-            <span
-              class="hist-del"
-              :title="it.kind === 'thread' ? $t('ai.historyDelete') : '删除'"
-              @click.stop="it.kind === 'ask' ? deleteAskHistory(it.raw) : deleteThread(it.raw)"
-            >
-              <el-icon :size="12"><Delete /></el-icon>
-            </span>
-          </button>
-          <div v-if="!histItems.length && !histLoading" class="hist-empty">{{ $t('ai.historyEmpty') }}</div>
-        </div>
-      </aside>
-
       <div class="ai-body">
+        <!-- 中央工作区顶部操作条：新对话 / 历史会话（抽屉）；空态（未选连接）时同样隐藏 -->
+        <div v-if="isStudio && hasContext" class="ai-studio-bar">
+          <button type="button" class="ai-bar-btn" :disabled="generating" :title="$t('ai.newThread')" @click="onHistoryNew">
+            <el-icon><EditPen /></el-icon><span>{{ $t('ai.newThread') }}</span>
+          </button>
+          <button type="button" class="ai-bar-btn ai-bar-mate" :title="$t('ai.mateTip')" :aria-label="$t('ai.mate')" @click="openMate('records')">
+            <el-icon><Bell /></el-icon>
+            <span v-if="alertCount" class="mate-badge">{{ alertCount }}</span>
+          </button>
+          <button type="button" class="ai-bar-btn" :class="{ active: histOpen }" :title="$t('ai.history')" @click="toggleHist">
+            <el-icon><Clock /></el-icon><span>{{ $t('ai.history') }}</span>
+          </button>
+        </div>
+        <!-- 未选择数据连接时与服务器 AI 面板「未选主机」同一形态：
+             只有说明文字，无卡片底/描边，也不显示输入框 -->
+        <div v-if="showWelcome && !hasContext" class="ai-empty">
+          <span class="empty-ic" aria-hidden="true"><AiMark :size="22" /></span>
+          <div class="empty-title">{{ $t('ai.noConnTitle') }}</div>
+          <div class="empty-points">
+            <div class="empty-point">{{ $t('ai.noConnPoint1') }}</div>
+            <div class="empty-point">{{ $t('ai.noConnPoint2') }}</div>
+            <div class="empty-point">{{ $t('ai.noConnPoint3') }}</div>
+          </div>
+        </div>
+
         <!-- ===== 结果区：内容随当前 Skill 变化 ===== -->
-        <div ref="chatBox" class="ai-view">
-          <!-- 空态默认面板：首次打开 / 尚无结果时，展示数据源状态、技能入口与示例 -->
+        <div v-show="!(showWelcome && !hasContext)" ref="chatBox" class="ai-view">
+          <!-- 上下文已压缩提示：更早的对话已压成摘要，模型继续基于摘要 + 最近消息回答；
+               摘要不占对话气泡，点开可回看 -->
+          <div v-if="summary && hasResult && showCtxMeter" class="ctx-summary-bar">
+            <div class="ctx-summary-row">
+              <el-icon class="ctx-summary-ic"><DocumentCopy /></el-icon>
+              <span class="ctx-summary-tx">
+                {{ summaryCount ? $t('ai.ctxCompressed', { n: summaryCount }) : $t('ai.ctxCompressedGeneric') }}
+              </span>
+              <button type="button" class="ctx-summary-link" @click="summaryOpen = !summaryOpen">
+                {{ summaryOpen ? $t('ai.ctxSummaryHide') : $t('ai.ctxSummaryShow') }}
+              </button>
+            </div>
+            <div v-if="summaryOpen" class="ctx-summary-body">
+              <div class="ctx-summary-hint">{{ $t('ai.ctxSummaryHint') }}</div>
+              <div class="ctx-summary-md ai-markdown" v-html="renderMd(summary, false)"></div>
+            </div>
+          </div>
+
+          <!-- 空态默认面板（已选连接）：与服务器 AI 面板选主机后的欢迎态同一套样式 ——
+               无 logo，DBMind 小标 + 标题 + 说明 + Ask / Agent 示例（点击填入输入框） -->
           <div v-if="showWelcome" class="ai-welcome">
-            <div class="welcome-panel">
-              <div class="welcome-hero">
-                <span class="welcome-logo"><AiMark :size="18" /></span>
-                <div class="welcome-hero-tx">
-                  <div class="welcome-title">{{ $t('ai.welcomeTitle') }}</div>
-                  <div class="welcome-sub">{{ $t('ai.welcomeSub') }}</div>
-                </div>
+            <div class="welcome-hero">
+              <span class="welcome-kicker">DBMind</span>
+              <div class="welcome-title">{{ $t('ai.welcomeTitle') }}</div>
+              <div class="welcome-sub">{{ $t('ai.welcomeSub') }}</div>
+            </div>
+            <div class="ai-samples">
+              <div class="sample-group">
+                <div class="sample-group-title">{{ $t('ai.modeAsk') }} · {{ $t('ai.sampleAskHint') }}</div>
+                <button v-for="s in askSamples" :key="s" type="button" class="sample-chip" @click="pickSample(s, 'ask')">{{ s }}</button>
               </div>
-
-              <!-- 功能介绍：替代原来的数据源状态条（数据源在下方工具条上已经能看到） -->
-              <div class="welcome-block is-intro">
-                <div class="welcome-section-title"><AiMark />{{ $t('ai.whatCanDo') }}</div>
-                <div class="welcome-intro">
-                  <div v-for="(f, i) in WELCOME_FEATURES" :key="i" class="intro-item">
-                    <el-icon class="intro-ic"><component :is="f.icon" /></el-icon>
-                    <div class="intro-tx">
-                      <span class="intro-name">{{ f.name }}</span>
-                      <span class="intro-desc">{{ f.desc }}</span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <div class="welcome-block">
-                <div class="welcome-section-title"><el-icon><Star /></el-icon>{{ $t('ai.advancedSkills') }}</div>
-                <div class="welcome-grid">
-                  <button v-for="t in advancedTabs" :key="t.key" class="welcome-card" type="button"
-                          :title="t.desc" @click="pickSkill(t.key)">
-                    <el-icon class="welcome-card-ic"><component :is="t.icon" /></el-icon>
-                    <span class="welcome-card-tx">
-                      <span class="welcome-card-name">{{ t.label }}</span>
-                      <span class="welcome-card-desc">{{ t.desc }}</span>
-                    </span>
-                  </button>
-                </div>
-              </div>
-
-
-              <div class="welcome-block">
-                <div class="welcome-section-title"><el-icon><ChatDotRound /></el-icon>{{ $t('ai.tryAsk') }}</div>
-                <div class="welcome-examples">
-                  <button v-for="(ex, i) in WELCOME_EXAMPLES" :key="i" class="welcome-example" type="button"
-                          :title="$t('ai.askDirectly', { q: ex })" @click="useExample(ex)">
-                    <span>{{ ex }}</span><el-icon><ArrowRight /></el-icon>
-                  </button>
-                </div>
+              <div class="sample-group">
+                <div class="sample-group-title">{{ $t('ai.modeAgent') }} · {{ $t('ai.sampleActHint') }}</div>
+                <button v-for="s in actSamples" :key="s" type="button" class="sample-chip sample-act" @click="pickSample(s, 'agent')">{{ s }}</button>
               </div>
             </div>
           </div>
@@ -139,14 +117,18 @@
           <!-- 对话 / 智能分析：消息流 -->
           <template v-if="isChatSkill">
             <div v-for="(m, i) in messages" :key="i" class="msg" :class="m.role">
-              <!-- 助手头像用机器人标记（原来是「AI」两个字） -->
-              <div class="msg-avatar">
-                <AiMark v-if="m.role !== 'user'" :size="19" />
-                <template v-else>{{ $t('ai.me') }}</template>
-              </div>
               <!-- 气泡 + 下方操作条：按钮放在**气泡外面**，悬停时才出现，
                    不撑高气泡、也不挤在气泡里（用户要求「在框下面显示按钮」） -->
               <div class="msg-main">
+              <!-- 头像 + 角色名放在消息上方（用户靠右、助手靠左）：不占正文宽度，
+                   窄面板里也不挤内容 -->
+              <div class="msg-head">
+                <span class="msg-avatar" aria-hidden="true">
+                  <AiMark v-if="m.role !== 'user'" :size="13" />
+                  <el-icon v-else :size="12"><User /></el-icon>
+                </span>
+                <span class="msg-role">{{ m.role === 'user' ? $t('ai.me') : $t('nav.ai') }}</span>
+              </div>
               <div class="msg-bubble" :class="{ typing: m.role !== 'user' && !hasBody(m) && m.streaming }">
                 <!-- 用户气泡：**技能标签跟着消息走** —— 这条是按哪个技能问的，一眼看见 -->
                 <template v-if="m.role === 'user'">
@@ -183,40 +165,61 @@
                 <div v-else-if="m.askAnswer" class="msg-ask">
                   <AskAnswer :answer="m.askAnswer" @ask="runAskInChat" @insert-sql="emit('insert-sql', $event)" />
                 </div>
-                <!-- 深度思考：一条**只往下长**的时间线。
-                     文字永远在它出现的位置往后写；这一轮如果去调工具，同一块原地变灰（思考），
+                <!-- 深度思考：CodeBuddy 风活动时间线（只往下长）。
+                     每条活动一行：深度思考（可折叠，展开时左竖线 + 缩进灰字）· 工具调用（点开变卡片）。
+                     文字永远在它出现的位置往后写；这一轮如果去调工具，同一块原地折叠成「深度思考」行，
                      工具行接在下面 —— 不回填、不挪位（用户反馈「怎么跑上面输出去了」）。 -->
                 <div v-else-if="m.timeline && m.timeline.length" class="ai-timeline"
                      @click="onMdSqlAction($event, m.content)">
-                  <!-- 每一步一个圆角块：本步的叙述 + 本步的工具都装在同一个块里，
-                       块与块之间留空 —— 不然①和②会连成一片（用户：「是不是跑一起去了」） -->
                   <div v-for="(g, gi) in stepGroups(m)" :key="gi" class="tl-step"
                        :class="{ 'is-solo': g.solo }">
                     <template v-for="{ p, pi } in g.parts" :key="pi">
                       <div v-if="p.kind === 'text'" class="tl-text ai-markdown"
                            v-html="renderMd(p.text, !m.streaming)"></div>
-                      <!-- 思考块也走 markdown：这一轮去调工具时，前面的步骤叙述会原地变灰，
+                      <!-- 深度思考：折叠态就是一行「图标 + 深度思考 + 小箭头」；展开后左侧细竖线 + 缩进灰字。
+                           思考块也走 markdown：这一轮去调工具时，前面的步骤叙述会原地变灰，
                            里面照样有表格 / 代码块 / 提示卡 —— 按纯文本渲染就会露出 `|` 和 ``` 原文 -->
-                      <div v-else-if="p.kind === 'think'" class="tl-think ai-markdown"
-                           v-html="renderMd(p.text, false)"></div>
-                      <!-- 工具调用：只留「工具名 + 耗时」，点箭头才展开参数与结果。
+                      <div v-else-if="p.kind === 'think'" class="tl-think-wrap"
+                           :class="{ 'is-open': p.open, 'is-live': p.live }">
+                        <button type="button" class="tl-think-head" @click="p.open = !p.open">
+                          <span class="tl-think-ic" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                              <rect x="3.2" y="3.2" width="17.6" height="17.6" rx="5" />
+                              <circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none" />
+                              <path d="M7.2 10.4c.5-1.9 1.9-3.3 3.8-3.8" />
+                              <path d="M13.6 7.1c1.9.5 3.3 1.9 3.8 3.8" />
+                              <path d="M16.9 13.6c-.5 1.9-1.9 3.3-3.8 3.8" />
+                              <path d="M10.4 16.9c-1.9-.5-3.3-1.9-3.8-3.8" />
+                            </svg>
+                          </span>
+                          <span class="tl-think-label">{{ $t('ai.deepThink') }}</span>
+                          <el-icon class="tl-think-caret"><ArrowRight /></el-icon>
+                        </button>
+                        <div v-if="p.open" class="tl-think-body">
+                          <div class="tl-think-md ai-markdown" v-html="renderMd(p.text, false)"></div>
+                        </div>
+                      </div>
+                      <!-- 工具调用：平时是一行灰色文字（图标 + 名字 + 耗时），点开才变卡片显示参数与结果。
                            摘要（表名 / SQL 片段）放在展开体里 —— 挤在标题行上又长又乱。 -->
                       <div v-else-if="p.kind === 'tool'" class="tl-tool-wrap"
                            :class="{ 'is-open': p.open, 'is-run': p.running, 'is-bad': p.ok === false }">
                         <button type="button" class="tl-tool" @click="p.open = !p.open">
-                          <el-icon class="tl-tool-caret">
-                            <ArrowDown v-if="p.open" />
-                            <ArrowRight v-else />
-                          </el-icon>
-                          <el-icon class="tl-tool-ic" :class="{ 'is-spin': p.running }">
-                            <Loading v-if="p.running" />
-                            <Cpu v-else />
-                          </el-icon>
+                          <el-icon v-if="p.running" class="tl-tool-ic is-spin"><Loading /></el-icon>
+                          <span v-else class="tl-tool-ic" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                              <rect x="3.2" y="3.2" width="17.6" height="17.6" rx="4" />
+                              <path d="m7.5 9.5 3.2 2.5-3.2 2.5" />
+                              <path d="M12.6 14.5h3.6" />
+                            </svg>
+                          </span>
                           <span class="tl-tool-name">{{ toolLabel(p.tool) }}</span>
+                          <el-icon class="tl-tool-caret"><ArrowRight /></el-icon>
                           <span v-if="p.durationMs" class="tl-tool-ms">{{ p.durationMs }}ms</span>
                         </button>
                         <AiToolDetail v-if="p.open" :step="p" class="tl-tool-detail" />
                       </div>
+                      <!-- 错误 / 中断说明：不藏进可折叠的思考块里，直接一行说明 -->
+                      <div v-else-if="p.kind === 'note'" class="tl-note">{{ p.text }}</div>
                       <!-- 变更单：**落在它出现的位置**，不固定堆在气泡底部 ——
                            否则审批后续跑，新吐的文字会跑到上一轮卡片上面（看着像顺序错乱）。 -->
                       <AiChangeCard v-else-if="p.kind === 'change'" :card="p.change"
@@ -291,30 +294,6 @@
                   <el-icon><Loading /></el-icon>
                   <span>{{ $t('ai.awaitApprove') }}</span>
                 </div>
-                <!-- 引用溯源：把「这次答话用了哪些团队资料」摊开。
-                     能核对才敢信 —— 否则知识库到底有没有生效，用户只能靠猜。 -->
-                <div v-if="m.sources && m.sources.length" class="msg-sources">
-                  <div class="msg-src-head" @click="m.srcOpen = !m.srcOpen">
-                    <el-icon><Collection /></el-icon>
-                    <span>{{ $t('ai.citedSources', { n: m.sources.length }) }}</span>
-                    <el-icon class="msg-src-caret" :class="{ open: m.srcOpen }"><ArrowDown /></el-icon>
-                  </div>
-                  <div v-if="m.srcOpen" class="msg-src-list">
-                    <div v-for="(s, si) in m.sources" :key="si" class="msg-src">
-                      <div class="msg-src-top">
-                        <span class="msg-src-rank">#{{ si + 1 }}</span>
-                        <span class="msg-src-bar"><i :style="{ width: srcPercent(s.score) }"></i></span>
-                        <span class="msg-src-score">{{ Number(s.score || 0).toFixed(3) }}</span>
-                        <!-- 点来源直接跳到知识库，落在那份资料所在的库上 -->
-                        <span class="msg-src-src" :title="$t('ai.openSource')"
-                              @click="emit('open-knowledge', s.kbId)">
-                          {{ s.kbName }} · {{ s.docTitle }}<template v-if="s.index">{{ $t('ai.sourceIndex', { n: s.index }) }}</template>
-                        </span>
-                      </div>
-                      <div class="msg-src-text">{{ s.text }}</div>
-                    </div>
-                  </div>
-                </div>
                 <!-- 用量脚注：与 SQL 查询里 AI 弹窗、问数卡片共用同一个组件（common/AiUsageNote.vue），
                      上游没回 usage 就整块不渲染；全项目统一右对齐 -->
                 <AiUsageNote :usage="m.usage" align="right" />
@@ -338,8 +317,11 @@
               </div>
             </div>
             <div v-if="showTyping" class="msg assistant is-typing">
-              <div class="msg-avatar"><AiMark :size="19" /></div>
               <div class="msg-main">
+                <div class="msg-head">
+                  <span class="msg-avatar" aria-hidden="true"><AiMark :size="13" /></span>
+                  <span class="msg-role">{{ $t('nav.ai') }}</span>
+                </div>
                 <div class="msg-bubble typing">
                   <span class="wait-tx">{{ $t('ai.thinkingNow') }}</span>
                   <span class="dot"></span><span class="dot"></span><span class="dot"></span>
@@ -349,15 +331,30 @@
             </div>
           </template>
 
-          <template v-else-if="isKbIngest">
-            <KbIngestPanel @open-knowledge="emit('open-knowledge')" />
-          </template>
-
 
         </div>
 
-        <!-- ===== 统一输入框：Skills / 参数 / 模型 / 主按钮全部收在框内 ===== -->
-        <div class="ai-composer">
+        <!-- ===== 统一输入框：模式 / 模型 / 发送全部收在框内 ===== -->
+        <div v-show="!(showWelcome && !hasContext)" class="ai-composer">
+
+          <!-- @ 表 / 对象补全浮层：输入 @ 后按当前连接与库列出表、视图、过程、函数 -->
+          <div v-if="atOpen && (atFiltered.length || atLoading || atQuery)" class="slash-menu at-menu">
+            <div class="slash-head">
+              {{ atLoading ? $t('ai.atLoading') : (atFiltered.length ? $t('ai.atHead') : $t('ai.atNone')) }}
+            </div>
+            <div
+              v-for="(o, i) in atFiltered"
+              :key="o.kind + ':' + o.name"
+              class="slash-item at-item"
+              :class="{ active: i === atIndex }"
+              @mouseenter="atIndex = i"
+              @mousedown.prevent="pickAt(o)"
+            >
+              <el-icon class="slash-ic"><component :is="atIcon(o)" /></el-icon>
+              <span class="slash-label at-name">{{ o.name }}</span>
+              <span class="slash-desc at-kind">{{ atKindLabel(o) }}</span>
+            </div>
+          </div>
 
           <!-- 斜杠命令浮层：在输入框里敲 / 直接唤起功能 -->
           <div v-if="slashOpen && slashFiltered.length" class="slash-menu">
@@ -399,229 +396,71 @@
             </div>
             <el-input ref="inputRef" v-model="aiInput" type="textarea" :rows="3" resize="none" class="composer-textarea"
                       :placeholder="composePlaceholder"
-                      @keydown="onComposeKeydown" @input="onComposeInput" />
+                      @keydown="onComposeKeydown" @input="onComposeInput" @blur="closeAt" />
 
             <div class="composer-bar" ref="composerBarEl">
-              <!-- 左侧：Skills / 专属参数 / 上下文 / 模型（除发送外全部靠左排布） -->
-              <!-- 深度思考（原「自主排查 / 深挖」）：交给智能体自己查库、出变更单。
-                   它是模式入口、永远不收成图标，所以提示用 .always：光看「深度思考」四个字
-                   看不出它跟普通问答差在哪 -->
-              <button class="composer-ctx mate-btn" :class="{ open: agentMode }" type="button" data-g="7"
-                      v-fast-tip.always="() => $t('ai.agentModeTip')" @click="agentMode = !agentMode">
-                <el-icon :size="12"><Aim /></el-icon>
-                <span class="composer-ctx-tx">{{ $t('ai.agentMode') }}</span>
-              </button>
-              <!-- 记事（原「同事」）：记录 + 记忆。角标只统计 alert（值班真发现问题），
-                   不把「等你确认变更单」也标红 —— 那会变成天天有红点 -->
-              <button class="composer-ctx mate-btn" type="button" data-g="6"
-                      v-fast-tip.always="() => $t('ai.mateTip')" @click="openMate('records')">
-                <el-icon :size="12"><Bell /></el-icon>
-                <span class="composer-ctx-tx">{{ $t('ai.mate') }}</span>
-                <span v-if="alertCount" class="mate-badge">{{ alertCount }}</span>
-              </button>
-              <!-- Skills：按钮文案恒定「Skills」，点开是普通条目列表（没有开关）。
-                   点某个技能 = 选中它：该技能随后显示在输入框里，之后提问就按它作答；
-                   再点同一个技能 = 取消，输入框回到什么都没选的自由对话 -->
-              <el-dropdown ref="skillDropRef" data-g="5" trigger="click" placement="top-start" popper-class="ai-model-dropdown"
-                           @command="pickSkill" @visible-change="onSkillVisible">
-                <button class="skill-btn" :class="{ open: skillsOpen }" type="button"
-                        v-fast-tip.always="() => $t('ai.pickSkill')">
-                  <!-- 与 AI 面板品牌/「问数」等入口统一用自绘 AiMark，别混用 MagicStick（那是插件中心的图标） -->
-                  <span class="skill-btn-ic"><AiMark /></span>
-                  <span class="skill-btn-tx">{{ $t('ai.skills') }}</span>
-                  <el-icon class="skill-btn-caret"><ArrowDown /></el-icon>
+              <!-- 单行：左侧模式切换 + 右侧模型 / 用量 / 语音 / 发送 -->
+              <div class="composer-row composer-row-actions">
+              <!-- 模式入口（与服务器 AI 面板同一套 Ask / Agent 口径）：
+                   Ask = 只读问答，回答问题、不改数据；Agent = 真正干活，自动查库排查，
+                   需要改动时生成变更单，等你在对话里点「允许」。 -->
+              <div class="ai-mode-switch" role="group" :aria-label="$t('ai.modeAsk') + ' / ' + $t('ai.modeAgent')">
+                <button type="button" class="ai-mode-btn" :class="{ active: !agentMode }" data-g="7"
+                        v-fast-tip.always="() => $t('ai.modeAskTip')" @click="agentMode = false">
+                  <el-icon :size="12"><ChatDotRound /></el-icon>
+                  <span class="ai-mode-tx">{{ $t('ai.modeAsk') }}</span>
                 </button>
-                <template #dropdown>
-                  <div class="ai-dd-head">{{ $t('ai.pickSkill') }}</div>
-                  <el-dropdown-menu class="ai-model-menu skill-menu">
-                    <el-dropdown-item disabled class="ai-dd-group">{{ $t('ai.builtinSkills') }}</el-dropdown-item>
-                    <el-dropdown-item v-for="s in builtinSkills" :key="s.key" :command="s.key"
-                                      :class="{ active: tab === s.key }" :title="s.desc">
-                      <el-icon class="skills-ic"><component :is="s.icon" /></el-icon>
-                      <span class="skills-name">{{ s.label }}</span>
-                      <el-icon v-if="tab === s.key" class="skills-check"><Select /></el-icon>
-                    </el-dropdown-item>
-                    <template v-if="pluginItems.length">
-                      <el-dropdown-item disabled class="ai-dd-group">{{ $t('ai.pluginSkills') }}</el-dropdown-item>
-                      <el-dropdown-item v-for="p in pluginItems" :key="p.command" :command="p.command"
-                                        :class="{ active: p.active }" :title="p.desc">
-                        <span v-if="p.icon" class="skills-ic skill-emoji">{{ p.icon }}</span>
-                        <el-icon v-else class="skills-ic"><MagicStick /></el-icon>
-                        <span class="skills-name">{{ p.name }}</span>
-                        <el-icon v-if="p.active" class="skills-check"><Select /></el-icon>
-                      </el-dropdown-item>
-                    </template>
-                    <el-dropdown-item v-else disabled class="ai-dd-group">{{ $t('ai.pluginSkillsEmpty') }}</el-dropdown-item>
-                  </el-dropdown-menu>
-                </template>
-              </el-dropdown>
-
-              <!-- 上下文：同样复用「模型」下拉的 el-dropdown；树形数据拍平成下拉项 -->
-              <!-- placement 用 top-start，但**必须**让 popper 自己避让视口：
-                   上下文列表带层级缩进、项多且库名一长整块就很宽，贴着窗口右边时会整块铺到屏幕外。
-                   preventOverflow 让它在视口内平移，flip 兜底上下翻转。 -->
-              <el-dropdown ref="ctxDropRef" data-g="4" trigger="click" placement="top-start" popper-class="ai-model-dropdown"
-                           :hide-on-click="false" @command="onCtxCommand" @visible-change="onCtxVisible"
-                           :popper-options="{ modifiers: [
-                             { name: 'preventOverflow', options: { boundary: 'viewport', padding: 8 } },
-                             { name: 'flip', options: { fallbackPlacements: ['top-end', 'bottom-start', 'bottom-end'] } }
-                           ] }">
-                <button class="composer-ctx" :class="{ open: ctxOpen }" type="button"
-                        v-fast-tip="() => contextLabel || $t('ai.pickContext')">
-                  <el-icon :size="12"><Coin /></el-icon>
-                  <span class="composer-ctx-tx">{{ contextLabel || $t('ai.pickContext') }}</span>
-                  <el-icon :size="12" class="composer-ctx-caret"><ArrowDown /></el-icon>
+                <button type="button" class="ai-mode-btn" :class="{ active: agentMode }" data-g="7"
+                        v-fast-tip.always="() => $t('ai.modeAgentTip')" @click="agentMode = true">
+                  <el-icon :size="12"><Aim /></el-icon>
+                  <span class="ai-mode-tx">{{ $t('ai.modeAgent') }}</span>
                 </button>
-                <template #dropdown>
-                  <div class="ai-dd-head">{{ $t('ai.pickSource') }}</div>
-                  <el-dropdown-menu class="ai-model-menu ctx-menu">
-                    <el-dropdown-item
-                      v-for="item in ctxFlatItems"
-                      :key="item.value"
-                      :command="item.value"
-                      :class="{
-                        'ctx-item': true,
-                        active: ctxSelectedValue === item.value,
-                        'is-parent': item.expandable,
-                        'is-expanded': item.expanded,
-                        ['lv-' + item.level]: true
-                      }"
-                      :style="{ paddingLeft: (10 + item.level * 16) + 'px' }"
-                    >
-                      <el-icon v-if="item.expandable" :size="10" class="ctx-caret" :class="{ expanded: item.expanded }">
-                        <ArrowRight />
-                      </el-icon>
-                      <span v-else class="ctx-caret-spacer"></span>
-                      <!-- 连接行用数据库类型 logo（与连接对话框/数据源弹窗同一套图标），分组/库/模式仍用线性图标 -->
-                      <DbLogo v-if="item.value.startsWith('conn:')" class="ctx-db-logo" :type="ctxConnType(item)" :size="14" />
-                      <el-icon v-else :size="13" class="ctx-level-ic"><component :is="ctxLevelIcon(item)" /></el-icon>
-                      <span class="ctx-label">{{ item.label }}</span>
-                      <el-icon v-if="ctxSelectedValue === item.value" class="skills-check"><Select /></el-icon>
-                    </el-dropdown-item>
-                    <el-dropdown-item v-if="!ctxFlatItems.length" disabled class="ctx-item ctx-empty">
-                      {{ $t('ai.noConn') }}
-                    </el-dropdown-item>
-                  </el-dropdown-menu>
-                </template>
-              </el-dropdown>
-
-              <!-- 聚焦表（多选）：独立的表选择器 —— 深藏在数据源下拉的第三/四层里根本用不了
-                   （用户反馈「把表挪到外面来显示」）：顶层入口 + 搜索框 + 勾选列表。
-                   没选库时禁用；列表懒加载，键是 连接|库(库.模式)。 -->
-              <el-dropdown ref="tbDropRef" data-g="3" trigger="click" placement="top-start" popper-class="ai-model-dropdown"
-                           :hide-on-click="false" @visible-change="onTbVisible">
-                <button class="composer-ctx" :class="{ open: tbOpen }" type="button"
-                        :disabled="!ctxEffectiveDatabase" v-fast-tip="() => ctxTables.length ? ctxTables.join('、') : (tbLabel || $t('ai.pickTables'))">
-                  <el-icon :size="12"><Tickets /></el-icon>
-                  <span class="composer-ctx-tx">{{ tbLabel }}</span>
-                  <span v-if="ctxTables.length" class="composer-tb-badge">{{ ctxTables.length }}</span>
-                  <el-icon :size="12" class="composer-ctx-caret"><ArrowDown /></el-icon>
-                </button>
-                <template #dropdown>
-                  <div class="ai-dd-head">{{ $t('ai.pickTables') }}</div>
-                  <div class="tb-search">
-                    <el-input v-model="tbKeyword" size="small" clearable :prefix-icon="Search"
-                              :placeholder="$t('ai.tbSearch')" />
-                  </div>
-                  <el-dropdown-menu class="ai-model-menu ctx-menu tb-menu">
-                    <li v-for="name in tbFiltered" :key="name"
-                        class="ctx-item ctx-tb-row"
-                        :class="{ 'is-checked': ctxTables.includes(name) }"
-                        @click.stop="toggleCtxTable(name)">
-                      <el-icon :size="13" class="ctx-level-ic"><component :is="Tickets" /></el-icon>
-                      <span class="ctx-label">{{ name }}</span>
-                      <el-icon v-if="ctxTables.includes(name)" class="skills-check"><Select /></el-icon>
-                    </li>
-                    <el-dropdown-item v-if="!tbFiltered.length" disabled class="ctx-item ctx-empty">
-                      {{ tbLoading ? $t('ai.tbLoading') : $t('ai.tbNone') }}
-                    </el-dropdown-item>
-                  </el-dropdown-menu>
-                </template>
-              </el-dropdown>
-
-              <!-- 知识库范围：控制这次提问检索哪些资料库。
-                   原先是否注入完全由知识库侧的全局开关决定，问 A 系统的表却召回 B 系统的资料也无法控制 -->
-              <el-dropdown ref="kbDropRef" data-g="2" trigger="click" placement="top-start" popper-class="ai-model-dropdown"
-                           :hide-on-click="false" @command="onKbScopeCommand" @visible-change="onKbVisible">
-                <button class="composer-ctx" :class="{ open: kbOpen }" type="button" v-fast-tip="() => kbScopeLabel">
-                  <el-icon :size="12"><component :is="kbScopeIcon" /></el-icon>
-                  <span class="composer-ctx-tx">{{ kbScopeLabel }}</span>
-                  <el-icon :size="12" class="composer-ctx-caret"><ArrowDown /></el-icon>
-                </button>
-                <template #dropdown>
-                  <div class="ai-dd-head">{{ $t('ai.kbScope') }}</div>
-                  <el-dropdown-menu class="ai-model-menu ctx-menu">
-                    <el-dropdown-item command="all" :class="{ active: kbScope === 'all' }">
-                      <el-icon :size="13"><Collection /></el-icon>
-                      <span class="ctx-label">{{ $t('ai.kbAll') }}</span>
-                      <el-icon v-if="kbScope === 'all'" class="skills-check"><Select /></el-icon>
-                    </el-dropdown-item>
-                    <el-dropdown-item command="none" :class="{ active: kbScope === 'none' }">
-                      <el-icon :size="13"><Close /></el-icon>
-                      <span class="ctx-label">{{ $t('ai.kbNone') }}</span>
-                      <el-icon v-if="kbScope === 'none'" class="skills-check"><Select /></el-icon>
-                    </el-dropdown-item>
-                    <el-dropdown-item v-if="kbListItems.length" command="custom"
-                                      :class="{ active: kbScope === 'custom' }" divided>
-                      <el-icon :size="13"><Aim /></el-icon>
-                      <span class="ctx-label">{{ $t('ai.kbPicked') }}</span>
-                      <el-icon v-if="kbScope === 'custom'" class="skills-check"><Select /></el-icon>
-                    </el-dropdown-item>
-                    <template v-if="kbScope === 'custom'">
-                      <el-dropdown-item v-for="k in kbListItems" :key="k.id"
-                                        :command="'pick:' + k.id"
-                                        :class="{ active: kbPicked.includes(k.id), 'ctx-sub': true }">
-                        <el-icon v-if="kbPicked.includes(k.id)" class="skills-check"><Select /></el-icon>
-                        <span v-else class="ctx-caret-spacer"></span>
-                        <span class="ctx-label">{{ k.name }}</span>
-                        <span class="ctx-sub-count">{{ $t('ai.kbChunks', { n: k.chunkCount }) }}</span>
-                      </el-dropdown-item>
-                    </template>
-                  </el-dropdown-menu>
-                </template>
-              </el-dropdown>
-
-              <!-- 模型选择：自定义下拉按钮（与「上下文」按钮同一实现）。
-                   这里刻意不用 el-select —— 它的内部 selection 在「按内容定宽」的 flex 容器里会塌成 0 宽，
-                   表现为只剩一个空的小方框。自定义按钮由内容撑开，宽度天然自适应。 -->
-              <el-dropdown ref="modelDropRef" data-g="1" trigger="click" placement="top-start" popper-class="ai-model-dropdown"
-                           @command="onPickModel" @visible-change="onModelVisible">
-                <button class="composer-pick" type="button" v-fast-tip="() => currentModelLabel">
-                  <el-icon :size="12"><Cpu /></el-icon>
-                  <span class="composer-pick-tx">{{ currentModelLabel }}</span>
-                  <el-icon :size="12" class="composer-pick-caret"><ArrowDown /></el-icon>
-                </button>
-                <template #dropdown>
-                  <div class="ai-dd-head">{{ $t('ai.pickModel') }}</div>
-                  <el-dropdown-menu class="ai-model-menu">
-                    <el-dropdown-item command="auto" :class="{ active: !selectedModelId || selectedModelId === 'auto' }">
-                      <span class="skills-name">{{ $t('ai.modelAuto') }}</span>
-                      <el-icon v-if="!selectedModelId || selectedModelId === 'auto'" class="skills-check"><Select /></el-icon>
-                    </el-dropdown-item>
-                    <el-dropdown-item
-                      v-for="m in aiModels"
-                      :key="m.id"
-                      :command="m.id"
-                      :class="{ active: selectedModelId === m.id }"
-                    >
-                      <span class="skills-name">{{ m.name || m.model }}</span>
-                      <el-icon v-if="selectedModelId === m.id" class="skills-check"><Select /></el-icon>
-                    </el-dropdown-item>
-                  </el-dropdown-menu>
-                </template>
-              </el-dropdown>
-
-              <!-- 右侧：语音输入 + 主按钮（固定发送图标，不随技能变文案、不加 loading 转圈），等待回答时禁用发送 -->
+              </div>
+              <!-- 右侧：模型选择 + 上下文用量环 + 语音输入 + 主按钮 -->
               <div class="composer-right">
+                <!-- 模型选择：自定义下拉按钮。
+                     这里刻意不用 el-select —— 它的内部 selection 在「按内容定宽」的 flex 容器里会塌成 0 宽，
+                     表现为只剩一个空的小方框。自定义按钮由内容撑开，宽度天然自适应。 -->
+                <el-dropdown ref="modelDropRef" data-g="1" trigger="click" placement="top-start" popper-class="ai-model-dropdown"
+                             @command="onPickModel" @visible-change="onModelVisible">
+                  <button class="composer-pick" type="button" v-fast-tip="() => currentModelLabel">
+                    <el-icon :size="12"><Cpu /></el-icon>
+                    <span class="composer-pick-tx">{{ currentModelLabel }}</span>
+                    <el-icon :size="12" class="composer-pick-caret"><ArrowDown /></el-icon>
+                  </button>
+                  <template #dropdown>
+                    <div class="ai-dd-head">{{ $t('ai.pickModel') }}</div>
+                    <el-dropdown-menu class="ai-model-menu">
+                      <el-dropdown-item command="auto" :class="{ active: !selectedModelId || selectedModelId === 'auto' }">
+                        <span class="skills-name">{{ $t('ai.modelAuto') }}</span>
+                        <el-icon v-if="!selectedModelId || selectedModelId === 'auto'" class="skills-check"><Select /></el-icon>
+                      </el-dropdown-item>
+                      <el-dropdown-item
+                        v-for="m in aiModels"
+                        :key="m.id"
+                        :command="m.id"
+                        :class="{ active: selectedModelId === m.id }"
+                      >
+                        <span class="skills-name">{{ m.name || m.model }}</span>
+                        <el-icon v-if="selectedModelId === m.id" class="skills-check"><Select /></el-icon>
+                      </el-dropdown-item>
+                    </el-dropdown-menu>
+                  </template>
+                </el-dropdown>
+                <!-- 上下文用量环：圆环 + 百分比（绿 <60 / 黄 60-80 / 红 ≥阈值），
+                     hover 显示明细与「立即压缩」；达到阈值会自动把更早对话压成摘要 -->
+                <AiContextMeter
+                  v-if="showCtxMeter"
+                  class="composer-meter"
+                  :usage="ctxUsage"
+                  :busy="compressing"
+                  :can-compress="canCompress"
+                  @compress="compressContext(false)"
+                />
                 <!-- 语音输入：点按说话，识别文本实时追加进输入框；仅 Web Speech API 可用时渲染 -->
                 <button v-if="voiceUsable" class="voice-btn" :class="{ listening }" type="button"
                         :title="listening ? $t('ai.voiceStop') : $t('ai.voiceStart')" @click="toggleVoice">
                   <el-icon :size="14"><Microphone /></el-icon>
-                </button>
-                <!-- 发送前看一眼：内容、上下文、技能、脱敏状态一次说清（设置里可改成每次发送都弹） -->
-                <button class="voice-btn send-preview-btn" type="button"
-                        :title="$t('ai.sendPreview.title')" @click="openSendPreview">
-                  <el-icon :size="14"><View /></el-icon>
                 </button>
                 <!-- 生成中变「停止」键：点一下真掐断（流式/问数/深挖都挂在统一中断入口上）。
                      停止态用实心红底 + 白色方块（停止的通用符号），与发送态的蓝色明显区分 -->
@@ -632,6 +471,7 @@
                   <span v-if="generating" class="stop-sq" />
                   <el-icon v-else><Promotion /></el-icon>
                 </el-button>
+              </div>
               </div>
             </div>
           </div>
@@ -954,27 +794,75 @@
                    :connection-name="ctxConnName" :database="ctxEffectiveDatabase"
                    :tables="ctxTables || []" :skills="currentSkills()"
                    @confirm="confirmSendPreview" />
+
+    <!-- 历史会话抽屉：与服务器 AI 面板同一套交互，不再常驻左栏挤压对话区 -->
+    <div v-if="histOpen" class="hist-mask" @click="histOpen = false">
+      <div class="hist-drawer" @click.stop>
+        <div class="hist-head">
+          <span class="hist-title">{{ $t('ai.history') }}</span>
+          <button class="hist-close" type="button" :title="$t('common.close')" @click="histOpen = false">
+            <el-icon><Close /></el-icon>
+          </button>
+        </div>
+        <button class="hist-new-btn" type="button" :disabled="generating" @click="onHistoryNew">
+          <el-icon><Plus /></el-icon><span>{{ $t('ai.newThread') }}</span>
+        </button>
+        <div v-loading="histLoading" class="hist-list">
+          <!-- 问数（本地）与对话（服务端）合成一份列表：长得一样、按时间新的在前，
+               点哪条就把技能自动切到对应的类型（问数 → 智能问数，会话 → 自由对话） -->
+          <button
+            v-for="it in histItems"
+            :key="it.kind + ':' + it.id"
+            type="button"
+            class="hist-item"
+            :class="{ active: it.kind === 'thread' ? it.raw.id === chatThreadId : it.raw.id === askThreadId }"
+            :data-kind="it.kind"
+            :title="it.title"
+            @click="it.kind === 'ask' ? openAskHistory(it.raw) : openThread(it.raw)"
+          >
+            <span class="hist-item-tx">{{ it.title }}</span>
+            <span class="hist-item-day">{{ it.day }}</span>
+            <span
+              v-if="it.kind === 'thread'"
+              class="hist-ren"
+              :title="$t('ai.historyRename')"
+              @click.stop="renameThread(it.raw)"
+            >
+              <el-icon :size="12"><Edit /></el-icon>
+            </span>
+            <span
+              class="hist-del"
+              :title="it.kind === 'thread' ? $t('ai.historyDelete') : '删除'"
+              @click.stop="it.kind === 'ask' ? deleteAskHistory(it.raw) : deleteThread(it.raw)"
+            >
+              <el-icon :size="12"><Delete /></el-icon>
+            </span>
+          </button>
+          <div v-if="!histItems.length && !histLoading" class="hist-empty">{{ $t('ai.historyEmpty') }}</div>
+        </div>
+      </div>
+    </div>
   </div>
 </template>
 
 <script setup>
 import { ref, reactive, computed, nextTick, onMounted, onBeforeUnmount, watch, defineAsyncComponent, toRef } from 'vue'
+import { useRoute } from 'vue-router'
 import { saveGenerated } from '../../utils/useExportTask'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { ChatDotRound, DocumentCopy, Close, Cpu, Notebook, Download, Grid, Search, Star, Aim, DataAnalysis, Folder, Loading, ArrowDown, ArrowLeft, ArrowRight, Select, Coin, Connection, Promotion, Switch, Plus, Edit, Collection, Microphone, Bell, Tickets, List, Delete, MagicStick, View } from '@element-plus/icons-vue'
+import { ChatDotRound, DocumentCopy, Close, Cpu, Notebook, Download, Grid, Search, Aim, DataAnalysis, Folder, Loading, ArrowDown, ArrowRight, Select, Coin, Connection, Promotion, Switch, Plus, Edit, EditPen, Clock, Microphone, Bell, Tickets, List, Delete, MagicStick, View, User } from '@element-plus/icons-vue'
 import AiMark from '../../common/AiMark.vue'
 import AiChangeCard from './AiChangeCard.vue'
 import AiToolDetail from './AiToolDetail.vue'
 import AiRequestLog from './AiRequestLog.vue'
 import AiSendPreview from './AiSendPreview.vue'
-import { aiChat, aiChatStream, aiDataDict, aiInsight, aiAskStream, aiWarmup, aiExportDoc, getAiConfig, listConnections, listDatabases, listSchemas, listTables, kbList, kbSearch,
-  aiAgentStream, aiJobResumeStream, aiThreadList, aiThreadGet, aiThreadDelete, aiThreadTrim, aiThreadRename, aiMemoryList, aiMemoryAdd, aiMemoryDelete,
+import { aiChat, aiChatStream, aiDataDict, aiInsight, aiAskStream, aiWarmup, aiExportDoc, getAiConfig, listConnections, listDatabases, listSchemas, listTables, listProcedures,
+  aiAgentStream, aiJobResumeStream, aiThreadList, aiThreadGet, aiThreadDelete, aiThreadTrim, aiThreadRename, aiThreadSummary, aiContextUsage, aiCompress, aiMemoryList, aiMemoryAdd, aiMemoryDelete,
   aiMemoryDetach,
   aiChangeList, aiChangeAllow, aiChangeApprove, aiChangeConfirm, aiChangeApply, aiChangeUndo, aiChangeReject, aiChangeSkip, aiChangeUnskip,
   aiChangeDelete, aiChangeClear,
   aiJobList, aiJobDismiss, aiJobResume, aiTaskList, aiTaskSave, aiTaskDelete, aiTaskRun,
   aiEventList, aiEventExportUrl, listPlugins, getSettings, putSetting } from '../../api'
-import KbIngestPanel from './KbIngestPanel.vue'
 import { renderMarkdown, extractCodeBlocks } from '../../utils/markdown'
 import { t, te, locale } from '../../utils/i18n'
 import { schemaLevelOf, hideDbLevelOf } from '../../types'
@@ -994,6 +882,7 @@ import {
 } from '../chatbi/askHistory.js'
 // 用量脚注：与 SQL 查询里的 AI 弹窗共用同一个组件，保证「token 消耗」只有一种长相
 import AiUsageNote from '../../common/AiUsageNote.vue'
+import AiContextMeter from '../../common/AiContextMeter.vue'
 // 智能问数回答卡片：懒加载（它连着 echarts，不进 AI 助手的首屏 chunk；问到才拉）
 const AskAnswer = defineAsyncComponent(() => import('../chatbi/AskAnswer.vue'))
 
@@ -1016,8 +905,8 @@ const props = defineProps({
    * 面板是否**真的已经露出来**。
    *
    * <p>右侧窄面板用 `v-show` 常驻挂载（切页签/收起来都不销毁，对话与选中上下文才不会丢），
-   * 于是它的 `onMounted` 在首屏就跑了一遍 —— 可它此刻是隐藏的：知识库清单、待办、记忆
-   * 这些「只在面板里看得到」的数据白拉三笔（待办 11KB + 记忆 12KB 是大头）。
+   * 于是它的 `onMounted` 在首屏就跑了一遍 —— 可它此刻是隐藏的：待办、记忆
+   * 这些「只在面板里看得到」的数据白拉两笔（待办 11KB + 记忆 12KB 是大头）。
    *
    * <p>studio 形态（中央工作区页签）不传这个 prop，默认 `true`，行为与以前完全一致。
    */
@@ -1029,15 +918,17 @@ const isStudio = computed(() => props.mode === 'studio')
  * panel：斜杠命令要求打开某个面板（巡检 / 治理 / 设置），由外层接管
  * run-plan：「指令」页签解析出的可执行操作，交由外层执行（与命令面板同一套逻辑）
  */
-const emit = defineEmits(['insert-sql', 'close', 'panel', 'run-plan', 'open-knowledge'])
+const emit = defineEmits(['insert-sql', 'close', 'panel', 'run-plan', 'resize-drag'])
 
 // 技能页签 / 对话 / 问数记录上下文都放在跨卸载的模块级 store（panelState.js）：
 // 中央工作区切走页签再切回来，对话原样还在 —— 只有「新对话」才清空
 import { panelState } from './panelState.js'
 import {
-  ensureAiPanelPrefs, readAiComposer, readAiSession, saveAiComposer, saveAiSession
+  ensureAiPanelPrefs, readAiComposer, saveAiComposer, saveAiSession
 } from './panelPrefs.js'
 import fastTip from '../../utils/fastTip'
+import { aiPanelWidth, saveAiPanelWidth, setAiPanelWidth } from '../../utils/aiPanelWidth'
+import { readBackendSetting, writeBackendSettingNow } from '../../utils/backendPrefs'
 // 模板里的 v-fast-tip（底栏 chips 收成图标后的快速悬浮提示，120ms）
 const vFastTip = fastTip
 /** 形态：studio（中央工作区）/ panel（右侧窄面板）—— 两份状态各存各的，同时挂着也不互相覆盖 */
@@ -1051,8 +942,8 @@ const tab = toRef(_ps, 'tab')
  * <p>**自由对话不在列表里**：它就是默认态（不选任何技能时的那段对话），
  * 列进去等于让用户在「技能」里挑一个「不用技能」——零信息量的一个选项。
  *
- * <p>这里留下的只有**对话替代不了**的四个工作台：要读真实表结构并产出可导出报告的
- * 数据字典 / 数据洞察、要画图与明细的智能问数、要上传解析文件的的知识入库。
+ * <p>这里留下的只有**对话替代不了**的三个工作台：要读真实表结构并产出可导出报告的
+ * 数据字典 / 数据洞察、要画图与明细的智能问数。
  * 纯提示词就能做的能力（SQL 审查、优化、诊断、建表规范……）一律做成插件，
  * 按「插件技能」分组列在同一下拉里。
  */
@@ -1062,8 +953,7 @@ const tabs = computed(() => [
   // 刻意**不**单开页签、也不上顶栏菜单 —— 入口只有这里一处。
   { key: 'ask', label: t('ai.tabAsk'), icon: DataAnalysis, desc: t('ai.tabAskDesc') },
   { key: 'dictionary', label: t('ai.tabDictionary'), icon: Notebook, desc: t('ai.tabDictionaryDesc') },
-  { key: 'insight', label: t('ai.tabInsight'), icon: Grid, desc: t('ai.tabInsightDesc') },
-  { key: 'kbIngest', label: t('ai.tabKbIngest'), icon: Collection, desc: t('ai.tabKbIngestDesc') }
+  { key: 'insight', label: t('ai.tabInsight'), icon: Grid, desc: t('ai.tabInsightDesc') }
 ])
 
 /** 当前选中的 Skill；`chat` 是默认态（不在 tabs 里），单独兜一个虚拟项 */
@@ -1226,7 +1116,6 @@ const onTbVisible = (visible) => {
   closeSkillDrop()
   closeCtxDrop()
   closeModelDrop()
-  kbDropRef.value?.handleClose?.()
   tbKeyword.value = ''
   loadTbItems()
 }
@@ -1272,7 +1161,6 @@ const aiError = (message) => {
 /** 对话类 Skill（走消息流，而不是一次性结果卡片） */
 const isChatSkill = computed(() =>
   ['chat', 'dictionary', 'insight', 'ask'].includes(tab.value))
-const isKbIngest = computed(() => tab.value === 'kbIngest')
 
 /** 统一输入框：所有 Skill 共用，行为由当前 Skill 决定 */
 const aiInput = ref('')
@@ -1308,132 +1196,6 @@ const contextLabel = computed(() => {
 /** 输入框实例（点击示例后聚焦用） */
 const inputRef = ref(null)
 
-// ===== 知识库引用溯源 =====
-// 后端会把召回片段拼进提示词，但接口不回传来源，前端无从得知「这次答话到底用了没用我的资料」。
-// 这里在提问的同时并行跑一次同样的检索（同一套打分、同一份配置），把来源摆到回答下方。
-// 只读取示，不参与回答生成，失败了也绝不打扰对话。
-const kbCfg = ref(null)
-/**
- * 知识库范围：**none=不检索（默认）**｜all=全部库｜custom=只在选中的库里检索。
- *
- * 默认「不检索」：检索会把库里的片段拼进提示词 —— 问「这张表怎么设计」这类问题时，
- * 无关资料既增加往返耗时，又容易把回答带偏（还会在回答下方摆一串"引用了哪些资料"）。
- * 需要的人自己点一下「全部资料库」即可，属于**用的时候开**，而不是默认开着。
- *
- * 选择会跟着底栏其他项一起存（panelPrefs 的 ai.composer.<mode>）：用户 2026-11-19 明确
- * 要求「刷新之后底栏已经选择的东西不要变」—— 刷新/重启回到刚才那档，只有新用户是 none。
- */
-const kbScope = ref('none')
-const kbPicked = ref([])
-const kbOpen = ref(false)
-const kbListItems = ref([])
-
-const loadKbMeta = async () => {
-  try {
-    const d = await kbList()
-    kbListItems.value = (d && d.items) || []
-    kbCfg.value = (d && d.config) || null
-  } catch (e) {
-    kbListItems.value = []
-    kbCfg.value = null
-  }
-}
-
-const kbScopeLabel = computed(() => {
-  if (kbScope.value === 'none') return t('ai.kbNone')
-  if (kbScope.value === 'custom') {
-    if (!kbPicked.value.length) return t('ai.kbPick')
-    if (kbPicked.value.length === 1) {
-      const k = kbListItems.value.find(x => x.id === kbPicked.value[0])
-      return k ? k.name : t('ai.kbOne')
-    }
-    return t('ai.kbN', { n: kbPicked.value.length })
-  }
-  return kbListItems.value.length ? t('ai.kbAll') : t('ai.kbEmpty')
-})
-
-const kbScopeIcon = computed(() => kbScope.value === 'none' ? Close : Collection)
-
-const kbDropRef = ref(null)
-
-const onKbScopeCommand = (cmd) => {
-  if (cmd === 'all' || cmd === 'none') { kbScope.value = cmd; return }
-  if (cmd === 'custom') {
-    kbScope.value = 'custom'
-    // 首次切到「指定」时默认全选：从「全部」过来的人多半只是想排除掉某几个
-    if (!kbPicked.value.length) kbPicked.value = kbListItems.value.map(k => k.id)
-    return
-  }
-  if (typeof cmd === 'string' && cmd.startsWith('pick:')) toggleKbPick(cmd.slice(5))
-}
-
-/** 三个下拉互斥：同时铺开两层浮层会很乱 */
-const onKbVisible = (v) => {
-  kbOpen.value = v
-  if (!v) return
-  ctxDropRef.value?.handleClose?.()
-  closeModelDrop()
-  closeTbDrop()
-}
-
-const toggleKbPick = (id) => {
-  kbScope.value = 'custom'
-  const i = kbPicked.value.indexOf(id)
-  if (i >= 0) kbPicked.value.splice(i, 1)
-  else kbPicked.value.push(id)
-}
-
-/** 本次提问要检索哪些库：null = 全部；[] = 不检索 */
-const kbIdsForQuery = () => {
-  if (kbScope.value === 'none') return []
-  if (kbScope.value === 'custom') return kbPicked.value.slice()
-  return null
-}
-
-/** 能不能显示引用：总开关关了、或用户选了不检索，就别摆一副「用了资料」的样子 */
-const kbCiteEnabled = computed(() => {
-  if (kbScope.value === 'none') return false
-  if (kbCfg.value && kbCfg.value.enabled === false) return false
-  return true
-})
-
-/** 检索一次，拿回来源信息（失败静默：引用只是锦上添花，不值得打断对话） */
-const recallSources = async (query) => {
-  if (!kbCiteEnabled.value || !query) return []
-  try {
-    const res = await kbSearch({ query, kbIds: kbIdsForQuery(), topK: 0 })
-    return (res && res.hits) || []
-  } catch (e) {
-    return []
-  }
-}
-
-/** 相关度条：只做视觉参照，按 0~1 截断即可 */
-const srcPercent = (score) => Math.max(4, Math.min(100, Math.round(Number(score || 0) * 100))) + '%'
-/** 空态功能介绍：三句话说清它和「普通聊天」的区别 */
-const WELCOME_FEATURES = computed(() => [
-  { name: t('ai.featLibrary'), desc: t('ai.featLibraryDesc'), icon: Coin },
-  { name: t('ai.featQuery'), desc: t('ai.featQueryDesc'), icon: AiMark },
-  { name: t('ai.featDeliver'), desc: t('ai.featDeliverDesc'), icon: Download }
-])
-/** 空态示例：点一下就直接提问（省掉「填入 → 再回车」两步） */
-const WELCOME_EXAMPLES = computed(() => [
-  t('ai.ex1'),
-  t('ai.ex2'),
-  t('ai.ex3'),
-  t('ai.ex4'),
-  t('ai.ex5'),
-  t('ai.ex6')
-])
-/** 点击示例：切到自由对话并立即发送 */
-const useExample = (text) => {
-  tab.value = 'chat'
-  aiInput.value = text
-  nextTick(() => runSkill())
-}
-
-/** 除「自由对话」外的能力（空态面板的能力入口） */
-const advancedTabs = computed(() => tabs.value.filter(t => t.key !== 'chat'))
 
 // 对话历史以**服务端会话**为准：面板打开时恢复最近一次，「新对话」按钮清空。
 // 只有这个面板会把 persist 传给后端 —— 一次性接口（测试连接、知识库问答）不落库。
@@ -1443,7 +1205,7 @@ const messages = toRef(_ps, 'messages')
 const chatThreadId = toRef(_ps, 'chatThreadId')
 /** 当前问数对话的本地记录 id：追问并进同一条「记录」，新对话才另起一条 */
 const askThreadId = toRef(_ps, 'askThreadId')
-/** 深度思考模式：走 /api/ai/agent，让它自己查库、出变更单 */
+/** Ask / Agent 模式：false = Ask 只读问答（走 /api/ai/chat）；true = Agent 真正干活（走 /api/ai/agent，自动查库、出变更单） */
 const agentMode = ref(false)
 /** 记事抽屉：记录（变更历史）+ 记忆 */
 const mateOpen = ref(false)
@@ -1468,8 +1230,23 @@ const mateLoading = ref(false)
 const mateError = ref('')
 /** 加载失败的部分：'changes' / 'memory'（空态只在对应部分**真的**拉下来后才显示） */
 const mateFailed = ref([])
-/** 审批流水里记的名字：桌面端没有登录，名字让用户自己填 */
+/** 审批流水里记的名字：桌面端没有登录，名字让用户自己填（真身存 app_settings，localStorage 作缓存） */
 const approverName = ref(localStorage.getItem('dbmind.ai.approver') || 'user')
+let approverTouched = false
+const rememberApprover = (who) => {
+  approverTouched = true
+  try { localStorage.setItem('dbmind.ai.approver', who) } catch { /* ignore */ }
+  writeBackendSettingNow('ai.approver', who)
+}
+readBackendSetting('ai.approver').then((v) => {
+  if (approverTouched) return
+  if (v) {
+    approverName.value = v
+    try { localStorage.setItem('dbmind.ai.approver', v) } catch { /* ignore */ }
+  } else if (approverName.value && approverName.value !== 'user') {
+    writeBackendSettingNow('ai.approver', approverName.value)
+  }
+}).catch(() => { /* 后端不可达：沿用本地缓存 */ })
 /** 正在跑的变更单 id：按钮转圈用，避免连点两次执行 */
 const changeBusy = ref('')
 /** 正在续跑的待办 id */
@@ -1617,13 +1394,14 @@ const stepGroups = (m) => {
   }
 
   timeline.forEach((p, pi) => {
-    if (p.kind === 'change' || p.kind === 'divider') {
+    if (p.kind === 'change' || p.kind === 'divider' || p.kind === 'think' || p.kind === 'note') {
+      // 深度思考块 / 错误说明 / 变更单 / 分隔线：各自独立成项，不拆不并（直接引用原对象，展开态才回写得到）
       out.push({ solo: true, head: '', parts: [{ p, pi }] })
       cur = null
       return
     }
-    if (p.kind === 'text' || p.kind === 'think') {
-      // 一段里写了 ①② 两步是常事：按标题行切开，各进各的卡
+    if (p.kind === 'text') {
+      // 一段里写了 ①② 两步是常事：按标题行切开，各进各的块
       for (const section of splitByStep(p.text)) placeText(p, pi, section)
       return
     }
@@ -1654,7 +1432,6 @@ const addUsage = (a, b) => {
 const TAB_DESC = computed(() => ({
   insight: t('ai.hintInsight'),
   dictionary: t('ai.hintDictionary'),
-  kbIngest: t('ai.hintKbIngest'),
   ask: t('ai.tabAskDesc')
 }))
 
@@ -1685,13 +1462,150 @@ const slashCommands = computed(() => [
 const slashOpen = ref(false)
 const slashIndex = ref(0)
 
+// ===== @ 表 / 对象补全 =====
+// 光标前出现「空白后紧跟 @token」时弹出当前连接+库下的表/视图/过程/函数清单。
+// 选中后把 @token 原地替换成对象名；浮层与斜杠命令一样贴在输入框上方。
+const atOpen = ref(false)
+const atIndex = ref(0)
+const atQuery = ref('')
+const atItems = ref([])
+const atLoading = ref(false)
+const atKey = ref('')
+let atStart = -1
+let atEnd = -1
+const AT_LIMIT = 80
+const atFiltered = computed(() => {
+  const kw = atQuery.value.trim().toLowerCase()
+  const list = atItems.value
+  if (!kw) return list.slice(0, AT_LIMIT)
+  const head = []
+  const rest = []
+  for (const o of list) {
+    const n = o.name.toLowerCase()
+    if (n.startsWith(kw)) head.push(o)
+    else if (n.includes(kw)) rest.push(o)
+  }
+  return [...head, ...rest].slice(0, AT_LIMIT)
+})
+const atKindLabel = (o) => ({
+  table: t('ai.atKindTable'),
+  view: t('ai.atKindView'),
+  procedure: t('ai.atKindProcedure'),
+  function: t('ai.atKindFunction')
+}[o.kind] || '')
+const atIcon = (o) => o.kind === 'view' ? View : (o.kind === 'table' ? Tickets : Connection)
+const loadAtItems = async () => {
+  if (!ctxConnId.value || !ctxEffectiveDatabase.value) {
+    atItems.value = []
+    atKey.value = ''
+    atLoading.value = false
+    return
+  }
+  const key = `${ctxConnId.value}|${ctxEffectiveDatabase.value}`
+  if (atKey.value === key && (atItems.value.length || atLoading.value)) return
+  atKey.value = key
+  atItems.value = []
+  atLoading.value = true
+  const [tables, routines] = await Promise.all([
+    listTables(ctxConnId.value, ctxEffectiveDatabase.value).catch(() => []),
+    listProcedures(ctxConnId.value, ctxEffectiveDatabase.value).catch(() => [])
+  ])
+  if (atKey.value !== key) return
+  const out = []
+  const seen = new Set()
+  const add = (name, kind) => {
+    if (!name) return
+    const k = kind + ':' + name
+    if (seen.has(k)) return
+    seen.add(k)
+    out.push({ name, kind })
+  }
+  for (const x of (Array.isArray(tables) ? tables : [])) {
+    const name = typeof x === 'string' ? x : (x?.name || x?.table || '')
+    const kind = String(x?.type || 'TABLE').toUpperCase() === 'VIEW' ? 'view' : 'table'
+    add(name, kind)
+  }
+  for (const x of (Array.isArray(routines) ? routines : [])) {
+    const name = typeof x === 'string' ? x : (x?.name || x?.routine || '')
+    const kind = String(x?.routineType || '').toUpperCase() === 'FUNCTION' ? 'function' : 'procedure'
+    add(name, kind)
+  }
+  atItems.value = out
+  atLoading.value = false
+}
+const closeAt = () => {
+  atOpen.value = false
+  atIndex.value = 0
+  atQuery.value = ''
+  atStart = -1
+  atEnd = -1
+}
+const textareaEl = () => inputRef.value?.textarea || document.querySelector('.composer-textarea textarea')
+const scrollAtIntoView = () => {
+  nextTick(() => {
+    const el = document.querySelector('.at-menu .slash-item.active')
+    if (el && el.scrollIntoView) el.scrollIntoView({ block: 'nearest' })
+  })
+}
+/** 根据当前光标位置同步 @ 补全状态 */
+const syncAt = () => {
+  if (slashOpen.value) { if (atOpen.value) closeAt(); return }
+  const ta = textareaEl()
+  if (!ta) { if (atOpen.value) closeAt(); return }
+  const pos = ta.selectionStart || 0
+  const before = aiInput.value.slice(0, pos)
+  // @ 前面不能紧挨 ASCII 邮箱字符（避免把 a@b.com 当补全），中文/空白/标点后都可以直接唤起
+  const m = before.match(/(?:^|[^A-Za-z0-9._%+-])@([^\s@]*)$/)
+  if (!m) { if (atOpen.value) closeAt(); return }
+  atStart = pos - m[1].length - 1
+  atEnd = pos
+  atQuery.value = m[1]
+  atIndex.value = 0
+  atOpen.value = true
+  loadAtItems()
+}
+/** 替换 @token 为选中的对象名 */
+const pickAt = (o) => {
+  if (!o || atStart < 0) return
+  const ta = textareaEl()
+  const cur = ta ? ta.selectionStart : atEnd
+  const end = (cur != null && cur >= atStart && cur <= aiInput.value.length) ? cur : atEnd
+  const before = aiInput.value.slice(0, atStart)
+  const afterRaw = aiInput.value.slice(end)
+  const pad = afterRaw && !/^\s/.test(afterRaw) ? ' ' : ''
+  const insert = o.name + pad
+  aiInput.value = before + insert + afterRaw
+  const caret = (before + insert).length
+  closeAt()
+  nextTick(() => {
+    const el = textareaEl()
+    if (!el) return
+    el.focus()
+    try { el.setSelectionRange(caret, caret) } catch { /* ignore */ }
+  })
+}
+const onAtKeydown = (e) => {
+  if (!atOpen.value) return false
+  if (e.key === 'Escape') { e.preventDefault(); closeAt(); return true }
+  if (!atFiltered.value.length) return false
+  const n = atFiltered.value.length
+  if (e.key === 'ArrowDown') { e.preventDefault(); atIndex.value = (atIndex.value + 1) % n; scrollAtIntoView(); return true }
+  if (e.key === 'ArrowUp') { e.preventDefault(); atIndex.value = (atIndex.value - 1 + n) % n; scrollAtIntoView(); return true }
+  if ((e.key === 'Enter' && !e.shiftKey) || (e.key === 'Tab' && !e.shiftKey)) {
+    e.preventDefault()
+    pickAt(atFiltered.value[atIndex.value])
+    return true
+  }
+  return false
+}
+
 /** 仅当输入以 / 开头、且后面还没敲空格时进入命令模式（避免正常句子里带 / 时误触发） */
 const onComposeInput = () => {
   slashOpen.value = /^\/\S*$/.test(aiInput.value)
-  if (!slashOpen.value) return
-  slashIndex.value = 0
+  if (slashOpen.value) slashIndex.value = 0
   // 命令列表里含插件技能：刚在设置里装了新的，这里要能立刻看到（内部有 5s 节流）
-  loadPluginSkills()
+  if (slashOpen.value) loadPluginSkills()
+  syncAt()
 }
 
 // ===== 语音输入：浏览器 Web Speech API（Chrome / Edge 内置语音识别，零依赖、无需后端与密钥） =====
@@ -1786,6 +1700,7 @@ const pickSlash = (cmd) => {
 
 /** 输入框键盘：命令浮层开启时优先响应 ↑↓ / Enter / Esc；否则 Enter 执行当前 Skill */
 const onComposeKeydown = (e) => {
+  if (atOpen.value && onAtKeydown(e)) return
   if (slashOpen.value && slashFiltered.value.length) {
     const n = slashFiltered.value.length
     if (e.key === 'ArrowDown') { e.preventDefault(); slashIndex.value = (slashIndex.value + 1) % n; return }
@@ -1895,6 +1810,17 @@ const ctxCache = ref(new Map())
 const ctxConn = computed(() => (connList.value || []).find(c => String(c.id) === String(ctxConnId.value)) || props.conn)
 /** 空态面板展示的连接名 */
 const ctxConnName = computed(() => ctxConn.value?.name || ctxConn.value?.type || t('ai.noConnSelected'))
+/** 当前连接条里的地址信息：用户名@主机:端口，后面带上当前选择的库 */
+const ctxConnAddr = computed(() => {
+  const c = ctxConn.value
+  if (!c) return ''
+  const host = c.host || c.file || c.path || ''
+  const userHost = [c.username, host].filter(Boolean).join('@')
+  const addr = userHost ? userHost + (c.port ? ':' + c.port : '') : ''
+  const db = ctxDatabase.value || (hideDbLevelOf(c.type) ? String(c.database || '') : '')
+  if (addr && db) return `${addr}/${db}`
+  return addr || db || ''
+})
 /** 该连接类型是否需要模式层级（SQL Server / PostgreSQL / Kingbase 等） */
 const ctxNeedSchema = computed(() => {
   const t = ctxConn.value?.type
@@ -1945,6 +1871,15 @@ const warmCtx = () => {
   }, 300)
 }
 watch([ctxConnId, ctxEffectiveDatabase], warmCtx)
+watch([ctxConnId, ctxEffectiveDatabase], () => {
+  const key = `${ctxConnId.value || ''}|${ctxEffectiveDatabase.value || ''}`
+  if (atKey.value && atKey.value !== key) {
+    atKey.value = ''
+    atItems.value = []
+    atLoading.value = false
+    if (atOpen.value) closeAt()
+  }
+})
 onBeforeUnmount(() => clearTimeout(warmTimer))
 
 /** 上下文下拉展开/收起：同步状态、关闭其它下拉、首次打开时加载连接列表；
@@ -2015,17 +1950,14 @@ const persistComposer = () => {
     schema: ctxSchema.value,
     tables: ctxTables.value.slice(),
     modelId: selectedModelId.value,
-    agentMode: agentMode.value,
-    kbScope: kbScope.value,
-    kbPicked: kbPicked.value.slice()
+    agentMode: agentMode.value
   })
 }
 // 数组用 join 做浅比较：push/splice 改动也能触发（整数组替换当然也触发）
 watch([
   ctxConnId, ctxDatabase, ctxSchema,
   () => ctxTables.value.join('\u0001'),
-  selectedModelId, agentMode, kbScope,
-  () => kbPicked.value.join('\u0001')
+  selectedModelId, agentMode
 ], persistComposer)
 
 /**
@@ -2048,7 +1980,9 @@ const hydrateComposer = () => {
     persistComposer()
     return
   }
-  if (saved.connId && (!pid || pid === String(saved.connId))) {
+  // 只有左侧连接树已经选中连接（父组件给了 conn）时才还原上次的库/模式/表；
+  // 初始化尚未选连接时保持 ctxConnId 为空，右栏提示「在左侧选择连接」，不显示上次残留的连接。
+  if (saved.connId && pid && pid === String(saved.connId)) {
     ctxConnId.value = saved.connId
     ctxDatabase.value = saved.database
     ctxSchema.value = saved.schema
@@ -2057,8 +1991,6 @@ const hydrateComposer = () => {
   }
   if (saved.modelId) selectedModelId.value = saved.modelId
   agentMode.value = !!saved.agentMode
-  kbScope.value = saved.kbScope
-  kbPicked.value = saved.kbPicked.slice()
   prefsHydrated = true
   // 父组件给了别的连接时，把「以当前为准」的结果落回去，避免下次刷新还原到旧连接
   if (pid && saved.connId && pid !== String(saved.connId)) persistComposer()
@@ -2291,9 +2223,8 @@ onMounted(() => {
   window.addEventListener('dbmind-plugins-changed', onPluginsChanged)
 })
 
-// ===== 面板宽度拖拽 =====
-const MIN_W = 300, MAX_W = 800
-const panelWidth = ref(parseInt(localStorage.getItem('dbmind-panel-width') || '420', 10) || 420)
+// ===== 面板宽度拖拽（与服务器工作区 AI 侧栏共用宽度偏好：utils/aiPanelWidth.js）=====
+const panelWidth = aiPanelWidth
 
 // 拖拽期间挂在 window 上的监听：组件若在拖拽中途被卸载（关页签 / 切形态），
 // 只在 mouseup 里移除就会残留（闭包还持有组件），这里留一个卸载兜底
@@ -2302,15 +2233,15 @@ const startResize = (e) => {
   const startX = e.clientX
   const startW = panelWidth.value
   const onMove = (ev) => {
-    let w = startW + (startX - ev.clientX)
-    w = Math.min(MAX_W, Math.max(MIN_W, w))
-    panelWidth.value = w
+    setAiPanelWidth(startW + (startX - ev.clientX))
+    // 向外层报告拖动方向：数据库工作区据此联动收起 / 还原左侧树（与服务器工作区一致）
+    emit('resize-drag', ev.clientX - startX)
   }
   const onUp = () => {
     window.removeEventListener('mousemove', onMove)
     window.removeEventListener('mouseup', onUp)
     resizeCleanup = null
-    localStorage.setItem('dbmind-panel-width', String(panelWidth.value))
+    saveAiPanelWidth(panelWidth.value)
   }
   window.addEventListener('mousemove', onMove)
   window.addEventListener('mouseup', onUp)
@@ -2507,6 +2438,156 @@ const stripScopeHint = (text) => {
   return out
 }
 
+// ---------------------------------------------------------------- 上下文用量与自动压缩
+// 摘要与用量放在模块级状态（panelState）：切页签卸载再回来，摘要与已压缩标记都还在
+const summary = toRef(_ps, 'summary')
+const summaryMeta = toRef(_ps, 'summaryMeta')
+const ctxUsage = ref(null)
+const compressing = ref(false)
+const summaryOpen = ref(false)
+const summaryCount = computed(() => Number(summaryMeta.value?.count) || 0)
+/** 用量环只在自由对话（含深度思考）页签展示：其他技能有自己的上下文口径 */
+const showCtxMeter = computed(() => tab.value === 'chat')
+
+/** 仍会原样发给模型的正文消息（未被压进摘要的 user / assistant） */
+const ctxKeptMessages = () => messages.value.filter(
+  (m) => (m.role === 'user' || m.role === 'assistant') && m.content && !m.compressed && !m.askAnswer
+)
+/** 发给后端的历史：只带摘要之后的消息；更早的已经在 summary 里 */
+const modelHistory = (limit = 24) => ctxKeptMessages()
+  .slice(-limit)
+  .map((m) => ({ role: m.role, content: m.content }))
+
+/** 可压缩的消息：保留最近两条（最新一轮问答原文），更早的并入摘要 */
+const compressCandidates = () => {
+  const kept = ctxKeptMessages()
+  if (kept.length > 2) return kept.slice(0, kept.length - 2)
+  if (kept.length === 2) return kept.slice(0, 1)
+  return []
+}
+const canCompress = computed(() => compressCandidates().length > 0)
+
+const contextUsagePayload = () => ({
+  prompt: '',
+  connectionId: ctxConnId.value,
+  database: ctxEffectiveDatabase.value,
+  modelId: selectedModelId.value,
+  tables: ctxTables.value.slice(),
+  pluginSkills: pickedSkills.value.map((s) => s.id),
+  history: modelHistory(),
+  summary: summary.value || undefined,
+  mode: agentMode.value ? 'agent' : 'chat'
+})
+
+let ctxUsageSeq = 0
+const refreshContextUsage = async () => {
+  // 判断用当前生效的连接 ctxConnId，而不是父组件传入的 props.conn：
+  // AI 页签里连接可能是从底栏偏好恢复/下拉里选的，此时 props.conn 为空，
+  // 用 props.conn 会把请求挡掉，用量环永远停在「--」。
+  if (!showCtxMeter.value || !ctxConnId.value) {
+    ctxUsage.value = null
+    return
+  }
+  const seq = ++ctxUsageSeq
+  try {
+    const res = await aiContextUsage(contextUsagePayload())
+    if (seq !== ctxUsageSeq) return
+    if (res && res.context) ctxUsage.value = res.context
+  } catch { /* 预览失败不打扰：下次发送时 SSE 的 context 帧还会补上 */ }
+}
+
+let ctxTimer = null
+const scheduleContextRefresh = (delay = 260) => {
+  if (ctxTimer) clearTimeout(ctxTimer)
+  ctxTimer = setTimeout(() => {
+    ctxTimer = null
+    refreshContextUsage()
+  }, delay)
+}
+
+const compressContext = async (auto = false) => {
+  if (compressing.value) return false
+  const candidates = compressCandidates()
+  if (!candidates.length) {
+    if (!auto) ElMessage.info(t('ai.ctxNothingToCompress'))
+    return false
+  }
+  compressing.value = true
+  try {
+    const res = await aiCompress({
+      modelId: selectedModelId.value,
+      history: candidates.map((m) => ({ role: m.role, content: m.content })),
+      summary: summary.value || undefined,
+      lang: String(locale.value || '').toLowerCase().startsWith('en') ? 'en' : 'zh'
+    })
+    if (!res || !res.summary) throw new Error(t('ai.ctxCompressFail', { msg: '' }))
+    summary.value = String(res.summary).trim()
+    for (const m of candidates) m.compressed = true
+    const last = candidates[candidates.length - 1]
+    // 本会话新发出的消息没有服务端 id（要重开记录才拿到），此时沿用上一次的 upToMsgId；
+    // 重开记录时以 count 为主恢复，upToMsgId 只是辅助
+    const lastId = typeof last?.msgId === 'number' ? last.msgId : null
+    const prevUpTo = Number(summaryMeta.value?.upToMsgId)
+    summaryMeta.value = {
+      upToMsgId: lastId !== null ? lastId : (Number.isFinite(prevUpTo) && prevUpTo > 0 ? prevUpTo : null),
+      count: (Number(summaryMeta.value?.count) || 0) + candidates.length,
+      at: Date.now()
+    }
+    // 服务端会话同步存一份：刷新/重开记录后继续从摘要续聊
+    if (chatThreadId.value) {
+      try {
+        await aiThreadSummary(chatThreadId.value, { summary: summary.value, meta: summaryMeta.value })
+      } catch { /* 本地摘要已在；下次发送/压缩还会再存 */ }
+    }
+    await refreshContextUsage()
+    if (!auto) ElMessage.success(t('ai.ctxCompressDone'))
+    return true
+  } catch (e) {
+    ElMessage.error(t('ai.ctxCompressFail', { msg: (e && e.message) || String(e || '') }))
+    return false
+  } finally {
+    compressing.value = false
+  }
+}
+
+/** 达到阈值（默认 80%）就自动压缩一次；不在生成中、不在压缩中时执行 */
+const maybeAutoCompress = async () => {
+  const u = ctxUsage.value
+  if (!u || !showCtxMeter.value || compressing.value || generating.value) return
+  const pct = Number(u.percent) || 0
+  const threshold = Number(u.threshold) || 80
+  if (pct >= threshold && compressCandidates().length) await compressContext(true)
+}
+
+/** 发送前确保有空间：接近上限先把更早的对话压成摘要再发 */
+const ensureContextRoom = async () => {
+  const u = ctxUsage.value
+  if (!u || !showCtxMeter.value) return
+  const pct = Number(u.percent) || 0
+  const threshold = Number(u.threshold) || 80
+  if (pct >= threshold && compressCandidates().length) await compressContext(true)
+}
+
+const resetContextState = () => {
+  summary.value = ''
+  summaryMeta.value = null
+  ctxUsage.value = null
+  summaryOpen.value = false
+  // 清空上下文（新对话 / 切回工作区 / 删除当前记录）后重新拉一次用量：
+  // 会话本身为空时上面的 watch 不会因 messages 变化触发，不补这一下用量环就一直停在「--」
+  scheduleContextRefresh(0)
+}
+
+// 影响用量的输入变了就刷新预览（防抖；发送/压缩/收尾时另有强制刷新）
+watch(
+  [
+    showCtxMeter, selectedModelId, agentMode, ctxConnId, ctxDatabase, ctxTables,
+    pickedSkills, () => messages.value.length, summary
+  ],
+  () => scheduleContextRefresh()
+)
+onBeforeUnmount(() => { if (ctxTimer) clearTimeout(ctxTimer) })
+
 const sendChat = async () => {
   const text = aiInput.value.trim()
   if (chatLoading.value) return
@@ -2521,21 +2602,17 @@ const sendChat = async () => {
   if (!text) return
   // 智能问数：同一套对话流里出「结论 + 图表 + 明细」，只是后端接口不同
   if (tab.value === 'ask') return runAskInChat(text)
+  // 自由对话：上下文接近窗口上限时，先把更早的对话压成摘要再发
+  if (showCtxMeter.value) await ensureContextRoom()
   // 深挖模式：交给智能体（会自己查库、出变更单），与普通对话是两条实现
   if (agentMode.value) return runAgentChat(text)
-  // 多轮上下文：本次提问之前的对话轮次。
-  // 只带最近 8 条（约 4 轮）——历史越长，请求体越大、模型首字越慢，收益却很低
-  const history = messages.value
-    .filter(m => (m.role === 'user' || m.role === 'assistant') && m.content)
-    .slice(-8)
-    .map(m => ({ role: m.role, content: m.content }))
+  // 多轮上下文：只带摘要之后的消息；更早的已并入摘要随 system 传给后端
+  const history = modelHistory()
   messages.value.push({ role: 'user', content: text, skills: currentSkills() })
   aiInput.value = ''
   chatLoading.value = true
   startWait()
   scrollBottom()
-  // 与回答并行跑一次检索拿来源：不阻塞、失败也不影响对话，只是把「用了什么资料」摆出来
-  const srcPromise = recallSources(text)
   const payload = {
     prompt: text,
     // 聚焦表走结构化字段（不再拼成 prompt 尾巴）：后端会把它和「提问里点到的表」求并集，
@@ -2546,9 +2623,8 @@ const sendChat = async () => {
     database: ctxEffectiveDatabase.value,
     modelId: selectedModelId.value,
     history,
-    // 知识库范围：null=全部库，[]=本次不注入，[...]=只在这些库里找。
-    // 必须随请求发给后端，只在界面上控制等于没控制。
-    kbIds: kbIdsForQuery(),
+    // 上下文压缩摘要：更早的对话被压成摘要后随请求带给后端（拼在 system 末尾）
+    summary: summary.value || undefined,
     // 选中的插件技能：后端把它们的提示词拼进 system（这段对话持续生效，不是一次任务）
     pluginSkills: pickedSkills.value.map(s => s.id),
     // 这一问生效的技能名（含内置技能）：后端只写进消息 meta，供气泡回显与历史恢复
@@ -2590,6 +2666,8 @@ const sendChat = async () => {
         }, {
           signal: streamCtrl.signal,
           onUsage: (u) => { msg.usage = u },
+          // 上下文用量帧：界面用量环据此刷新
+          onContext: (ctx) => { if (showCtxMeter.value) ctxUsage.value = ctx },
           // 后端在建好会话后回传 id：顺带刷一次左栏，新的这段立刻出现在「记录」里
           onThread: (id) => { chatThreadId.value = id; if (isStudio.value) loadThreads() },
           onNotice: (text) => { msg.notice = text }
@@ -2622,9 +2700,8 @@ const sendChat = async () => {
             const res = await aiChat(payload)
             if (res && res.success) {
               if (res.threadId) { chatThreadId.value = res.threadId; if (isStudio.value) loadThreads() }
-              const m = reactive({ role: 'assistant', content: res.content, sources: [], usage: res.usage || null })
+              const m = reactive({ role: 'assistant', content: res.content, usage: res.usage || null })
               messages.value.push(m)
-              srcPromise.then(s => { m.sources = s })
             } else {
               messages.value.push({ role: 'assistant', content: '❌ ' + (res?.message || t('ai.requestFailed')) })
             }
@@ -2639,6 +2716,10 @@ const sendChat = async () => {
   chatLoading.value = false
   stopWait()
   scrollBottom()
+  // 收尾后按完整对话重算用量（含刚收到的回答），越过阈值就自动压缩
+  if (showCtxMeter.value) {
+    refreshContextUsage().then(maybeAutoCompress).catch(() => {})
+  }
 }
 
 // ---------------------------------------------------------------- AI 同事
@@ -3240,7 +3321,7 @@ const runChange = async (change, act) => {
   changeBusy.value = change.id
   const who = approverName.value || 'user'
   try {
-    localStorage.setItem('dbmind.ai.approver', who)
+    rememberApprover(who)
     // 「允许」= 一步执行（批准 + 执行都在后端一个请求里完成）。
     // 不在前端连点 approve/apply：中途失败会留下「已批准但其实没执行」的半截状态。
     if (act === 'allow') {
@@ -3298,7 +3379,7 @@ const skipChange = async (change) => {
   changeBusy.value = change.id
   try {
     const who = approverName.value || 'user'
-    localStorage.setItem('dbmind.ai.approver', who)
+    rememberApprover(who)
     const res = await aiChangeSkip(change.id, who)
     if (!res || !res.success) throw new Error(res?.message || t('ai.requestFailed'))
     change.status = res.status || 'skipped'
@@ -3326,7 +3407,7 @@ const unskipChange = async (change) => {
   changeBusy.value = change.id
   try {
     const who = approverName.value || 'user'
-    localStorage.setItem('dbmind.ai.approver', who)
+    rememberApprover(who)
     const res = await aiChangeUnskip(change.id, who)
     if (!res || !res.success) throw new Error(res?.message || t('ai.requestFailed'))
     change.status = res.status || 'pending'
@@ -3408,34 +3489,75 @@ const clearChanges = async () => {
  * 如果这一轮说完话就去调工具，**同一个元素**原地变成灰色思考块（位置不变），
  * 工具行接在它下面，下一轮再往下写。结束时不移动任何东西。
  */
+/** 收掉还在流式的思考块：自动折叠成一行（CodeBuddy 效果），空的不留 */
+const sealLiveThink = (msg) => {
+  const tl = (msg && msg.timeline) || []
+  for (let i = tl.length - 1; i >= 0; i -= 1) {
+    const p = tl[i]
+    if (p.kind === 'think' && p.live) {
+      p.live = false
+      p.open = false
+      if (!String(p.text || '').trim()) tl.splice(i, 1)
+    }
+  }
+}
+
 const agentEventSink = (msg, ctxConn, ctxDb) => {
   let lastScroll = 0
   const tick = () => {
     const now = Date.now()
     if (now - lastScroll > 60) { lastScroll = now; scrollBottom() }
   }
-  /** 末尾那段「正在写」的文字（没有就新起一段） */
+  /** 末尾那段「正在写」的文字（没有就新起一段）；已定性的 think 不再续写 */
   const livePart = () => {
     const last = msg.timeline[msg.timeline.length - 1]
-    if (last && (last.kind === 'text' || last.kind === 'think')) return last
+    if (last && last.kind === 'text') return last
     const part = { kind: 'text', text: '' }
     msg.timeline.push(part)
     return part
   }
   return (ev) => {
     if (!ev) return
+    // 推理模型单独的思考增量（reasoning_content）：流式写进一个展开的「深度思考」块
+    if (ev.t === 'think') {
+      const token = ev.d || ev.text || ''
+      if (!token) return
+      const last = msg.timeline[msg.timeline.length - 1]
+      if (last && last.kind === 'think' && last.live) last.text += token
+      else msg.timeline.push({ kind: 'think', text: token, live: true, open: true })
+      tick()
+      return
+    }
     if (ev.t === 'delta') {
+      // 正文开始流出：推理阶段结束，把还在流式的深度思考块自动折叠成一行
+      const last = msg.timeline[msg.timeline.length - 1]
+      if (last && last.kind === 'think' && last.live && String(last.text || '').trim()) {
+        last.live = false
+        last.open = false
+      }
       livePart().text += ev.d || ''
       tick()
       return
     }
-    // 这一轮说完话就去调工具：刚才那段是「思考」，原地变灰（不动位置）
+    // 这一轮说完话就去调工具：刚才那段是「思考」，原地变成折叠的「深度思考」行（不动位置）
     if (ev.t === 'round_end') {
       if (ev.calls > 0) {
+        sealLiveThink(msg)
         const last = msg.timeline[msg.timeline.length - 1]
-        if (last && (last.kind === 'text' || last.kind === 'think')) {
-          if (last.text.trim()) last.kind = 'think'
-          else msg.timeline.pop() // 一个字都没说：不留空块
+        if (last && last.kind === 'text') {
+          if (last.text.trim()) {
+            // 同一轮既有思考块又有叙述：并进上一个已收起的思考块，避免两条「深度思考」挨着
+            const prev = msg.timeline[msg.timeline.length - 2]
+            if (prev && prev.kind === 'think') {
+              prev.text = [prev.text, last.text].filter((x) => String(x || '').trim()).join('\n\n')
+              msg.timeline.pop()
+            } else {
+              last.kind = 'think'
+              last.open = false
+            }
+          } else {
+            msg.timeline.pop() // 一个字都没说：不留空块
+          }
         }
       }
       tick()
@@ -3520,13 +3642,10 @@ const mergeChanges = (msg, list, ctxConn, ctxDb) => {
 }
 
 const runAgentChat = async (text) => {
-  // 多轮上下文：与普通对话同一份口径（最近 8 条，成对出现）
+  // 多轮上下文：只带摘要之后的消息（与普通对话同一份口径）
   // 少了这一份，「继续 / 那就按这个改」智能体会答「上次的上下文我这边没有」，
   // 然后重头再体检一遍 —— 既费 token 又不接话。
-  const history = messages.value
-    .filter(m => (m.role === 'user' || m.role === 'assistant') && m.content)
-    .slice(-8)
-    .map(m => ({ role: m.role, content: m.content }))
+  const history = modelHistory()
   messages.value.push({ role: 'user', content: text, skills: currentSkills() })
   aiInput.value = ''
   chatLoading.value = true
@@ -3550,7 +3669,11 @@ const runAgentChat = async (text) => {
   messages.value.push(msg)
   const ctxConn = ctxConnId.value
   const ctxDb = ctxEffectiveDatabase.value
-  const onEv = agentEventSink(msg, ctxConn, ctxDb)
+  const sink = agentEventSink(msg, ctxConn, ctxDb)
+  const onEv = (ev) => {
+    if (ev && ev.t === 'context' && ev.context) ctxUsage.value = ev.context
+    sink(ev)
+  }
   try {
     const res = await aiAgentStream({
       prompt: text,
@@ -3560,18 +3683,17 @@ const runAgentChat = async (text) => {
       modelId: selectedModelId.value,
       threadId: chatThreadId.value || undefined,
       history,
+      summary: summary.value || undefined,
       // 按步骤做（看表 → 看结构 → 取证 → 给建议 → 出单）每步都要查几条，
       // 6 轮会卡在「还没下结论」上；后端上限 12，用尽时会强制再要一次结论
       maxRounds: 10,
-      // 知识库范围：与普通对话同义（null = 全部、[] = 本次不注入、[...] = 指定库）。
-      // 底栏选了什么就要真生效 —— 以前深度思考不发这个字段，选了「全部资料库」它也不查
-      kbIds: kbIdsForQuery(),
       // 选中的插件技能同样带过去（后端把提示词拼进 system）：选着技能切深度思考不该失效
       pluginSkills: pickedSkills.value.map((s) => s.id),
       // 落库：与普通对话同一口径 —— 智能体以前不进会话，刷新后这段对话直接消失
       persist: !chatThreadId.value
     }, onEv, { signal: ctrl.signal })
     if (res && res.threadId) { chatThreadId.value = res.threadId; if (isStudio.value) loadThreads() }
+    if (res && res.context) ctxUsage.value = res.context
     // 收尾：末尾那段「正在写的字」就是回答正文；工具条目以服务端那份为准（防丢帧）
     settleTimeline(msg, res)
     msg.jobId = (res && res.jobId) || ''
@@ -3583,7 +3705,8 @@ const runAgentChat = async (text) => {
     if (msg.waiting) refreshMate()
   } catch (e) {
     // 中断/失败都把已流出的部分留着（思考与结论都算跑过的东西），末尾补一行说明
-    msg.timeline.push({ kind: 'think', text: (isCanceled(e) ? '⏱ ' : '❌ ') + (isCanceled(e) ? t('api.generationStopped') : (e?.message || t('ai.requestFailed'))) })
+    sealLiveThink(msg)
+    msg.timeline.push({ kind: 'note', text: (isCanceled(e) ? '⏱ ' : '❌ ') + (isCanceled(e) ? t('api.generationStopped') : (e?.message || t('ai.requestFailed'))) })
   } finally {
     msg.streaming = false
     msg.timeline = msg.timeline.map((s) => (s.kind === 'tool' ? { ...s, running: false } : s))
@@ -3591,6 +3714,7 @@ const runAgentChat = async (text) => {
     chatLoading.value = false
     stopWait()
     scrollBottom()
+    if (showCtxMeter.value) refreshContextUsage().then(maybeAutoCompress).catch(() => {})
   }
 }
 
@@ -3637,7 +3761,11 @@ const continueJob = (msg) => {
     const c0 = (msg.changes || [])[0] || {}
     const ctxConn = c0.connectionId || ctxConnId.value
     const ctxDb = c0.database || ctxEffectiveDatabase.value
-    const onEv = agentEventSink(msg, ctxConn, ctxDb)
+    const sink = agentEventSink(msg, ctxConn, ctxDb)
+    const onEv = (ev) => {
+      if (ev && ev.t === 'context' && ev.context) ctxUsage.value = ev.context
+      sink(ev)
+    }
     // 分隔线：续跑的字要另起一段往下写（不接在上一段结论的末尾）
     const dividerAt = msg.timeline.length
     msg.timeline.push({ kind: 'divider' })
@@ -3647,8 +3775,11 @@ const continueJob = (msg) => {
       // 反复提案/输出，用户说的「后续步骤循环输出」就是这么来的。
       const res = await aiJobResumeStream(msg.jobId, {
         maxRounds: 5,
-        tables: ctxTables.value.slice()
+        tables: ctxTables.value.slice(),
+        history: modelHistory(),
+        summary: summary.value || undefined
       }, onEv, { signal: ctrl.signal })
+      if (res && res.context) ctxUsage.value = res.context
       settleTimeline(msg, res, true)
       // 续跑也花了 token：累加到底部脚注，别让数字只反映第一段
       if (res && res.usage) msg.usage = addUsage(msg.usage, res.usage)
@@ -3658,7 +3789,8 @@ const continueJob = (msg) => {
       msg.waiting = (msg.changes || []).some((c) => c.status === 'pending' && !c.skipped)
       if (msg.changes.length) refreshMate()
     } catch (e) {
-      msg.timeline.push({ kind: 'think', text: (isCanceled(e) ? '⏱ ' : '❌ ') + (isCanceled(e) ? t('api.generationStopped') : (e?.message || t('ai.requestFailed'))) })
+      sealLiveThink(msg)
+      msg.timeline.push({ kind: 'note', text: (isCanceled(e) ? '⏱ ' : '❌ ') + (isCanceled(e) ? t('api.generationStopped') : (e?.message || t('ai.requestFailed'))) })
     } finally {
       msg.continuing = false
       msg.streaming = false
@@ -3671,6 +3803,7 @@ const continueJob = (msg) => {
       chatLoading.value = false
       stopWait()
       scrollBottom()
+      if (showCtxMeter.value) refreshContextUsage().then(maybeAutoCompress).catch(() => {})
     }
     return true
   })()
@@ -3687,6 +3820,8 @@ const continueJob = (msg) => {
  */
 const settleTimeline = (msg, res, append = false) => {
   const timeline = msg.timeline
+  // 最后一段推理/思考收尾：自动折叠成「深度思考」行（CodeBuddy 效果）
+  sealLiveThink(msg)
   const lastText = [...timeline].reverse().find((p) => p.kind === 'text')
   if (lastText) {
     msg.content = append ? [msg.content, lastText.text].filter(Boolean).join('\n\n') : lastText.text
@@ -3705,22 +3840,19 @@ const settleTimeline = (msg, res, append = false) => {
 }
 
 // ---------------------------------------------------------------- 记录（会话列表）
-/**
- * 左栏展开 / 收起。**默认收起**（用户反馈：一进来先看见一列历史，对话区被挤窄）——
- * 收起态只留一条竖窄条（展开键 + 新建 + 竖排「记录」），想翻历史再点开。
- * 选择记在 localStorage；键名带 v2 是因为旧键里存的是「默认展开」时代的选择，
- * 沿用会让老用户升级后仍然是展开的。
- */
-const HIST_OPEN_KEY = 'dbmind_ai_hist_open.v2'
-const histOpen = ref(localStorage.getItem(HIST_OPEN_KEY) === '1')
+/** 历史会话抽屉：默认关闭，打开时按需拉取列表（与服务器 AI 面板同一套交互） */
+const histOpen = ref(false)
 /** 「请求记录」对话框：看最近几次真正发给模型的 system + 消息（后端内存快照） */
 const reqLogOpen = ref(false)
 const toggleHist = () => {
   histOpen.value = !histOpen.value
-  try { localStorage.setItem(HIST_OPEN_KEY, histOpen.value ? '1' : '0') } catch { /* 隐私模式写不了，忽略 */ }
+  if (histOpen.value) {
+    askHist.value = listAskHistory()
+    loadThreads()
+  }
 }
 
-// 列表数据只服务中央工作区的左栏；侧栏窄面板拿不到这个位置，也就不发这次请求。
+// 列表数据服务历史会话抽屉（中央工作区与侧栏窄面板都可用）
 const threads = ref([])
 const histLoading = ref(false)
 /** 列表里只显示「月-日」，完整时间在 title 上；空值不渲染。
@@ -3747,6 +3879,7 @@ const openAskHistory = (h) => {
   tab.value = 'ask'
   chatThreadId.value = ''
   askThreadId.value = h.id
+  histOpen.value = false
   // 新结构按 turns 回放；老版本条目（一条记录 = 一轮）走兜底
   const turns = Array.isArray(h.turns) && h.turns.length
     ? h.turns
@@ -3949,76 +4082,70 @@ const applyThread = async (id) => {
   }
   messages.value = merged
 
+  // 上下文压缩摘要与已压缩标记：已压进摘要的旧消息不再原样发给模型，界面上仍保留气泡可回看。
+  // 优先按 count（压缩时计入的对话消息条数）标记最早的若干条 —— 本会话实时压缩时消息还没有
+  // 服务端 id（upToMsgId 为空），只看 id 会导致重开记录后全部旧消息又被原样发一遍；
+  // 没有 count 的老数据再按 upToMsgId（消息 id <= 该值）兜底
+  const th = detail?.thread || {}
+  summary.value = typeof th.summary === 'string' ? th.summary : ''
+  summaryMeta.value = th.summaryMeta && typeof th.summaryMeta === 'object' ? th.summaryMeta : null
+  if (summary.value) {
+    const count = Number(summaryMeta.value?.count) || 0
+    const compressedUpTo = Number(summaryMeta.value?.upToMsgId)
+    const eligible = (m) => (m.role === 'user' || m.role === 'assistant') && !!m.content && !m.askAnswer
+    if (count > 0) {
+      let left = count
+      for (const m of messages.value) {
+        if (left <= 0) break
+        if (!eligible(m)) continue
+        m.compressed = true
+        left -= 1
+      }
+    }
+    if (Number.isFinite(compressedUpTo) && compressedUpTo > 0) {
+      for (const m of messages.value) {
+        if (typeof m.msgId === 'number' && m.msgId <= compressedUpTo) m.compressed = true
+      }
+    }
+  }
+  summaryOpen.value = false
+  scheduleContextRefresh(0)
+
   // 换记录时退出编辑态（编辑框是按下标挂的，换了内容就会挂错）
   editingIndex.value = -1
   scrollBottom()
 }
 
 /**
- * 刷新后接回「刚才打开的那一段对话」，而不是只挑最近一条。
- *
- * <p>两类记录分开存：问数（`/api/ai/ask`）在本地 localStorage 里按 id 存整段问答，
- * 自由对话 / 深度思考在服务端 ai_threads 里 —— 指针（ai.session）记住是哪一个，
- * 刷新后按类型各自还原。只按「最近一条会话」恢复的话，问数对话刷新后对话区是空的
- * （记录还在左栏，用户看到的就是「对话丢了」）。
- *
- * <p>没有指针 / 指针指向的记录已被删掉时，退回「最近一条会话」——
- * 不恢复的话「关掉再打开」永远从零开始，记忆也显得没生效。
- */
-const restoreSession = async () => {
-  await ensureAiPanelPrefs()
-  // 左栏「记录」清单必须先拉，且**不能被下面的对话守卫挡住**：
-  // threads 是组件局部 ref，切走页签卸载再挂载时归零；而 messages 在 panelState 里
-  // 跨卸载保留，守卫会命中直接 return —— 结果对话还在、左侧记录却空了，
-  // 只有整页刷新（清空 panelState）才加载。列表加载与"是否恢复对话"是两件事。
-  const listLoad = isStudio.value ? loadThreads() : null
-  // 页签切走再切回：panelState 里对话还留着，别覆盖（这是跨卸载，不是刷新）
-  if (messages.value.length) {
-    if (listLoad) await listLoad
-    return
-  }
-  const s = readAiSession(_mode)
-  if (s.askThreadId) {
-    const h = (askHist.value || []).find((x) => x.id === s.askThreadId)
-    if (h) {
-      openAskHistory(h)
-      if (listLoad) await listLoad
-      return
-    }
-  }
-  if (s.chatThreadId) {
-    if (['chat', 'insight', 'dictionary'].includes(s.tab)) tab.value = s.tab
-    try {
-      await applyThread(s.chatThreadId)
-      if (listLoad) await listLoad
-      return
-    } catch { /* 记录被删了：走下面的兜底 */ }
-  }
-  if (listLoad) await listLoad
-  const latest = threads.value[0]
-  if (!latest) return
-  try { await applyThread(latest.id) } catch { /* 恢复失败就当新对话，不打扰用户 */ }
-}
-
-/**
- * 面板挂载时的恢复顺序：先读库里的偏好（要等一次请求）→ 再拉连接清单
- * （恢复的连接要校验还在）→ 套用底栏选择 → 接回上次那段对话。
+ * 面板挂载初始化：读库里的偏好（等一次请求）→ 拉连接清单并套用底栏选择 →
+ * 拉历史会话列表。**每次打开都从新对话开始**，不再自动接回上次那段对话。
  */
 const bootRestore = async () => {
+  // 先同步清空当前对话：即使上次页签卸载时 panelState 里还留着 messages，这次打开也是全新对话
+  if (!generating.value) resetConversationState()
   await ensureAiPanelPrefs()
-  // 问数记录：换端口后 localStorage 是空的（origin 变了），从库里那份镜像灌回来 ——
-  // 必须在 restoreSession 之前，否则指针指向的那条记录还「不存在」
+  // 问数记录：换端口后 localStorage 是空的（origin 变了），从库里那份镜像灌回来
   await ensureAskHistoryStore()
   askHist.value = listAskHistory()
   await loadConnList()
   hydrateComposer()
-  await restoreSession()
+  await loadThreads()
+}
+
+/** 每次重新打开 AI 助手（切回页签 / 展开面板 / 从其它页面返回）：新起一段对话 */
+const reopenFresh = () => {
+  if (generating.value) return
+  resetConversationState()
+  histOpen.value = false
+  askHist.value = listAskHistory()
+  loadThreads()
 }
 
 /** 点左栏某条记录：续聊这一段，并把技能切回「自由对话」（会话内容是对话技能的） */
 const openThread = async (th) => {
-  if (!th?.id || th.id === chatThreadId.value) return
+  if (!th?.id || th.id === chatThreadId.value) { histOpen.value = false; return }
   tab.value = 'chat'
+  histOpen.value = false
   try { await applyThread(th.id) } catch { ElMessage.error(t('ai.requestFailed')) }
 }
 
@@ -4057,20 +4184,19 @@ const deleteThread = async (th) => {
   } catch { return }
   try {
     await aiThreadDelete(th.id)
-    if (chatThreadId.value === th.id) { chatThreadId.value = ''; messages.value = [] }
+    if (chatThreadId.value === th.id) { chatThreadId.value = ''; messages.value = []; resetContextState() }
     await loadThreads()
   } catch { ElMessage.error(t('ai.requestFailed')) }
 }
 
 const newThread = () => {
-  chatThreadId.value = ''
-  askThreadId.value = ''
-  messages.value = []
+  resetConversationState()
   ElMessage.success(t('ai.newThreadDone'))
 }
 
-/** 左栏「+」：开新对话。旧的那段已经落库，记录里还在 */
+/** 历史会话抽屉里的「新对话」：清空当前对话，旧的那段已经落库，列表里还在 */
 const onHistoryNew = async () => {
+  histOpen.value = false
   newThread()
   await loadThreads()
 }
@@ -4087,6 +4213,16 @@ const copySql = async (text) => {
 /** 正在编辑的提问下标（-1 = 没有在编辑） */
 const editingIndex = ref(-1)
 const editingText = ref('')
+
+/** 清空当前对话；历史记录仍在，可从「历史会话」重新打开 */
+const resetConversationState = () => {
+  chatThreadId.value = ''
+  askThreadId.value = ''
+  messages.value = []
+  editingIndex.value = -1
+  editingText.value = ''
+  resetContextState()
+}
 
 const startEdit = (i) => {
   const m = messages.value[i]
@@ -4130,6 +4266,9 @@ const submitEdit = async () => {
   }
   // splice(idx) 把这条（它自己也要重发）及之后的消息全部去掉
   messages.value.splice(idx)
+  // 服务端摘要已被 trim 清空：本地摘要同步作废，保留的消息重新参与原始历史
+  for (const m of messages.value) if (m.compressed) delete m.compressed
+  resetContextState()
   cancelEdit()
   aiInput.value = text
   await sendChat()
@@ -4255,9 +4394,21 @@ const busy = computed(() => chatLoading.value)
 
 /** 是否已有结果（有对话消息即有） */
 const hasResult = computed(() => messages.value.length > 0)
-/** 空态默认面板：无结果且不在执行中时展示。
- *  知识入库自带完整的引导界面，再叠一层欢迎页只会把它的入口挤到下面去。 */
-const showWelcome = computed(() => !hasResult.value && !busy.value && !isKbIngest.value)
+/** 空态默认面板：无结果且不在执行中时展示 */
+const showWelcome = computed(() => !hasResult.value && !busy.value)
+const askSamples = computed(() => [t('ai.sampleAsk1'), t('ai.sampleAsk2'), t('ai.sampleAsk3')])
+const actSamples = computed(() => [t('ai.sampleAct1'), t('ai.sampleAct2'), t('ai.sampleAct3')])
+const pickSample = (text, mode) => {
+  tab.value = 'chat'
+  agentMode.value = mode === 'agent'
+  aiInput.value = text
+  nextTick(() => {
+    const el = document.querySelector('.ai-panel .composer-textarea textarea')
+    if (el && !el.disabled) el.focus()
+  })
+}
+/** 是否已选定数据连接：与服务器 AI 面板的 host 对应，未选时空白态不显示输入框/卡片底 */
+const hasContext = computed(() => !!ctxConnId.value)
 
 /** 主按钮文案随 Skill 变化 */
 const RUN_LABEL = computed(() => ({
@@ -4315,6 +4466,7 @@ const withSendPreview = (text, run) => {
 /** 统一执行：按当前 Skill 分派到对应实现 */
 const runSkill = async () => {
   if (!canRun.value) return
+  if (atOpen.value) closeAt()
   const text = aiInput.value.trim()
   withSendPreview(text, () => {
     switch (tab.value) {
@@ -4327,16 +4479,15 @@ const runSkill = async () => {
 }
 
 /**
- * 只有「面板真的可见」时才值得拉的几笔：知识库清单、待办、记忆。
+ * 只有「面板真的可见」时才值得拉的几笔：待办、记忆。
  *
- * <p>面板隐藏时（右侧窄面板用 v-show 常驻）这些数据一个都看不到，却在首屏占了三笔请求。
- * 打开面板时补上：`openMate` 本来就会再拉一次待办/记忆，知识库清单也是下拉展开才用。
+ * <p>面板隐藏时（右侧窄面板用 v-show 常驻）这些数据一个都看不到，却在首屏白占请求。
+ * 打开面板时补上：`openMate` 本来就会再拉一次待办/记忆。
  */
 let inboxLoaded = false
 const loadInboxData = () => {
   if (inboxLoaded) return
   inboxLoaded = true
-  loadKbMeta()
   refreshMate()
 }
 
@@ -4347,13 +4498,26 @@ onMounted(() => {
   loadPluginSkills()
   // 接上次会话 + 底栏已选**必须首屏就跑**：用户可能先点「发送到 AI」，那一刻对话得已经恢复在，
   // 否则这条新消息会插进空对话里，历史看起来"被清空了"。
-  bootRestore()
+  bootRestore().then(() => scheduleContextRefresh(0)).catch(() => {})
   if (props.active) loadInboxData()
 })
-watch(() => props.active, (v) => { if (v) loadInboxData() })
+// 每次重新露出面板（展开右侧面板 / 切回 AI 页签）都开启新对话，不接回上一次的对话
+watch(() => props.active, (v, old) => {
+  if (!v) return
+  loadInboxData()
+  if (old === false) reopenFresh()
+})
+// 整个工作区在 keep-alive 里：从平台/其他路由切回数据库时 active 不变，同样按重新打开处理
+const route = useRoute()
+watch(() => route.path, (p, old) => {
+  if (p === '/main' && old && old !== '/main' && props.active) {
+    loadInboxData()
+    reopenFresh()
+  }
+})
 
 // ===== 底栏上下文 chips 小屏压缩：永远单行，放不下按级收成纯图标（v-fast-tip 快速提示） =====
-// 收级次序（data-g 越小越先收）：1 模型 → 2 知识库 → 3 聚焦表 → 4 数据源；
+// 收级次序（data-g 越小越先收）：1 模型 → 3 聚焦表 → 4 数据源；
 // 深度思考/记事/自由对话是模式入口，不收。与 SQL 工具条同一套交互口径。
 const composerBarEl = ref(null)
 const composerBoxEl = ref(null)
@@ -4417,7 +4581,7 @@ onBeforeUnmount(() => {
   if (composerFitRaf) cancelAnimationFrame(composerFitRaf)
 })
 // 文案宽度变化（语言、选中的库/模型名）也要重新量
-watch([currentModelLabel, kbScopeLabel, () => ctxTables.value.length, () => locale.value], () => nextTick(scheduleComposerFit))
+watch([currentModelLabel, () => ctxTables.value.length, () => locale.value], () => nextTick(scheduleComposerFit))
 </script>
 
 <style scoped>
@@ -4439,7 +4603,15 @@ watch([currentModelLabel, kbScopeLabel, () => ctxTables.value.length, () => loca
   text-decoration: none; transition: background .15s ease;
 }
 .ai-markdown :deep(.md-goto:hover) { background: var(--dc-bg-soft); }
-.ai-panel { height: 100%; display: flex; flex-direction: column; position: relative; overflow: visible; background: var(--dc-bg-sidebar, var(--dc-bg-soft)); }
+.ai-panel { width: var(--ai-w, 420px); height: 100%; display: flex; flex-direction: column; position: relative; overflow: visible; background: var(--dc-bg-sidebar, var(--dc-bg-soft)); }
+/* 侧栏宽度的响应式口径与服务器工作区 `.plat-ai-col` 保持一致 */
+@media (max-width: 1180px) {
+  .ai-panel:not(.is-studio) { width: min(var(--ai-w, 420px), 46vw); }
+}
+@media (max-width: 900px) {
+  .ai-panel:not(.is-studio) { position: fixed; right: 0; top: 40px; bottom: 0; width: 360px; z-index: 40; box-shadow: -8px 0 28px rgba(0, 0, 0, .28); }
+  .ai-resize-bar { display: none; }
+}
 /* 中央工作区形态：占满主区，由 .ai-main 横向拆成「导航 | 内容」。
    注意：外层（MainView）给 .ai-panel 加了 flex-shrink:0 与 border-left（那是给右侧栏用的），
    这里必须显式覆盖，否则放进 Tab 后宽度撑不开、还多一条左边线。 */
@@ -4454,74 +4626,60 @@ watch([currentModelLabel, kbScopeLabel, () => ctxTables.value.length, () => loca
   background: var(--dc-bg-deep);
 }
 .ai-main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-/* 中央工作区：左栏「记录」+ 右栏对话，横向两列。
-   侧栏（420px 窄面板）仍是单列 —— 再切一栏就没地方聊了。 */
-.ai-panel.is-studio .ai-main { flex-direction: row; }
+/* 中央工作区：顶部操作条 + 对话区（历史会话改为左侧抽屉浮层） */
 .ai-panel.is-studio .ai-body { flex: 1 1 auto; min-width: 0; }
+.ai-studio-bar { flex: none; display: flex; align-items: center; justify-content: flex-end; gap: 6px; padding: 8px 12px 0; }
+.ai-bar-btn {
+  display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 10px;
+  border: 1px solid transparent; border-radius: 8px; background: transparent;
+  color: var(--dc-text-dim); font-family: inherit; font-size: 12px; cursor: pointer;
+  transition: color .15s ease, background .15s ease, border-color .15s ease;
+}
+.ai-bar-btn:hover:not(:disabled), .ai-bar-btn.active { color: var(--dc-primary); background: var(--dc-primary-wash); border-color: var(--dc-primary-glow); }
+.ai-bar-btn:disabled { opacity: .5; cursor: default; }
+.ai-bar-btn .el-icon { font-size: 14px; }
+.ai-head-right .dc-btn-icon:disabled { opacity: .5; cursor: default; }
+.ai-head-right .dc-btn-icon.active { color: var(--dc-primary); background: var(--dc-primary-wash); }
+/* 头部右侧「记忆」入口：只留图标（与相邻图标钮同规格），角标绝对定位不撑大按钮 */
+.ai-head-right .ai-head-mate { position: relative; }
+.ai-head-mate .mate-badge {
+  position: absolute; top: 0; right: 0; transform: translate(35%, -30%);
+  min-width: 14px; height: 14px; padding: 0 3px; line-height: 14px; font-size: 10px;
+}
+.ai-bar-mate { position: relative; }
+.ai-bar-mate .mate-badge {
+  position: absolute; top: 0; right: 2px; transform: translate(35%, -25%);
+  min-width: 14px; height: 14px; padding: 0 3px; line-height: 14px; font-size: 10px;
+}
 
-/* 左栏「记录」：一条会话一行，悬浮出删除；顶部 + 新建 */
-.ai-hist {
-  flex: none; width: 216px; min-height: 0;
-  display: flex; flex-direction: column;
-  border-right: 1px solid var(--dc-border);
-  background: var(--dc-bg-soft);
-  overflow: hidden;
-  transition: width .18s ease;
-}
-.hist-top { display: flex; align-items: center; gap: 8px; padding: 12px 8px 8px 12px; }
-.hist-title {
-  flex: 1; min-width: 0; font-size: 12px; font-weight: 600;
-  color: var(--dc-text-dim); letter-spacing: .4px;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
-.hist-new,
-.hist-toggle {
-  flex: none; width: 24px; height: 24px; display: inline-flex;
-  align-items: center; justify-content: center;
-  border: 1px solid var(--dc-border); border-radius: 6px;
-  background: transparent; color: var(--dc-text-mid); cursor: pointer;
+/* 历史会话抽屉：与服务器 AI 面板同一套视觉 */
+.hist-mask { position: absolute; inset: 0; z-index: 40; background: rgba(0, 0, 0, .28); display: flex; }
+.hist-drawer { width: 82%; max-width: 320px; height: 100%; display: flex; flex-direction: column; background: var(--dc-bg-sidebar); border-right: 1px solid var(--dc-border); box-shadow: 8px 0 24px rgba(0, 0, 0, .18); animation: histIn .18s ease; }
+@keyframes histIn { from { transform: translateX(-12px); opacity: .4; } to { transform: translateX(0); opacity: 1; } }
+.hist-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 12px 8px; }
+.hist-title { font-size: 12.5px; font-weight: 700; color: var(--dc-text); }
+.hist-close { width: 24px; height: 24px; padding: 0; border: none; border-radius: 6px; background: transparent; color: var(--dc-text-dim); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+.hist-close:hover { color: var(--dc-primary); background: var(--dc-bg-hover); }
+.hist-new-btn {
+  display: flex; align-items: center; gap: 6px; margin: 0 8px 4px; padding: 8px 9px;
+  border: 1px dashed var(--dc-border); border-radius: 8px; background: transparent;
+  color: var(--dc-text-mid); font-family: inherit; font-size: 12px; text-align: left; cursor: pointer;
   transition: color .15s ease, border-color .15s ease, background .15s ease;
 }
-.hist-new:hover,
-.hist-toggle:hover { color: var(--dc-primary); border-color: var(--dc-primary); background: var(--dc-primary-wash); }
-/* 收起：只留一条窄轨（竖排标题 + 两个图标），对话区吃掉剩下的宽度 */
-.ai-hist.is-collapsed { width: 44px; }
-.hist-top.is-col { flex-direction: column; align-items: center; gap: 8px; padding: 12px 0 8px; }
-.hist-vlabel {
-  writing-mode: vertical-rl; text-orientation: mixed;
-  font-size: 11px; letter-spacing: 2px; color: var(--dc-text-weak);
-  margin-top: 4px; user-select: none;
-}
+.hist-new-btn:hover:not(:disabled) { color: var(--dc-primary); border-color: var(--dc-primary); background: var(--dc-primary-wash); }
+.hist-new-btn:disabled { opacity: .5; cursor: default; }
+.hist-new-btn .el-icon { font-size: 13px; }
 /* position:relative —— v-loading 的遮罩是绝对定位的，父级没定位会盖住整个面板 */
-.hist-list { position: relative; flex: 1; min-height: 0; overflow-y: auto; padding: 0 8px 10px; }
-.hist-item {
-  position: relative; display: flex; align-items: center; gap: 6px;
-  width: 100%; margin-bottom: 2px; padding: 7px 8px;
-  border: none; border-radius: 7px; background: transparent;
-  color: var(--dc-text-mid); font-size: 12.5px; font-family: inherit;
-  text-align: left; cursor: pointer;
-  transition: background .15s ease, color .15s ease;
-}
-.hist-item:hover { background: var(--dc-bg-card); color: var(--dc-text); }
-.hist-item.active { background: var(--dc-primary-wash); color: var(--dc-primary); font-weight: 500; }
+.hist-list { position: relative; flex: 1; min-height: 0; overflow-y: auto; padding: 4px 8px 10px; display: flex; flex-direction: column; gap: 3px; }
+.hist-item { display: flex; align-items: center; gap: 6px; width: 100%; padding: 8px 9px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--dc-text); font-family: inherit; font-size: 12px; text-align: left; cursor: pointer; transition: background .15s ease, border-color .15s ease; }
+.hist-item:hover { background: var(--dc-bg-hover); }
+.hist-item.active { background: var(--dc-primary-wash); border-color: var(--dc-primary); color: var(--dc-primary); }
 .hist-item-tx { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.hist-item-day { flex: none; font-size: 11px; color: var(--dc-text-weak); font-variant-numeric: tabular-nums; }
-/* 悬浮时日期让位给删除：同一行位置有限，平时看时间、要删时才出按钮 */
-.hist-item:hover .hist-item-day { display: none; }
-/* 重命名 / 删除：平时都不显示，悬浮这一行才一起出现 ——
-   列表默认只该有「标题 + 日期」，两个图标常驻会把标题挤成半截。 */
-.hist-ren,
-.hist-del {
-  flex: none; display: none; align-items: center; justify-content: center;
-  width: 20px; height: 20px; border-radius: 5px;
-}
-.hist-ren { color: var(--dc-text-weak); }
-.hist-del { color: var(--dc-danger); }
-.hist-item:hover .hist-ren,
-.hist-item:hover .hist-del { display: inline-flex; }
-.hist-ren:hover { color: var(--dc-primary); background: var(--dc-primary-wash); }
-.hist-del:hover { background: rgba(220, 60, 60, .14); }
-.hist-empty { padding: 22px 8px; text-align: center; font-size: 11.5px; line-height: 1.7; color: var(--dc-text-weak); }
+.hist-item-day { flex-shrink: 0; font-size: 10.5px; color: var(--dc-text-weak); font-variant-numeric: tabular-nums; }
+.hist-ren, .hist-del { flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 5px; color: var(--dc-text-weak); opacity: .65; transition: color .15s ease, background .15s ease, opacity .15s ease; }
+.hist-ren:hover { color: var(--dc-primary); background: var(--dc-primary-wash); opacity: 1; }
+.hist-del:hover { color: var(--dc-danger); background: rgba(220, 60, 60, .12); opacity: 1; }
+.hist-empty { padding: 16px 8px; text-align: center; font-size: 12px; color: var(--dc-text-dim); }
 
 /* Skills 按钮：文案恒定「Skills」，不随当前页变化（当前在哪由输入框里的 chip 表达） */
 .skill-btn {
@@ -4566,29 +4724,41 @@ watch([currentModelLabel, kbScopeLabel, () => ctxTables.value.length, () => loca
 .ai-resize-bar { position: absolute; left: -3px; top: 0; bottom: 0; width: 6px; cursor: col-resize; z-index: 20; transition: background .15s; }
 .ai-resize-bar:hover, .ai-resize-bar.active { background: var(--dc-primary-glow); }
 
-/* 头部 */
+/* 头部：高度与左侧页签栏（.tree-tools / .dc-tabs 表头）统一 35px，横向分隔线对齐。
+   分隔线用真实 border-bottom（与页签栏同款）而不是 ::after 1px 背景块 ——
+   后者在 125%/150% 缩放下会栅格化成 2 个物理像素，看起来比左/中的线更粗。 */
 .ai-head {
   display: flex; justify-content: space-between; align-items: center;
-  height: 46px; padding: 0 12px 0 14px;
+  height: 35px; box-sizing: border-box; padding: 0 10px 0 12px; flex-shrink: 0;
   background: var(--dc-bg-input); position: relative;
+  border-bottom: 1px solid var(--dc-border);
 }
-.ai-head::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: var(--dc-border); }
-.ai-brand { display: flex; align-items: center; gap: 9px; min-width: 0; }
+.ai-brand { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .ai-brand-ic {
-  width: 28px; height: 28px; border-radius: 8px; flex-shrink: 0;
+  width: 24px; height: 24px; border-radius: 7px; flex-shrink: 0;
   display: inline-flex; align-items: center; justify-content: center;
   color: var(--dc-on-primary);
   background: linear-gradient(135deg, var(--dc-primary), var(--dc-purple));
-  box-shadow: 0 3px 10px var(--dc-primary-glow);
+  box-shadow: 0 2px 8px var(--dc-primary-glow);
 }
-.ai-brand-tx { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .ai-brand-name {
-  font-size: 14px; font-weight: 700; line-height: 1.15; letter-spacing: .2px;
+  font-size: 14px; font-weight: 700; line-height: 1.15; letter-spacing: .2px; white-space: nowrap;
   background: linear-gradient(90deg, var(--dc-primary), var(--dc-purple));
   -webkit-background-clip: text; -webkit-text-fill-color: transparent;
 }
-.ai-brand-sub { font-size: 11px; color: var(--dc-text-weak); line-height: 1.15; }
-.ai-head-right { display: flex; align-items: center; gap: 6px; min-width: 0; }
+/* 当前连接条：结构与服务器 AI 面板的「当前主机」一致（绿点 + 标签 + 连接名 + 地址），高 30px */
+.ai-context {
+  display: flex; align-items: center; gap: 6px; flex-shrink: 0;
+  height: 30px; box-sizing: border-box; padding: 0 12px;
+  font-size: 11px; color: var(--dc-text-dim);
+  border-bottom: 1px solid var(--dc-border-soft);
+  overflow: hidden; white-space: nowrap;
+}
+.ctx-dot { width: 6px; height: 6px; border-radius: 50%; background: #4ade80; flex-shrink: 0; }
+.ctx-label { flex-shrink: 0; }
+.ctx-host { color: var(--dc-text); font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+.ctx-addr { color: var(--dc-text-dim); font-family: ui-monospace, SFMono-Regular, Consolas, monospace; overflow: hidden; text-overflow: ellipsis; }
+.ai-head-right { display: flex; align-items: center; gap: 4px; min-width: 0; }
 /* 当前数据上下文（连接 · 库 · 表）：可点击的层级选择入口，与其它控件同规格 */
 .composer-ctx {
   display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0;
@@ -4602,6 +4772,23 @@ watch([currentModelLabel, kbScopeLabel, () => ctxTables.value.length, () => loca
 .composer-ctx.open { border-color: var(--dc-primary); color: var(--dc-primary); background: var(--dc-primary-wash); }
 .composer-ctx :deep(.el-icon) { color: currentColor; opacity: .75; }
 .composer-ctx-tx { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Ask / Agent 模式切换：分段胶囊，与服务器 AI 面板的 mode-switch 同规格 */
+.ai-mode-switch {
+  display: inline-flex; align-items: center; gap: 2px; flex-shrink: 0;
+  height: 28px; padding: 2px; box-sizing: border-box;
+  border: 1px solid var(--dc-border); border-radius: 8px;
+  background: var(--dc-bg-soft, var(--dc-bg-hover));
+}
+.ai-mode-btn {
+  display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 9px;
+  border: none; border-radius: 6px; background: transparent; color: var(--dc-text-dim);
+  font-family: inherit; font-size: 12px; font-weight: 600; line-height: 1; white-space: nowrap;
+  cursor: pointer; transition: color .15s ease, background .15s ease, box-shadow .15s ease;
+}
+.ai-mode-btn :deep(.el-icon) { font-size: 12px; opacity: .85; }
+.ai-mode-btn:hover { color: var(--dc-primary); }
+.ai-mode-btn.active { color: var(--dc-primary); background: var(--dc-primary-wash); box-shadow: inset 0 0 0 1px var(--dc-primary); }
+.ai-mode-btn.active :deep(.el-icon) { opacity: 1; }
 .composer-ctx-caret { transition: transform .18s ease; }
 .composer-ctx.open .composer-ctx-caret { transform: rotate(180deg); }
 /* ===== 底栏 chips 小屏压缩（fitComposerBar 按级标 .icon-only）=====
@@ -4610,7 +4797,9 @@ watch([currentModelLabel, kbScopeLabel, () => ctxTables.value.length, () => loca
 .composer-bar > * { flex-shrink: 0; }
 .composer-bar .icon-only .composer-ctx-tx,
 .composer-bar .icon-only .composer-pick-tx,
-.composer-bar .icon-only .skill-btn-tx { display: none; }
+.composer-bar .icon-only .skill-btn-tx,
+.composer-bar .icon-only .ai-mode-tx { display: none; }
+.composer-bar .icon-only .ai-mode-btn { padding: 0 7px; }
 /* 收窄 padding：.icon-only 可能在外层 el-dropdown 根 div 上（四个下拉），
    也可能直接加在按钮自身（深度思考 / 记事，它们的 data-g 就在 button 上），两种都要盖住 */
 .composer-bar .icon-only .composer-ctx,
@@ -4638,98 +4827,76 @@ watch([currentModelLabel, kbScopeLabel, () => ctxTables.value.length, () => loca
   overflow-y: auto; overflow-x: hidden;
   margin: 10px 10px 0;
   padding: 14px;
-  border-radius: 8px;
+  border-radius: 10px;
   background: var(--dc-bg-card);
   border: 1px solid var(--dc-border);
   display: flex; flex-direction: column; gap: 14px;
+  scrollbar-width: thin; scrollbar-color: var(--dc-border) transparent;
 }
+.ai-view::-webkit-scrollbar { width: 6px; }
+.ai-view::-webkit-scrollbar-thumb { background: var(--dc-border); border-radius: 3px; }
 
 
-/* ===== 空态默认面板 ===== */
-/* 内容整体限宽 + 垂直居中：宽屏下不再贴顶、下半屏大片留白 */
-.ai-welcome {
-  flex: 1; min-height: 0;
-  display: flex; align-items: center; justify-content: center;
-}
-.welcome-panel {
-  width: 100%; max-width: 1000px; margin: 0 auto;
-  /* 四段（标题 / 能做什么 / 高级技能 / 试试这样问）之间统一用同一个间距，避免有的松有的紧 */
-  display: flex; flex-direction: column; gap: 28px;
-}
-.welcome-hero { display: flex; align-items: center; gap: 11px; }
-.welcome-logo {
-  width: 40px; height: 40px; border-radius: 10px; flex-shrink: 0;
+/* ===== 空态（与服务器 AI 面板空白态同一套样式：图标 + 标题 + 说明） =====
+   收得紧凑些：小一号图标 + 实色标题 + 限制行宽，避免在窄面板里散成一大段。 */
+.ai-empty { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 24px 20px; text-align: center; }
+.empty-ic {
+  width: 44px; height: 44px; margin-bottom: 8px; border-radius: 12px;
   display: inline-flex; align-items: center; justify-content: center;
-  color: var(--dc-on-primary);
+  color: #fff;
   background: linear-gradient(135deg, var(--dc-primary), var(--dc-purple));
-  box-shadow: 0 6px 16px var(--dc-primary-glow);
+  box-shadow: 0 6px 16px var(--dc-primary-glow), inset 0 1px 0 rgba(255, 255, 255, .22);
 }
-.welcome-hero-tx { min-width: 0; }
-.welcome-title { font-size: 14px; font-weight: 700; color: var(--dc-text); }
-.welcome-sub { margin-top: 2px; font-size: 13px; color: var(--dc-text-weak); line-height: 1.55; }
-/* 功能介绍：3 条并排（图标 + 名称 + 一行说明），说清它和普通聊天的区别 */
-.welcome-intro { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; }
-.intro-item {
-  display: flex; align-items: flex-start; gap: 9px;
-  padding: 10px 11px; border-radius: 10px;
-  /* 底色与「高级技能」卡片对齐（--dc-bg-card + 描边），不再用更深的内嵌层 */
-  background: var(--dc-bg-card); border: 1px solid var(--dc-border);
+.empty-title {
+  font-size: 15px; font-weight: 600; line-height: 1.4; letter-spacing: .1px;
+  color: var(--dc-text);
+  text-wrap: balance;
 }
-.intro-ic {
-  flex-shrink: 0; width: 26px; height: 26px; border-radius: 8px;
-  display: inline-flex; align-items: center; justify-content: center;
-  font-size: 14px; color: var(--dc-primary); background: var(--dc-primary-wash);
+.empty-desc {
+  max-width: 268px; font-size: 12px; line-height: 1.7; color: var(--dc-text-dim);
+  text-wrap: pretty;
 }
-.intro-tx { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.intro-name { font-size: 13px; font-weight: 600; }
-.intro-desc { font-size: 12px; line-height: 1.45; color: var(--dc-text-weak); }
-.welcome-block { display: flex; flex-direction: column; gap: 8px; }
-.welcome-section-title {
-  display: flex; align-items: center; gap: 5px;
-  font-size: 11.5px; font-weight: 600; letter-spacing: .3px; color: var(--dc-text-weak);
+/* 未选连接时的能力要点：三条短句左对齐 + 主色小圆点，比一整段居中折行的说明更好扫读 */
+.empty-points { display: flex; flex-direction: column; gap: 5px; margin-top: 8px; text-align: left; max-width: 100%; }
+.empty-point {
+  position: relative; padding-left: 14px;
+  font-size: 12px; line-height: 1.65; color: var(--dc-text-dim);
 }
-.welcome-section-title .el-icon { font-size: 14px; color: var(--dc-primary); }
-/* 技能入口：容器上限 1000px + 200px 最小列宽 → 常见宽度下 4 列（8 个技能刚好 4×4 两行），
-   窄面板自动降成 3 / 2 / 1 列 */
-.welcome-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
-/* 技能卡片的底色是**这一页的基准**：「能做什么」与「试试这样问」都对齐到它（见下）。
-   它与外层 .ai-view 同色（--dc-bg-card），靠一圈描边成形 —— 观感是"平的描边卡"，
-   而不是压在深色底上的实心块。 */
-.welcome-card {
-  display: flex; align-items: flex-start; gap: 10px; text-align: left;
-  padding: 12px 13px; border-radius: 10px; cursor: pointer; font-family: inherit;
-  background: var(--dc-bg-card); border: 1px solid var(--dc-border); color: var(--dc-text);
-  transition: border-color .15s ease, background .15s ease, transform .15s ease, box-shadow .15s ease;
+.empty-point::before {
+  content: ''; position: absolute; left: 3px; top: .68em;
+  width: 4px; height: 4px; border-radius: 50%;
+  background: var(--dc-primary); opacity: .85;
 }
-.welcome-card:hover {
-  border-color: var(--dc-primary); background: var(--dc-primary-wash);
-  transform: translateY(-1px); box-shadow: 0 4px 12px var(--dc-primary-glow);
+/* 已选连接后的欢迎态：与服务器 AI 面板选主机后同一套（DBMind 小标 + 标题 + 说明 + 示例） */
+.ai-welcome { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; gap: 18px; padding: 6px 2px; }
+.welcome-hero { display: flex; flex-direction: column; gap: 6px; }
+.welcome-kicker { font-size: 10.5px; font-weight: 700; letter-spacing: 1.4px; text-transform: uppercase; color: var(--dc-primary); }
+.welcome-title { font-size: 20px; font-weight: 760; line-height: 1.3; color: var(--dc-text-strong, var(--dc-text)); }
+.welcome-sub { font-size: 12.5px; line-height: 1.65; color: var(--dc-text-dim); }
+.ai-samples { display: flex; flex-direction: column; gap: 12px; }
+.sample-group { display: flex; flex-direction: column; gap: 6px; }
+.sample-group-title { text-align: left; font-size: 11px; font-weight: 600; letter-spacing: .3px; color: var(--dc-text-weak); padding-left: 2px; }
+.sample-chip { text-align: left; padding: 9px 11px; border-radius: 10px; border: 1px solid var(--dc-border); background: var(--dc-bg-input); color: var(--dc-text); font-size: 12px; line-height: 1.5; font-family: inherit; cursor: pointer; transition: border-color .15s ease, color .15s ease, background .15s ease; }
+.sample-chip:hover { border-color: var(--dc-primary); color: var(--dc-primary); background: var(--dc-primary-wash); }
+
+/* 上下文压缩提示条：用「更早的对话已压缩为摘要」代替被折叠的旧消息 */
+.ctx-summary-bar {
+  display: flex; flex-direction: column; gap: 0;
+  border: 1px solid var(--dc-border); border-radius: 10px;
+  background: var(--dc-bg-soft, var(--dc-bg-hover));
+  padding: 7px 11px; flex-shrink: 0;
 }
-.welcome-card-ic {
-  flex-shrink: 0; width: 28px; height: 28px; border-radius: 8px;
-  display: inline-flex; align-items: center; justify-content: center;
-  font-size: 15px; color: var(--dc-primary); background: var(--dc-primary-wash);
+.ctx-summary-row { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.ctx-summary-ic { font-size: 13px; color: var(--dc-primary); flex-shrink: 0; }
+.ctx-summary-tx { flex: 1; min-width: 0; font-size: 12px; color: var(--dc-text-mid, var(--dc-text)); line-height: 1.5; }
+.ctx-summary-link {
+  flex-shrink: 0; padding: 0; border: none; background: transparent; cursor: pointer;
+  color: var(--dc-primary); font-size: 11.5px; font-family: inherit; font-weight: 600;
 }
-.welcome-card:hover .welcome-card-ic { background: var(--dc-bg-card); }
-.welcome-card-tx { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-.welcome-card-name { font-size: 13px; font-weight: 600; }
-/* 描述最多两行：卡片更饱满，也避免长描述把列宽撑歪 */
-.welcome-card-desc {
-  font-size: 12px; line-height: 1.5; color: var(--dc-text-weak);
-  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
-}
-/* 示例：按网格铺开、点一下直接提问（箭头靠右对齐，整块更整齐） */
-.welcome-examples { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 8px; }
-.welcome-example {
-  display: flex; align-items: center; gap: 8px;
-  /* 底色与圆角都对齐「高级技能」卡片（原来底色是更深的内嵌层、圆角 8px） */
-  padding: 9px 11px; border-radius: 10px; cursor: pointer; font-family: inherit; text-align: left;
-  background: var(--dc-bg-card); border: 1px solid var(--dc-border); color: var(--dc-text); font-size: 11.5px;
-  transition: border-color .15s ease, color .15s ease, background .15s ease;
-}
-.welcome-example .el-icon { margin-left: auto; font-size: 13px; color: var(--dc-text-weak); transition: color .15s ease; }
-.welcome-example:hover { border-color: var(--dc-primary); color: var(--dc-primary); background: var(--dc-primary-wash); }
-.welcome-example:hover .el-icon { color: var(--dc-primary); }
+.ctx-summary-link:hover { text-decoration: underline; }
+.ctx-summary-body { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--dc-border); display: flex; flex-direction: column; gap: 6px; }
+.ctx-summary-hint { font-size: 11px; line-height: 1.5; color: var(--dc-text-dim); }
+.ctx-summary-md { font-size: 12px; line-height: 1.65; color: var(--dc-text-mid, var(--dc-text)); max-height: 220px; overflow: auto; }
 
 /* 结果卡片（非对话类 Skill 的产物）：在结果面板底色上用 input 底以区分层次。
    卡片内不再放重复的小标题（Markdown 正文自带），导出按钮改为浮在右上角 */
@@ -4769,90 +4936,79 @@ watch([currentModelLabel, kbScopeLabel, () => ctxTables.value.length, () => loca
   display: flex; align-items: center; justify-content: center; gap: 8px;
   padding: 26px 0; color: var(--dc-text-dim); font-size: 13px;
 }
-/* 对话消息 */
-.msg { display: flex; gap: 10px; min-width: 0; animation: fadeIn .2s ease; }
-.msg.user { flex-direction: row-reverse; }
-.msg-avatar {
-  width: 28px; height: 28px; border-radius: 8px; flex-shrink: 0;
-  display: flex; align-items: center; justify-content: center;
-  font-size: 12px; font-weight: 700; letter-spacing: .3px;
+/* 对话消息（与服务器 AI 面板同一套样式：消息上方一行头像 + 角色名；用户靠右浅主色气泡，助手无气泡靠左铺开） */
+.msg { display: flex; flex-direction: column; min-width: 0; animation: fadeIn .2s ease; }
+.msg.user { align-items: flex-end; }
+/* 消息头：头像 + 角色名，用户侧靠右且头像在最右（DOM 先头像后名字，row-reverse 交换视觉顺序） */
+.msg-head {
+  display: flex; align-items: center; gap: 7px;
+  margin-bottom: 6px; min-width: 0;
 }
-.msg.user .msg-avatar { background: linear-gradient(135deg, var(--dc-primary), var(--dc-purple)); color: var(--dc-on-primary); box-shadow: 0 2px 8px var(--dc-primary-glow); }
-.msg.assistant .msg-avatar { background: var(--ai-bubble-bg); color: var(--dc-purple); border: 1px solid var(--dc-border); }
+.msg.user .msg-head { flex-direction: row-reverse; }
+.msg-avatar {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 22px; height: 22px; flex-shrink: 0;
+  border-radius: 7px;
+  color: var(--dc-on-primary, #fff);
+  background: linear-gradient(135deg, var(--dc-primary), var(--dc-purple));
+  box-shadow: 0 2px 6px var(--dc-primary-glow);
+}
+.msg.user .msg-avatar {
+  border-radius: 50%;
+  color: var(--dc-primary);
+  background: var(--dc-primary-wash);
+  border: 1px solid var(--dc-border);
+  box-shadow: none;
+}
+@supports (background: color-mix(in srgb, #fff, #000)) {
+  .msg.user .msg-avatar { border-color: color-mix(in srgb, var(--dc-primary) 30%, var(--dc-border)); }
+}
+.msg-role {
+  font-size: 12px; font-weight: 600; line-height: 1; letter-spacing: .2px;
+  color: var(--dc-text-mid); white-space: nowrap;
+}
 /* 用量脚注的样式在 common/AiUsageNote.vue（与 SQL 查询的 AI 弹窗共用一套） */
-/* 气泡 + 下方操作条：外层这一列负责对齐（用户靠右、助手靠左），
-   气泡本身不再吃 100% 宽度 —— 长回答最多 820px，短句跟着内容走 */
+/* 气泡 + 下方操作条：外层这一列负责对齐（用户靠右、助手靠左）；
+   助手直接铺满结果区宽度，用户气泡最多 88% 宽 */
 .msg-main {
   display: flex; flex-direction: column; gap: 3px;
-  min-width: 0; flex: 0 1 auto;
-  max-width: min(820px, calc(100% - 40px));
+  min-width: 0; max-width: 100%;
 }
-.msg.assistant .msg-main { align-items: flex-start; }
-.msg.user .msg-main { align-items: flex-end; }
+.msg.assistant .msg-main { align-items: stretch; width: 100%; }
+.msg.user .msg-main { align-items: flex-end; max-width: 88%; }
 .msg-bubble {
   position: relative; min-width: 0;
   max-width: 100%;
-  /* 单行消息的高度一路收：11px 内边距 + 1.8 行高 = 47px → 8px/1.7 = 40px（还是显高）
-     → 6px 内边距 + 1.55 行高 ≈ 34px，刚好跟 28px 的头像对得上，也不至于挤到文字。
-     四个角统一 12px 圆角（原来贴着头像那一角是 4px 直角）。 */
-  padding: 6px 12px; border-radius: 12px;
-  font-size: 14px; line-height: 1.55;
+  font-size: 13.5px; line-height: 1.72;
   transition: box-shadow .18s ease, border-color .18s ease;
 }
-/* 助手的回答给足呼吸感：行距放宽、上下留白多一点（贴边的长文看着很闷） */
-.msg.assistant .msg-bubble { padding: 10px 14px; line-height: 1.7; }
-/* 用户气泡：主色与面板底按比例混合出的柔和蓝（不透明，保证箭头同色无缝），
-   比纯主色实底更内敛；不支持 color-mix 时回退为半透明主色 */
-.msg.user { --user-bubble-bg: var(--dc-primary-soft); }
-@supports (background: color-mix(in srgb, #fff, #000)) {
-  .msg.user { --user-bubble-bg: color-mix(in srgb, var(--dc-primary) 26%, var(--dc-bg-card)); }
+/* 用户气泡：与服务器面板一致（12/12/4/12 圆角 + 主色浅底细描边，不要尖角箭头） */
+.msg.user .msg-bubble {
+  display: inline-flex; flex-direction: column; gap: 4px;
+  max-width: 100%; padding: 8px 12px;
+  border-radius: 12px 12px 4px 12px;
+  font-size: 13px; line-height: 1.6;
+  color: var(--dc-text);
+  background: var(--dc-primary-soft, var(--dc-primary-wash));
+  border: 1px solid var(--dc-border-soft, var(--dc-border));
 }
-.msg.user .msg-bubble { background: var(--user-bubble-bg); border: none; color: var(--dc-text); }
+@supports (background: color-mix(in srgb, #fff, #000)) {
+  .msg.user .msg-bubble {
+    background: color-mix(in srgb, var(--dc-primary) 16%, var(--dc-bg-card));
+    border-color: color-mix(in srgb, var(--dc-primary) 28%, var(--dc-border));
+  }
+}
 .msg.user .msg-text { color: var(--dc-text); }
-/* 助手气泡：底色由「主题文字色」按低比例混入卡片底得到，深色下变亮、浅色下变淡。
-   关键是要跟内嵌块（代码块 / 表格 / 轨迹）拉开两级层次，避免灰糊成一片：
-   - 深色：气泡略亮于面板，内嵌块更暗；
-   - 浅色：气泡只带极淡冷灰（原来的 9% 偏灰发闷），内嵌块用中灰。
-   描边 + 极轻阴影让气泡在 .ai-view 面板上「浮」起来。 */
+/* 助手回答：不再套气泡卡片，直接铺在结果区卡片上（与服务器面板一致）；
+   内嵌块（代码 / 表格 / 工具详情 / 引用溯源）用 --ai-inset-bg 拉开层次 */
 .msg.assistant {
-  --ai-bubble-bg: var(--dc-bg-hover);
   --ai-inset-bg: var(--dc-bg-soft);
-  --ai-bubble-shadow: 0 2px 8px rgba(0, 0, 0, .22);
-}
-@supports (background: color-mix(in srgb, #fff, #000)) {
-  .msg.assistant {
-    --ai-bubble-bg: color-mix(in srgb, var(--dc-text) 8%, var(--dc-bg-card));
-    --ai-inset-bg: color-mix(in srgb, #000 22%, var(--ai-bubble-bg));
-  }
-  html[data-theme="light"] .msg.assistant {
-    --ai-bubble-bg: color-mix(in srgb, var(--dc-text) 5%, var(--dc-bg-card));
-    --ai-inset-bg: color-mix(in srgb, var(--dc-text) 11%, var(--dc-bg-card));
-    --ai-bubble-shadow: 0 1px 2px rgba(15, 23, 42, .05), 0 3px 10px rgba(15, 23, 42, .04);
-  }
 }
 .msg.assistant .msg-bubble {
-  background: var(--ai-bubble-bg);
-  border: 1px solid var(--dc-border);
-  box-shadow: var(--ai-bubble-shadow, none);
-}
-/* ---- 微信风格小箭头 ---- */
-.msg.assistant .msg-bubble::before {
-  content: ''; position: absolute; top: 9px; left: -8px;
-  width: 0; height: 0; border-style: solid;
-  border-width: 7px 8px 7px 0;
-  border-color: transparent var(--dc-border) transparent transparent;
-}
-.msg.assistant .msg-bubble::after {
-  content: ''; position: absolute; top: 10px; left: -6px;
-  width: 0; height: 0; border-style: solid;
-  border-width: 6px 7px 6px 0;
-  border-color: transparent var(--ai-bubble-bg) transparent transparent;
-}
-.msg.user .msg-bubble::before {
-  content: ''; position: absolute; top: 10px; right: -6px;
-  width: 0; height: 0; border-style: solid;
-  border-width: 6px 0 6px 7px;
-  border-color: transparent transparent transparent var(--user-bubble-bg);
+  padding: 0;
+  background: transparent;
+  border: none;
+  box-shadow: none;
 }
 
 .msg-text { white-space: pre-wrap; word-break: break-word; }
@@ -4928,7 +5084,7 @@ watch([currentModelLabel, kbScopeLabel, () => ctxTables.value.length, () => loca
 }
 .msg.assistant.is-typing .msg-bubble,
 .msg.assistant .msg-bubble.typing {
-  padding: 7px 12px; min-height: 0; line-height: 1.5;
+  padding: 2px 0; min-height: 0; line-height: 1.5;
 }
 .typing .wait-tx { font-size: 12.5px; color: var(--dc-text-dim); }
 .typing .dot { width: 6px; height: 6px; border-radius: 8px; background: var(--dc-text-dim); animation: dc-blink 1.2s infinite; }
@@ -5012,6 +5168,10 @@ watch([currentModelLabel, kbScopeLabel, () => ctxTables.value.length, () => loca
   animation: slashIn .14s ease;
 }
 @keyframes slashIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+/* @ 表 / 对象补全：复用斜杠命令浮层的容器，只收紧条目，并让对象名可省略、类型标签贴右 */
+.at-menu { max-height: min(46vh, 320px); }
+.at-item .at-name { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.at-item .at-kind { flex-shrink: 0; margin-left: auto; font-size: 11px; }
 .slash-head {
   font-size: 10.5px; color: var(--dc-text-weak);
   padding: 4px 8px 6px; letter-spacing: .3px;
@@ -5068,16 +5228,18 @@ watch([currentModelLabel, kbScopeLabel, () => ctxTables.value.length, () => loca
 .composer-textarea :deep(.el-textarea__inner::placeholder) { color: var(--dc-text-weak); }
 .composer-textarea :deep(.el-textarea) { border: none !important; box-shadow: none !important; background: transparent !important; }
 
-/* 工具条：除主按钮外全部靠左，主按钮单独推到右侧。
-   用一条平直的分隔线与文字区分开（两端直角、贯穿整框，不带圆角） */
+/* 底栏：单行 —— 左侧模式切换，右侧模型选择 + 用量环 + 语音 + 发送 */
 .composer-bar {
-  display: flex; align-items: center; gap: 8px;
+  display: flex; align-items: center;
   padding: 7px 10px 8px;
   border-top: 1px solid var(--dc-border);
-  /* 极窄（如 AI 列只剩 ~300px）时全部收成图标也放不下：允许横向滚动兜底，不换行不丢入口 */
-  overflow-x: auto; scrollbar-width: none;
 }
-.composer-bar::-webkit-scrollbar { display: none; }
+.composer-row { display: flex; align-items: center; gap: 4px; min-width: 0; width: 100%; }
+.composer-row-actions { flex-wrap: wrap; row-gap: 6px; }
+.composer-row-actions .ai-mode-switch { gap: 1px; }
+.composer-row-actions .ai-mode-btn { padding: 0 4px; }
+.composer-row-actions .skill-btn { height: 28px; padding: 0 6px; gap: 3px; font-size: 12px; }
+.composer-row-actions .composer-ctx { height: 28px; padding: 0 7px; gap: 3px; font-size: 12px; max-width: 140px; }
 .composer-param { flex-shrink: 0; width: 150px; }
 .composer-param :deep(.el-input__wrapper) {
   background: var(--dc-bg-deep); border-radius: 8px;
@@ -5104,17 +5266,9 @@ watch([currentModelLabel, kbScopeLabel, () => ctxTables.value.length, () => loca
   display: inline-block; width: 10px; height: 10px;
   border-radius: 2px; background: #fff;
 }
-/* 右侧操作组：语音输入 + 发送整体靠右。
-   position:sticky + right:0 —— 极窄面板下左侧 chips 即使全收成图标仍溢出时，
-   overflow-x:auto 会把发送组滚出可视区（滚动条又是隐藏的），用户就看不到发送键了。
-   sticky 让它永远贴在滚动容器右缘；背景必须是 composer-box 的底色，
-   否则横向滚动时下面的 chip 会从它底下透出来。 */
+/* 右侧操作组：模型 + 用量环 + 语音 + 发送整体靠右 */
 .composer-right {
-  margin-left: auto; display: inline-flex; align-items: center; gap: 8px; flex-shrink: 0;
-  position: sticky; right: 0; z-index: 2;
-  background: var(--dc-bg-input);
-  padding-left: 8px;
-  border-radius: 8px;
+  margin-left: auto; display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0;
 }
 .composer-right .composer-run { margin-left: 0; }
 /* 语音输入按钮：与发送按钮同规格的圆角图标钮；识别中红色 + 呼吸光圈提示 */
@@ -5151,6 +5305,14 @@ watch([currentModelLabel, kbScopeLabel, () => ctxTables.value.length, () => loca
 .composer-pick-caret { transition: transform .18s ease; }
 /* el-dropdown 包裹层在 flex 工具条里保持原宽，不抢空间 */
 .composer-bar :deep(.el-dropdown) { flex-shrink: 0; line-height: 1; }
+/* 模型选择在下行右侧操作组里：按内容宽度显示，与相邻图标钮同高 */
+.composer-bar .composer-right :deep(.el-dropdown) { flex: 0 0 auto; min-width: 0; display: flex; }
+.composer-right .composer-pick {
+  flex: 0 0 auto; width: auto; min-width: 0; max-width: 132px;
+  height: 28px; padding: 0 8px; gap: 3px; font-size: 11.5px;
+}
+.composer-right .composer-pick-tx { flex: 0 1 auto; min-width: 0; text-align: left; }
+.composer-right .composer-pick-caret { flex-shrink: 0; }
 
 /* 目标连接（跨库转换参数）：沿用 el-select，宽度由 .composer-param 固定，
    不再做任何宽度覆盖（避免 selection 塌陷导致内容不可见）。 */
@@ -5170,78 +5332,107 @@ watch([currentModelLabel, kbScopeLabel, () => ctxTables.value.length, () => loca
 .ai-plain-select :deep(.el-select__caret) { color: var(--dc-text-weak); }
 @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
 
-/* ===== 深度思考：一条只往下长的时间线（思考灰、工具 chip、结论正常） ===== */
-.ai-timeline { display: flex; flex-direction: column; gap: 10px; }
+/* ===== 深度思考：CodeBuddy 风活动流（扁平列表：深度思考行 / 工具行 / 结论正文） ===== */
+.ai-timeline { display: flex; flex-direction: column; gap: 2px; }
 .ai-timeline > .tl-text { margin: 0; }
-/* 步骤块：一步一个圆角卡（本步的叙述 + 本步的工具），块与块之间留空 ——
-   平铺时 ①的结论、②的标题、中间的工具全贴在一起，读起来像「两步跑一起去了」。 */
-.tl-step {
-  display: flex; flex-direction: column; gap: 6px;
-  padding: 9px 11px;
-  border-radius: 12px;
-  background: var(--ai-inset-bg, var(--dc-bg-soft));
-  border: 1px solid var(--dc-border-soft, var(--dc-border));
+/* 步骤块：只做纵向分组（无卡片底/描边），和对话流里其它行一样平铺 */
+.tl-step { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.tl-step > .tl-text { margin: 8px 0 4px; }
+/* 深度思考：折叠态一行（图标 + 文字 + 小箭头），展开后左侧细竖线 + 缩进灰字 */
+.tl-think-wrap { display: flex; flex-direction: column; min-width: 0; }
+.tl-think-head {
+  display: inline-flex; align-items: center; align-self: flex-start; gap: 7px;
+  max-width: 100%; padding: 4px 0;
+  border: none; background: transparent;
+  color: var(--dc-text-dim); font-family: inherit;
+  font-size: 13px; font-weight: 500; line-height: 1.4; text-align: left;
+  cursor: pointer; transition: color .15s ease;
 }
-/* 变更单 / 分隔线自己一块，不加底色（卡片本来就有自己的框） */
-.tl-step.is-solo { padding: 0; background: transparent; border: none; }
-/* 思考文字：块底已经给了层次，这里只把字压暗，不再画左侧竖条（用户要求去掉） */
-.tl-think {
-  align-self: stretch;
-  font-size: 12.5px; line-height: 1.7; color: var(--dc-text-mid);
+.tl-think-head:hover, .tl-think-wrap.is-open .tl-think-head { color: var(--dc-text-mid); }
+.tl-think-ic { display: inline-flex; flex-shrink: 0; }
+.tl-think-label { white-space: nowrap; }
+.tl-think-caret {
+  margin-left: -1px; font-size: 11px; color: var(--dc-text-weak); opacity: 0;
+  transition: transform .18s ease, opacity .15s ease;
+}
+.tl-think-head:hover .tl-think-caret, .tl-think-wrap.is-open .tl-think-caret { opacity: .9; }
+.tl-think-wrap.is-open .tl-think-caret { transform: rotate(90deg); }
+.tl-think-wrap.is-live .tl-think-caret { display: none; }
+/* 正在深度思考（流式推理中）：标题流光 + 图标呼吸 */
+.tl-think-wrap.is-live .tl-think-label {
+  background: linear-gradient(90deg, var(--dc-text-dim) 0%, var(--dc-text) 45%, var(--dc-text-dim) 90%);
+  background-size: 220% 100%;
+  -webkit-background-clip: text; background-clip: text;
+  color: transparent; -webkit-text-fill-color: transparent;
+  animation: aiThinkShine 1.8s linear infinite;
+}
+.tl-think-wrap.is-live .tl-think-ic { animation: aiThinkPulse 1.4s ease-in-out infinite; }
+.tl-think-wrap.is-live .tl-think-head { color: var(--dc-text-mid); }
+@keyframes aiThinkShine { from { background-position: 110% 0; } to { background-position: -110% 0; } }
+@keyframes aiThinkPulse { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
+.tl-think-body {
+  margin: 1px 0 6px 7px; padding: 1px 0 1px 14px;
+  border-left: 2px solid var(--dc-border);
+  min-width: 0; animation: aiThinkIn .18s ease;
+}
+@keyframes aiThinkIn { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: none; } }
+.tl-think-md {
+  font-size: 12.5px; line-height: 1.75; color: var(--dc-text-mid);
   word-break: break-word;
-  max-height: 320px; overflow: auto;
+  max-height: 340px; overflow-y: auto;
+  scrollbar-width: thin; scrollbar-color: var(--dc-border) transparent;
 }
 /* v-html 进来的段落（scoped 样式要用 :deep 才够得着） */
-.tl-think :deep(> :first-child) { margin-top: 0; }
-.tl-think :deep(> :last-child) { margin-bottom: 0; }
-.tl-think :deep(p) { margin: .35em 0; }
-.tl-think :deep(h1), .tl-think :deep(h2), .tl-think :deep(h3), .tl-think :deep(h4) {
+.tl-think-md :deep(> :first-child) { margin-top: 0; }
+.tl-think-md :deep(> :last-child) { margin-bottom: 0; }
+.tl-think-md :deep(p) { margin: .35em 0; }
+.tl-think-md :deep(h1), .tl-think-md :deep(h2), .tl-think-md :deep(h3), .tl-think-md :deep(h4) {
   font-size: 13px; margin: .6em 0 .25em;
 }
-/* 灰底里嵌代码块 / 表格：底色再压一点，避免和思考块的底糊在一起 */
-.tl-think :deep(pre) { margin: .4em 0; }
-.tl-think :deep(table) { font-size: 12px; margin: .5em 0; }
-.tl-think :deep(li) { margin: .15em 0; }
-/* 工具调用：紧凑的胶囊，参数允许折成两行（原来单行省略，SQL 被截得看不出查了什么）。
-   用 grid 而不是 flex-wrap：耗时要始终钉在右上角，不能被长参数挤到第二行去。 */
+.tl-think-md :deep(pre) { margin: .4em 0; }
+.tl-think-md :deep(table) { font-size: 12px; margin: .5em 0; }
+.tl-think-md :deep(li) { margin: .15em 0; }
+/* 工具调用：平时是一行灰色文字（图标 + 名字 + 耗时），点开才变卡片 */
 .tl-tool-wrap {
-  align-self: flex-start; max-width: 100%; min-width: 0;
-  border-radius: 9px;
-  /* 工具行在步骤卡里：透明底 + 细描边，和卡的底拉开一层，又不会多出一块深色 */
+  align-self: stretch; max-width: 100%; min-width: 0;
+  border: 1px solid transparent; border-radius: 10px;
   background: transparent;
-  border: 1px solid var(--dc-border-soft, var(--dc-border));
+  transition: background .15s ease, border-color .15s ease;
 }
 .tl-tool-wrap.is-open {
-  border-color: var(--dc-border);
-  background: var(--dc-bg-card);
+  border-color: var(--dc-border-soft, var(--dc-border));
+  background: var(--ai-inset-bg, var(--dc-bg-soft));
+  overflow: hidden;
 }
 .tl-tool {
-  /* 抽出后只剩 4 格：箭头 / 图标 / 工具名 / 耗时（原来的参数摘要已进展开体） */
-  display: grid; grid-template-columns: auto auto auto minmax(0, 1fr);
-  align-items: center; column-gap: 6px; row-gap: 2px;
-  width: 100%; max-width: 100%;
-  padding: 5px 10px; border-radius: 10px;
-  border: none; background: transparent; text-align: left;
-  font-family: inherit;
-  font-size: 12px; color: var(--dc-text-dim); line-height: 1.5;
-  cursor: pointer;
+  display: flex; align-items: center; gap: 7px;
+  width: 100%; max-width: 100%; padding: 4px 0;
+  border: none; border-radius: 8px; background: transparent;
+  color: var(--dc-text-dim); font-family: inherit;
+  font-size: 13px; line-height: 1.4; text-align: left;
+  cursor: pointer; transition: color .15s ease;
 }
-.tl-tool:hover { background: var(--dc-primary-wash); }
-.tl-tool-caret { color: var(--dc-text-weak); font-size: 11px; transition: transform .15s ease; }
-.tl-tool-wrap.is-open .tl-tool { color: var(--dc-text-mid); }
-.tl-tool-wrap.is-open .tl-tool-caret { color: var(--dc-primary); }
-.tl-tool .el-icon { color: var(--dc-purple); font-size: 13px; }
-.tl-tool-name { color: var(--dc-link); font-weight: 600; white-space: nowrap; }
-/* 收起态只有「工具名 + 耗时」：表名 / SQL 摘要一律进展开体（用户：后面只留时间就好） */
-.tl-tool-ms { justify-self: end; font-size: 11px; color: var(--dc-text-dim); white-space: nowrap; }
-/* 正在跑：描边提亮 + 转圈，让「它在动」看得见 */
-.tl-tool-wrap.is-run { border-color: var(--dc-primary); background: var(--dc-primary-wash); }
+.tl-tool:hover, .tl-tool-wrap.is-open .tl-tool { color: var(--dc-text-mid); }
+.tl-tool-wrap.is-open .tl-tool { padding: 6px 10px; }
+.tl-tool-ic { display: inline-flex; flex-shrink: 0; font-size: 15px; }
+.tl-tool-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tl-tool-caret {
+  flex-shrink: 0; font-size: 11px; color: var(--dc-text-weak); opacity: .6;
+  transition: transform .15s ease, opacity .15s ease;
+}
+.tl-tool:hover .tl-tool-caret, .tl-tool-wrap.is-open .tl-tool-caret { opacity: .95; }
+.tl-tool-wrap.is-open .tl-tool-caret { transform: rotate(90deg); }
+.tl-tool-ms { flex-shrink: 0; font-size: 11px; color: var(--dc-text-weak); white-space: nowrap; }
+.tl-tool-wrap.is-run .tl-tool { color: var(--dc-text-mid); }
+.tl-tool-wrap.is-run .tl-tool-ic { color: var(--dc-primary); }
 .tl-tool-wrap.is-bad .tl-tool-name { color: var(--dc-danger, #d64545); }
-/* 展开体：与胶囊连成一张卡（上边一条细线分隔），内容样式在 AiToolDetail.vue */
+/* 展开体：与标题行连成一张卡（上边一条细线分隔），内容样式在 AiToolDetail.vue */
 .tl-tool-detail {
-  border-top: 1px solid var(--dc-border);
+  border-top: 1px solid var(--dc-border-soft, var(--dc-border));
   min-width: 0;
 }
+/* 错误 / 中断说明：独立一行，不折叠 */
+.tl-note { padding: 4px 0; font-size: 12px; line-height: 1.6; color: var(--dc-text-dim); }
 /* 续跑分隔：只有一条细线（用户明确说别显示「接着做」三个字） */
 .tl-sep {
   height: 1px; margin: 5px 0; align-self: stretch;
@@ -5259,45 +5450,6 @@ watch([currentModelLabel, kbScopeLabel, () => ctxTables.value.length, () => loca
   font-size: 12px; color: var(--dc-warn, #b8860b);
 }
 .msg-await .el-icon { animation: aiSpin 2s linear infinite; }
-
-/* ===== 引用溯源：回答下方那条「引用了 N 段团队资料」 ===== */
-.msg-sources {
-  margin-top: 8px; border-radius: 8px;
-  background: var(--ai-inset-bg, var(--dc-bg-soft));
-  border: 1px solid var(--dc-border);
-}
-.msg-src-head {
-  display: flex; align-items: center; gap: 6px; padding: 6px 9px;
-  font-size: 12px; color: var(--dc-text-mid); cursor: pointer; user-select: none;
-}
-.msg-src-head .el-icon:first-child { color: var(--dc-purple); }
-.msg-src-caret { margin-left: auto; transition: transform .15s ease; }
-.msg-src-caret.open { transform: rotate(180deg); }
-.msg-src-list { padding: 0 9px 8px; display: flex; flex-direction: column; gap: 6px; }
-.msg-src {
-  padding: 7px 8px; border-radius: 6px;
-  background: var(--dc-bg-card); border: 1px solid var(--dc-border);
-}
-.msg-src-top { display: flex; align-items: center; gap: 6px; }
-.msg-src-rank { font-size: 10.5px; color: var(--dc-text-dim); font-variant-numeric: tabular-nums; }
-.msg-src-bar {
-  flex: 0 0 44px; height: 3px; border-radius: 2px;
-  background: var(--dc-bg-hover); overflow: hidden;
-}
-.msg-src-bar i { display: block; height: 100%; background: var(--dc-purple); border-radius: 2px; }
-.msg-src-score { font-size: 10.5px; color: var(--dc-text-dim); font-variant-numeric: tabular-nums; }
-.msg-src-src {
-  font-size: 10.5px; color: var(--dc-text-mid); cursor: pointer;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0;
-  border-bottom: 1px dashed transparent;
-}
-.msg-src-src:hover { color: var(--dc-primary); border-bottom-color: currentColor; }
-.msg-src-text {
-  margin-top: 4px; font-size: 12px; line-height: 1.7; color: var(--dc-text-dim);
-  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
-}
-/* 知识库下拉里每个库后面的块数 */
-.ctx-sub-count { margin-left: auto; font-size: 10.5px; color: var(--dc-text-dim); }
 
 /* ---------------- AI 同事：工具条入口 / 变更单卡片 / 待办与记忆抽屉 ---------------- */
 

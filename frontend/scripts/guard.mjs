@@ -750,6 +750,7 @@ function checkCalls(files) {
     'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'requestAnimationFrame',
     'cancelAnimationFrame', 'queueMicrotask', 'structuredClone', 'console', 'fetch', 'URL',
     'Blob', 'File', 'FileReader', 'FormData', 'Headers', 'Request', 'Response', 'AbortController',
+    'WebSocket', 'ResizeObserver', 'Event', 'CustomEvent', 'MutationObserver',
     'alert', 'confirm', 'prompt', 'crypto', 'atob', 'btoa', 'window', 'document', 'navigator',
     'localStorage', 'sessionStorage', 'performance', 'history', 'location', 'globalThis',
     'defineProps', 'defineEmits', 'defineExpose', 'defineModel', 'defineOptions', 'defineSlots',

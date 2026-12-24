@@ -195,7 +195,8 @@ const UI_BACKEND_KEYS = {
   'ui.locale': 'dbmind_locale',
   'ui.shortcuts': 'dbmind_shortcuts',
   'ui.topmenu': 'dbmind_topmenu',
-  'ui.appearance': 'dbmind_appearance'
+  'ui.appearance': 'dbmind_appearance',
+  'ui.opsTerminal': 'dbmind_ops_terminal'
 }
 const pushTimers = {}
 /**

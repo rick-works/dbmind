@@ -4,9 +4,9 @@
 
 🌐 **Website**: <https://www.dbmind.top/> · 🏠 **Repository**: <https://gitee.com/rick-works/dbmind> (GitHub mirror: <https://github.com/rick-works/dbmind>)
 
-[![release](https://img.shields.io/badge/release-v2.5.0-0a7cff)](https://gitee.com/rick-works/dbmind/releases)
+[![release](https://img.shields.io/badge/release-v2.6.0-0a7cff)](https://gitee.com/rick-works/dbmind/releases)
 
-**Give your database a brain** — DBmind (Database + Mind) is an AI-native workbench for unified database management & development: one client for every database in your stack, with AI that explains, optimizes and fixes your SQL.
+**Give your database a brain** — DBmind (Database + Mind) is an AI-native **database & ops workbench**: one client for every database in your stack, plus **server ops, API testing, everyday tools and notes** in the same workspace; AI that explains, optimizes and fixes your SQL.
 
 Runs locally, your data never leaves your network. Rust core + Vue 3 frontend + Java agent bridge (JDBC drivers), available as Web / Desktop / CLI / MCP.
 
@@ -14,7 +14,12 @@ Runs locally, your data never leaves your network. Rust core + Vue 3 frontend + 
 
 | Module | Description |
 |---|---|
-| **🤖 Deep AI integration** | Explain / optimize / rewrite / fix / diagnose / chat — six one-click actions. AI-generated SQL can be verified with EXPLAIN and a dry run. An MCP server exposes the whole workbench to any AI client (see [AI, more than a chat box](#ai-more-than-a-chat-box)) |
+| **🧭 New workspace** | Six entries in the top bar — **Home / Servers / Databases / API Test / Tools / Notes** — each keeps its state when you switch (keep-alive). Home puts SSH hosts and database connections in one list, with one-click actions to add a host, add a connection or open Settings. The right side holds website / GitHub / AI / task center / refresh / theme (system · light · dark) / language / update check / settings; on narrow screens they fold into "More". All UI preferences and workspace data live in the local database, so changing ports or clients loses nothing |
+| **🖥️ Server operations** | SSH hosts with groups, pinning and environment tags (DEV / TEST / PROD), multi-host tabs; an overview of CPU cores / model and 1 / 5 / 15-minute load, memory and swap, every mounted disk, kernel / OS / addresses / uptime, with live refresh and trends; a built-in xterm terminal (completion / history / reconnect), SFTP files (browse / upload / download / mkdir / rename / delete / preview / progress and cancel), processes (killable) / services / ports / logs; an **AI ops assistant** with read-only Q&A and agent auto-execution (risky actions need approval), context usage and compression; hosts can also be configured with Windows RDP |
+| **🔌 API testing** | Requests are sent by the backend, so browser CORS never applies; Params / Headers / JSON / XML / Raw / form / form file, Bearer / Basic / APIKey auth; `{{baseUrl}}` environment variables and dynamic variables; collections, environments and history; assertions (status / time / JSONPath / header / body) with variable extraction written back to the environment; cURL import, batch runs, concurrent load tests (QPS, success count, P50 / P95 / P99, error breakdown); a local capture proxy (default port 8899, install its CA for HTTPS, replay as request, export HAR) |
+| **🧰 Everyday tools** | **47 tools in five groups**: JSON 11 (format & validate / escape / key sort / merge / ↔ YAML / XML / CSV / URL params / JSON Schema / entity classes), encoding & crypto 11 (JWT / Base64 / 32 / 58 / URL / Unicode / Escape / HTML entities / Morse / hash / AES / random), text formatting 11 (SQL / XML / CSS / HTML format & minify, Cookie / HTTP Header / URL param parsing, text stats, diff, line tools, case conversion), conversion 7 (timestamp / radix / hex text / case / color / byte units / px-rem-em), network & dev 7 (URL parser / regex / Cron / IPv4 subnet / QR code / User-Agent / HTTP status) — all computed locally, no network needed |
+| **📝 Notes workspace** | Notebooks / tags / favourites / pinning / trash / full-text search; Markdown edit, split and preview modes with a toolbar (headings / bold-italic-strike / inline code / quote / lists / tasks / tables / hr / links / images); import Markdown or JSON backups, export Markdown / HTML / plain text / JSON; bodies and images are stored in the local database (`notes.state`, `~/.dbmind/notes-assets/`), so changing ports loses nothing |
+| **🤖 Deep AI integration** | Explain / optimize / rewrite / fix / diagnose / chat — six one-click actions. AI-generated SQL can be verified with EXPLAIN and a dry run. **Context usage ring and breakdown** are visible, and at **80% earlier turns are compressed into a summary** automatically so the chat continues (persisted across sessions); **deep-thinking** steps are shown, messages can be edited and resent or copied; monthly token budget alerts; an MCP server exposes the whole workbench to any AI client (see [AI, more than a chat box](#ai-more-than-a-chat-box)) |
 | **🧠 AI teammate** | "Autonomous check" works the database itself: inspects table structures, suggests missing indexes, reads sync / backup status and dry-runs read-only queries — every change becomes a **change request** you approve (high-risk ones ask twice, and an applied one can be undone). Long-term memory keeps your conventions, conversations are saved and resumable, and each answer footnotes its token cost |
 | **🧩 Skill plugins** | Extend the AI with **declarative skill packages** — a manifest plus prompts, **never executables** (installing a bundle that contains `.exe` / `.js` / `.jar` is refused). Install from the official catalog in one click or from a local zip, enable / disable per plugin, upgrade in place. A skill lives **inside the conversation**: pick it in Skills and every following turn keeps its persona and checklist |
 | Field masking | Replace sensitive columns by table + column with an **MD5 / SHA-256 digest or an AES-256 ciphertext** (`f3a9c2…`) — one rule set, four switches: **what is sent to the model** (context sample rows and the agent's read-only results), **what the MCP server returns to external clients**, **how the result grid renders** (display only), and **exported files** (CSV / Excel / JSON / SQL carry the masked values); wildcards like `*_phone` and a one-click "common sensitive columns" seed are included, and your data is never modified |
@@ -59,14 +64,20 @@ Not every engine does everything, and the UI says so instead of pretending:
 
 ## Screenshots
 
-Light and dark themes, switchable at any time.
+Light and dark themes, switchable at any time; Settings is now a single dialog with 4 groups and 22 tabs.
 
 | Screen | Light | Dark |
 |:--|:-:|:-:|
-| **Workspace**<br>tree, recent queries | <img src="docs/images/home-light.png" width="330" alt="Workspace (light)"> | <img src="docs/images/home-dark.png" width="330" alt="Workspace (dark)"> |
+| **Home**<br>hosts and connections in one list | <img src="docs/images/home-light.png" width="330" alt="Home (light)"> | <img src="docs/images/home-dark.png" width="330" alt="Home (dark)"> |
+| **Server ops · overview**<br>CPU / memory / disk / load and trends | — | <img src="docs/images/ops-dark.png" width="330" alt="Server ops overview (dark)"> |
+| **Server ops · terminal**<br>terminal, SFTP, processes / services / ports / logs, AI assistant | — | <img src="docs/images/ops-terminal-dark.png" width="330" alt="Server ops terminal and AI assistant (dark)"> |
+| **API testing**<br>request, assertions, response, collections / envs / history | <img src="docs/images/api-light.png" width="330" alt="API testing (light)"> | <img src="docs/images/api-dark.png" width="330" alt="API testing (dark)"> |
 | **SQL editor**<br>completion, timings | — | <img src="docs/images/sql-editor-dark.png" width="330" alt="SQL editor (dark)"> |
+| **AI assistant**<br>context usage, advice and conclusions | — | <img src="docs/images/ai-assistant-dark.png" width="330" alt="AI assistant (dark)"> |
 | **Table data**<br>advanced search, paging | — | <img src="docs/images/table-data-dark.png" width="330" alt="Table data (dark)"> |
-| **AI assistant**<br>ask in words, get a chart | — | <img src="docs/images/ai-assistant-dark.png" width="330" alt="AI assistant (dark)"> |
+| **Everyday tools**<br>JSON format, validate, minify | — | <img src="docs/images/tools-dark.png" width="330" alt="Everyday tools (dark)"> |
+| **Notes workspace**<br>notebooks, tags and Markdown preview | <img src="docs/images/notes-light.png" width="330" alt="Notes (light)"> | <img src="docs/images/notes-dark.png" width="330" alt="Notes (dark)"> |
+| **Settings center**<br>4 groups, 22 tabs | — | <img src="docs/images/settings-dark.png" width="330" alt="Settings center (dark)"> |
 | **Data transfer**<br>source to target | <img src="docs/images/data-transfer-light.png" width="330" alt="Data transfer (light)"> | <img src="docs/images/data-transfer-dark.png" width="330" alt="Data transfer (dark)"> |
 | **Schema / data compare**<br>diff one by one | <img src="docs/images/compare-light.png" width="330" alt="Compare (light)"> | <img src="docs/images/compare-dark.png" width="330" alt="Compare (dark)"> |
 | **Monitoring**<br>sessions, QPS, locks | <img src="docs/images/monitor-light.png" width="330" alt="Monitoring (light)"> | <img src="docs/images/monitor-dark.png" width="330" alt="Monitoring (dark)"> |
@@ -82,6 +93,8 @@ Light and dark themes, switchable at any time.
 Most tools bolt on a chat window; DBmind bakes AI into **every step of database work**:
 
 - **Six ready-to-use actions** — select SQL and hit explain / optimize / rewrite; on execution errors hit "AI fix" (full error context attached); "diagnose" for performance issues; free-form chat for everything else
+- **Context usage you can see, and automatic compression** — a context usage ring and breakdown sit at the top of the chat; near 80% of the window, earlier turns are compressed into a summary that later answers build on. The summary is persisted with the session, so resuming on another client does not start over; a monthly token budget can raise alerts
+- **Deep thinking and message actions** — with deep thinking on, thought steps and conclusions are rendered separately (thoughts fold into a thinking block, the conclusion stays readable); messages can be edited and resent (truncates that turn and everything after it, then sends again) or copied
 - **Skills, built in or installed** — pick a skill in Skills and it rides along with the conversation: the message bubble shows which one spoke, and later turns keep following it. **Skill plugins** add your own checklist (SQL review, error triage, table design…) as a package; writing one is a manifest plus two Markdown files
 - **A teammate, not a chat box** — "Autonomous check" calls tools on its own: inspects table structures, suggests the indexes you are missing, reads sync / backup status, dry-runs read-only queries. Anything that touches data becomes a **change request** — approved by you, confirmed twice when high-risk, and undoable after it runs. Multi-turn picks up where the last answer ended, and naming two tables expands two tables
 - **It remembers your conventions** — say "remember: amounts in this database are stored in cents" once and it comes along next time; memories are tagged "you said" / "AI inferred" and can be deleted. Conversations are saved, so "continue" continues
@@ -108,7 +121,7 @@ Worry about data usually means "I don't know what leaves the machine". Instead o
 | Table catalogue | Table names + table comments (no column structure) | Library-level questions like "what is this database for" |
 | Team terms / examples | The glossary and accepted SQL examples you entered under AI Knowledge | If configured |
 | Long-term memory | Conventions you stated ("amounts are in cents") | If that connection / database has memories |
-| Knowledge base | Matching document snippets, ≤900 characters each, labelled with the source | If a knowledge base is configured and hits |
+| Compressed summary | The summary produced when earlier turns were compressed (generated automatically near the context limit) | On every request once the session has been compressed |
 | Built-in prompts | Persona and dialect rules (plain text, none of your data) | Every request |
 | Skill plugin prompts | The text of each skill you picked in Skills (manifest / prompts, none of your data) | While that skill is selected |
 
@@ -121,10 +134,10 @@ Worry about data usually means "I don't know what leaves the machine". Instead o
 
 **If even the sample row is too much, tighten it**
 
-- **Local models only**: once enabled, any endpoint that is not internal/local is refused outright, naming the blocked host. Allowed: `localhost` / loopback, IPv4 private ranges (10 / 172.16–31 / 192.168 / 169.254), IPv6 ULA (fc00::/7), the `.local/.internal/.lan/.corp/.intra` suffixes, and whatever you add to `DBMIND_AI_LOCAL_HOSTS`. Both chat and knowledge-base embedding obey this — a self-hosted Ollama / vLLM works, a cloud model simply cannot be reached.
+- **Local models only**: once enabled, any endpoint that is not internal/local is refused outright, naming the blocked host. Allowed: `localhost` / loopback, IPv4 private ranges (10 / 172.16–31 / 192.168 / 169.254), IPv6 ULA (fc00::/7), the `.local/.internal/.lan/.corp/.intra` suffixes, and whatever you add to `DBMIND_AI_LOCAL_HOSTS`. Every chat request obeys this — a self-hosted Ollama / vLLM works, a cloud model simply cannot be reached.
 - **Narrow the tables**: name tables in the question and only those are included; library-level questions get names + comments with no rows at all.
 - **Look before you send**: `POST /api/ai/preview` calls no model and reports the token cost and per-part breakdown — it is what "where did this request go" in the UI uses.
-- **Not configured, not used**: no knowledge base means no snippets, no memories means no memory block, no Autonomous check means no query is ever executed.
+- **Not configured, not used**: no memories means no memory block, and no Autonomous check means no query is ever executed.
 
 **A real request, redacted**
 

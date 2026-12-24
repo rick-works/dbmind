@@ -83,6 +83,9 @@ pub struct AiSettings {
     pub privacy_mode: String,
     #[serde(default)]
     pub audit_enabled: bool,
+    /// 上下文窗口（tokens，0 = 按模型自动）。界面「设置 → AI 服务 → 基础」可改。
+    #[serde(default)]
+    pub context_window: u64,
     #[serde(default)]
     pub models: Vec<ModelEntry>,
 }
@@ -97,6 +100,7 @@ impl Default for AiSettings {
             enabled: false,
             privacy_mode: default_privacy(),
             audit_enabled: false,
+            context_window: 0,
             models: Vec::new(),
         }
     }
@@ -117,6 +121,7 @@ pub fn from_row(row: dbmind_core::AiSettingsRow) -> AiSettings {
         enabled: row.enabled,
         privacy_mode: row.privacy_mode,
         audit_enabled: row.audit_enabled,
+        context_window: row.context_window,
         models: row
             .models
             .into_iter()
@@ -140,6 +145,7 @@ pub fn to_row(settings: &AiSettings) -> dbmind_core::AiSettingsRow {
         enabled: settings.enabled,
         privacy_mode: settings.privacy_mode.clone(),
         audit_enabled: settings.audit_enabled,
+        context_window: settings.context_window,
         models: settings
             .models
             .iter()
@@ -208,6 +214,7 @@ pub fn view() -> Value {
         "models": models,
         "privacyMode": if settings.privacy_mode.is_empty() { default_privacy() } else { settings.privacy_mode },
         "auditEnabled": settings.audit_enabled,
+        "contextWindow": settings.context_window,
         "configured": configured,
         "path": config_path().display().to_string(),
     })
@@ -224,6 +231,9 @@ pub fn apply(body: &Value) -> XResult<Value> {
     }
     if let Some(audit) = body.get("auditEnabled").and_then(Value::as_bool) {
         settings.audit_enabled = audit;
+    }
+    if let Some(window) = body.get("contextWindow").and_then(Value::as_u64) {
+        settings.context_window = window.min(2_000_000);
     }
     if let Some(models) = body.get("models").and_then(Value::as_array) {
         let old = settings.models.clone();
@@ -839,6 +849,7 @@ pub fn chat_tools_stream(
     messages: &[Value],
     tools: &Value,
     mut on_delta: impl FnMut(&str) -> bool,
+    mut on_reason: impl FnMut(&str) -> bool,
 ) -> XResult<Value> {
     let url = endpoint(&model.base_url, "/chat/completions");
     let mut all: Vec<Value> = Vec::new();
@@ -869,7 +880,7 @@ pub fn chat_tools_stream(
         if line.is_empty() {
             if let Some(payload) = take_sse_frame(&mut sse_data) {
                 if payload == "[DONE]" { break }
-                if !handle_sse_payload(&payload, &mut content, &mut usage, &mut calls, &mut on_delta)? { break }
+                if !handle_sse_payload(&payload, &mut content, &mut usage, &mut calls, &mut on_delta, &mut on_reason)? { break }
             }
             continue;
         }
@@ -881,7 +892,7 @@ pub fn chat_tools_stream(
     // 流结束可能没有末尾空行，把残留的一帧也处理掉
     if let Some(payload) = take_sse_frame(&mut sse_data) {
         if payload != "[DONE]" {
-            let _ = handle_sse_payload(&payload, &mut content, &mut usage, &mut calls, &mut on_delta)?;
+            let _ = handle_sse_payload(&payload, &mut content, &mut usage, &mut calls, &mut on_delta, &mut on_reason)?;
         }
     }
 
@@ -891,6 +902,7 @@ pub fn chat_tools_stream(
         usage: &mut Option<TokenUsage>,
         calls: &mut Vec<(String, String, String)>,
         on_delta: &mut impl FnMut(&str) -> bool,
+        on_reason: &mut impl FnMut(&str) -> bool,
     ) -> XResult<bool> {
         let value: Value = match serde_json::from_str(payload) {
             Ok(value) => value,
@@ -911,6 +923,17 @@ pub fn chat_tools_stream(
         else {
             return Ok(true);
         };
+        // 推理模型的「思考过程」：DeepSeek 用 reasoning_content，部分网关用 reasoning。
+        // 单独走 on_reason 推送（前端渲染进深度思考块），绝不混进正文 content。
+        if let Some(think) = delta
+            .get("reasoning_content")
+            .or_else(|| delta.get("reasoning"))
+            .and_then(Value::as_str)
+        {
+            if !think.is_empty() && !on_reason(think) {
+                return Ok(false);
+            }
+        }
         if let Some(text) = delta.get("content").and_then(Value::as_str) {
             if !text.is_empty() {
                 content.push_str(text);

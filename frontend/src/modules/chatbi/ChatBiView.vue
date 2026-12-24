@@ -156,6 +156,7 @@ import AskAnswer from './AskAnswer.vue'
 import { mergeStep } from './askSteps.js'
 import { panelState } from '../ai/panelState.js'
 import { listConnections, listDatabases, aiAskStream, aiAskExamples } from '../../api/index.js'
+import { readBackendSetting, writeBackendSetting, writeBackendSettingNow } from '../../utils/backendPrefs'
 
 const props = defineProps({
   /** 打开页签时带过来的连接 / 库（从树上右键问数、或表详情跳过来） */
@@ -166,6 +167,51 @@ const emit = defineEmits(['insert-sql'])
 
 const FAV_KEY = 'dbmind.chatbi.favorites'
 const SRC_KEY = 'dbmind.chatbi.source'
+const FAV_BACKEND_KEY = 'chatbi.favorites'
+const SRC_BACKEND_KEY = 'chatbi.source'
+let favoritesTouched = false
+let sourceTouched = false
+// 收藏与上次数据源：真身存后端 app_settings，localStorage 仅作同步缓存/迁移来源
+let chatPrefsPromise = null
+const ensureChatPrefs = () => {
+  if (!chatPrefsPromise) {
+    chatPrefsPromise = (async () => {
+      try {
+        const rawFav = await readBackendSetting(FAV_BACKEND_KEY)
+        if (!favoritesTouched) {
+          if (typeof rawFav === 'string' && rawFav) {
+            try {
+              const list = JSON.parse(rawFav)
+              if (Array.isArray(list)) {
+                favorites.value = list
+                try { localStorage.setItem(FAV_KEY, JSON.stringify(list)) } catch { /* ignore */ }
+              }
+            } catch { /* 后端损坏：保留本地 */ }
+          } else if (favorites.value.length) {
+            writeBackendSettingNow(FAV_BACKEND_KEY, JSON.stringify(favorites.value))
+          }
+        }
+        const rawSrc = await readBackendSetting(SRC_BACKEND_KEY)
+        if (!sourceTouched) {
+          if (typeof rawSrc === 'string' && rawSrc) {
+            try {
+              const obj = JSON.parse(rawSrc)
+              if (obj && typeof obj === 'object') {
+                try { localStorage.setItem(SRC_KEY, rawSrc) } catch { /* ignore */ }
+              }
+            } catch { /* 后端损坏：保留本地 */ }
+          } else {
+            try {
+              const cur = localStorage.getItem(SRC_KEY)
+              if (cur) writeBackendSettingNow(SRC_BACKEND_KEY, cur)
+            } catch { /* ignore */ }
+          }
+        }
+      } catch { /* 后端不可达：沿用本地缓存 */ }
+    })()
+  }
+  return chatPrefsPromise
+}
 
 const connOptions = ref([])
 const connId = ref('')
@@ -200,6 +246,7 @@ const heroHints = [
 
 const loadConnections = async () => {
   try {
+    await ensureChatPrefs()
     const list = await listConnections()
     connOptions.value = Array.isArray(list) ? list : []
     const saved = readJson(SRC_KEY, null)
@@ -248,9 +295,10 @@ const onDbChange = () => {
 }
 
 const persistSource = () => {
-  try {
-    localStorage.setItem(SRC_KEY, JSON.stringify({ connId: connId.value, database: database.value }))
-  } catch { /* 隐私模式忽略 */ }
+  sourceTouched = true
+  const raw = JSON.stringify({ connId: connId.value, database: database.value })
+  try { localStorage.setItem(SRC_KEY, raw) } catch { /* 隐私模式忽略 */ }
+  writeBackendSettingNow(SRC_BACKEND_KEY, raw)
 }
 
 const loadExamples = async () => {
@@ -353,7 +401,10 @@ function readJson(key, fallback) {
   }
 }
 const saveFavorites = () => {
-  try { localStorage.setItem(FAV_KEY, JSON.stringify(favorites.value.slice(0, 30))) } catch { /* ignore */ }
+  favoritesTouched = true
+  const list = favorites.value.slice(0, 30)
+  try { localStorage.setItem(FAV_KEY, JSON.stringify(list)) } catch { /* ignore */ }
+  writeBackendSetting(FAV_BACKEND_KEY, JSON.stringify(list), 250)
 }
 const favorite = (text) => {
   const q = String(text || '').trim()

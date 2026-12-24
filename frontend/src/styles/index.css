@@ -1992,9 +1992,10 @@ html[data-theme="light"] .el-loading-mask {
 .dc-tree.dc-tree .conn-label,
 .dc-tree.dc-tree .db-label-current,
 .dc-tree.dc-tree .el-tree-node.is-current > .el-tree-node__content .node-label { font-weight: 400; }
-/* 侧栏顶部留白收小：工具行的上内边距 8 → 4px（搜索框上方那段空白太占地方） */
-.tree-tools.tree-tools { padding: 4px 0 8px; }
-.tree-area.tree-area { padding-top: 4px; }
+/* 侧栏顶部留白收小：工具行贴着顶栏下缘（上内边距 4px 由 .tree-tools 自己给，
+   整个工具行 4+26+4+1=35px，与右侧页签栏 / AI 面板头部同高、分隔线对齐） */
+.tree-tools.tree-tools { padding: 4px 0 4px; }
+.tree-area.tree-area { padding-top: 0; }
 /* ============ 侧栏工具条 v7：搜索框与按钮同高 26px ============
    v5 把按钮和搜索框放到了同一行，但尺寸没对齐：按钮 30px、el-input 默认 32px，
    差这 2px 在一行里就是"两个高度"。统一到 26px —— 比树行 28px 略紧、比 v1 的小方钮舒展，
@@ -2043,6 +2044,20 @@ html[data-theme="light"] .el-loading-mask {
 .top-lang-btn.top-lang-btn:hover { color: var(--dc-text-strong); }
 /* 顶栏导航要占满宽度，右侧那组才能真正贴到最右（原来 .top-nav 只有内容宽，margin-left:auto 无从发力） */
 .top-nav.top-nav { flex: 1 1 auto; min-width: 0; }
+/* 顶栏「更多」下拉（teleport 到 body）：图标 + 名称一行，当前停留的入口高亮 */
+.dc-top-menu { min-width: 168px; }
+.dc-top-menu .el-dropdown-menu__item {
+  display: flex; align-items: center; gap: 8px;
+  min-height: 34px; font-size: 13px;
+}
+.dc-top-menu .el-dropdown-menu__item .el-icon { font-size: 14px; color: var(--dc-text-dim); }
+.dc-top-menu .el-dropdown-menu__item.is-current {
+  color: var(--dc-primary) !important;
+  background: var(--dc-primary-wash) !important;
+  font-weight: 600;
+}
+.dc-top-menu .el-dropdown-menu__item.is-current .el-icon { color: var(--dc-primary); }
+.dc-top-menu .el-dropdown-menu__item.is-disabled { opacity: .45; }
 /* ============ 主页字号再提一档 ============
    三档层次：数字（最大、字重 650）> 名字/标题（600）> 元信息（400、最浅）。
    每一档都比上一版大 0.5~3px，并同步放开行高与行距 —— 只放大字号不放开间距会更挤。 */

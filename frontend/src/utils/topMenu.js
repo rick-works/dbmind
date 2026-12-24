@@ -16,7 +16,7 @@ import { t } from './i18n'
 const navIcon = (name) => () => h(NavIcon, { name })
 
 export const TOP_MENU_ITEMS = [
-  // 默认顺序（产品定版）：前 6 个直显在顶栏，其余进「更多」下拉（见 MainView TOP_MENU_MAX）。
+  // 默认顺序（产品定版）：全部自上而下依次直显在数据库页右侧竖栏（不再收进「更多」）。
   // 顺序用户仍可在「设置 → 通用 → 顶栏菜单」里调。
   { id: 'newScript', icon: Plus, label: () => t('nav.newScript') },
   // 脚本管理：跨连接/跨库浏览、搜索、增删改查用户保存的脚本（增/改在 SQL 编辑器里进行）
@@ -30,8 +30,8 @@ export const TOP_MENU_ITEMS = [
   { id: 'bgCenter', icon: navIcon('tasks'), label: () => t('sync.bgCenter') },
   { id: 'monitor', icon: Monitor, label: () => t('nav.monitor') },
   { id: 'governance', icon: DataAnalysis, label: () => t('nav.governance') },
-  // 插件中心：装 / 卸 / 启停 / 升级插件包。默认排在最后 → 落在「更多」下拉里
-  // （它不是每次开软件都要点的东西）；用户想扶正可以在「设置 → 通用 → 顶栏菜单」里往前挪。
+  // 插件中心：装 / 卸 / 启停 / 升级插件包。默认排在最后；
+  // 用户想调顺序可以在「设置 → 通用 → 顶栏菜单」里挪。
   { id: 'plugins', icon: MagicStick, label: () => t('plg.title') }
 ]
 
