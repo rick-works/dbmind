@@ -1,5 +1,11 @@
 {
   "_readme": "应用「关于」页的英文要点，与 release-notes/<版本>.md 里的中文逐条对应（条数应一致）。由 scripts/release/sync-release-notes.mjs 同步进 en-US.js；新增版本时在这里补一段即可。",
+  "v3.0.1": [
+    "Fixed missing minimize / maximize / close buttons and window dragging on non-database workspaces: Home/Servers, API Test, Tools and Notes now share the same three window buttons as Database, with drag anywhere on an empty part of the top bar and double-click to maximize or restore.",
+    "Fixed the window not closing on Home and other pages: close requests (the custom X, Alt+F4, taskbar close and the macOS close button) are subscribed as soon as the app starts, and still run unsaved-script / background-task checks before asking whether to minimize to tray or quit.",
+    "macOS top bar unified: Home, API Test, Tools and Notes now match Database with a 28px bar and 84px left inset for the system traffic lights, dropped when full screen.",
+    "The homepage now has a Core capabilities by module section below the six overview cards (four key features per module), and the website release history includes the v3.0.0 installer table."
+  ],
   "v3.0.0": [
     "Renamed to DevX: the product is now DevX (Dev + X), an all-in-one AI dev & ops platform, with a new minimal X mark. Installers, executables (devx.exe / devx-web.exe / devx-mcp.exe / devx-desktop.exe), the data folder (~/.devx) and environment variables (DEVX_*) all carry the new name.",
     "Existing installs upgrade automatically and keep their data: on the first launch after an in-place or online upgrade, everything under the old ~/.dbmind folder - connections and saved passwords, notes and images, plugins, drivers, prompts, backups and tokens - is moved to ~/.devx; a custom data folder chosen in the old version keeps being used, so there is nothing to reconfigure.",
