@@ -1132,7 +1132,7 @@
 
   .lp-section { padding: clamp(58px, 7vw, 96px) 0; }
   .lp-workspaces { padding-top: clamp(46px, 5vw, 66px); }
-  .lp-head { max-width: 760px; margin-bottom: 38px; }
+  .lp-head { max-width: 760px; margin: 0 auto 38px; text-align: center; }
   .lp-kicker { display: inline-block; margin-bottom: 12px; color: var(--accent); font-size: 11.5px; font-weight: 700; letter-spacing: .2em; text-transform: uppercase; }
   .lp-head h2 { font-size: clamp(28px, 4.2vw, 42px); line-height: 1.2; font-weight: 820; letter-spacing: -.01em; }
   .lp-head p { margin-top: 14px; color: var(--dim); font-size: 16px; line-height: 1.85; }
@@ -1334,18 +1334,140 @@
   <div class="wrap">
     <span class="lp-eyebrow reveal" data-i18n="hero.eyebrow">DevX v2.6 · 一站式 AI 开发与运维工作平台</span>
     <h1 class="reveal" data-i18n-html="hero.title">一站式 <span class="grad">AI 开发</span><br/>与 <span class="grad2">运维工作平台</span></h1>
-    <p class="hero-sub reveal" data-i18n-html="hero.sub">DevX（Dev + X）把开发与运维日常需要的工具收进同一个工作台，AI 全程加持。本地运行，数据不出内网。</p>
     <div class="cta-row reveal">
       <a class="btn btn-primary lp-btn-lg" href="https://gitee.com/rick-works/devx/releases" target="_blank" rel="noopener" data-i18n="hero.download">免费下载</a>
       <a class="btn btn-ghost lp-btn-lg" href="#docs" data-i18n="hero.docs">查看文档</a>
     </div>
-    <div class="lp-hero-meta reveal">
-      <span data-i18n="hero.meta1">本地运行 · 数据不出内网</span>
-      <span data-i18n="hero.meta2">Windows · macOS · Linux</span>
-      <span data-i18n="hero.meta3">桌面 · Web · CLI · MCP</span>
-    </div>
   </div>
 </header>
+
+<div class="lp-gallery">
+  <div class="wrap">
+    <div class="lp-stage reveal">
+      <div class="lp-stage-bar">
+        <span class="lp-traffic" aria-hidden="true"><i></i><i></i><i></i></span>
+        <div class="lp-ws-tabs" role="tablist" aria-label="工作区预览">
+          <button type="button" class="lp-ws-tab" data-ws="home" data-shot="0" data-i18n="ws.home">首页</button>
+          <button type="button" class="lp-ws-tab" data-ws="server" data-shot="2" data-i18n="ws.server">服务器</button>
+          <button type="button" class="lp-ws-tab" data-ws="db" data-shot="6" data-i18n="ws.db">数据库</button>
+          <button type="button" class="lp-ws-tab" data-ws="api" data-shot="4" data-i18n="ws.api">接口测试</button>
+          <button type="button" class="lp-ws-tab" data-ws="tools" data-shot="9" data-i18n="ws.tools">常用工具</button>
+          <button type="button" class="lp-ws-tab" data-ws="notes" data-shot="10" data-i18n="ws.notes">笔记</button>
+        </div>
+        <span class="lp-stage-badge" data-i18n="stage.badge">v2.6.0 · 本地运行</span>
+      </div>
+      <div class="shots" id="shotsBox">
+        <div class="shots-viewport">
+          <div class="shots-track" id="shotsTrack">
+            <figure class="shot"><img src="images/shot-home-dark.png" alt="首页：主机与数据库连接一目了然，一键新建主机、数据库连接或打开设置（深色主题）"><figcaption data-i18n="shot.1">首页 · 深色主题</figcaption></figure>
+            <figure class="shot"><img src="images/shot-home-light.png" alt="首页：主机与数据库连接一目了然，一键新建主机、数据库连接或打开设置（浅色主题）" loading="lazy"><figcaption data-i18n="shot.2">首页 · 浅色主题</figcaption></figure>
+            <figure class="shot"><img src="images/shot-ops-dark.png" alt="服务器运维：主机概览展示 CPU、内存、磁盘、负载与趋势，右侧 AI 运维助手随时待命（深色主题）" loading="lazy"><figcaption data-i18n="shot.3">服务器运维 · 主机概览 · 深色主题</figcaption></figure>
+            <figure class="shot"><img src="images/shot-ops-terminal-dark.png" alt="服务器运维：内置终端、SFTP 文件、进程、服务、端口与日志，AI 运维助手支持只读问答与自动执行（深色主题）" loading="lazy"><figcaption data-i18n="shot.4">服务器运维 · 终端与 AI 助手 · 深色主题</figcaption></figure>
+            <figure class="shot"><img src="images/shot-api-dark.png" alt="接口测试：请求参数、断言与 JSON 响应同屏展示，支持集合、环境变量与历史（深色主题）" loading="lazy"><figcaption data-i18n="shot.5">接口测试 · 请求与响应 · 深色主题</figcaption></figure>
+            <figure class="shot"><img src="images/shot-api-light.png" alt="接口测试：请求参数、断言与 JSON 响应同屏展示（浅色主题）" loading="lazy"><figcaption data-i18n="shot.6">接口测试 · 浅色主题</figcaption></figure>
+            <figure class="shot"><img src="images/shot-sql-dark.png" alt="SQL 编辑器：补全、格式化、分块执行，结果与行数耗时并列（深色主题）" loading="lazy"><figcaption data-i18n="shot.7">SQL 编辑器与结果 · 深色主题</figcaption></figure>
+            <figure class="shot"><img src="images/shot-ai-dark.png" alt="AI 助手：结合表结构回答问题，给出 SQL、索引建议与上下文用量（深色主题）" loading="lazy"><figcaption data-i18n="shot.8">AI 助手 · 上下文与建议 · 深色主题</figcaption></figure>
+            <figure class="shot"><img src="images/shot-table-dark.png" alt="表数据浏览：高级搜索、列类型提示、分页与导出（深色主题）" loading="lazy"><figcaption data-i18n="shot.9">表数据浏览 · 深色主题</figcaption></figure>
+            <figure class="shot"><img src="images/shot-tools-dark.png" alt="常用工具：JSON 格式化、校验与压缩，结果实时对照（深色主题）" loading="lazy"><figcaption data-i18n="shot.10">常用工具 · JSON 格式化 · 深色主题</figcaption></figure>
+            <figure class="shot"><img src="images/shot-notes-dark.png" alt="笔记工作区：笔记本、标签、收藏与 Markdown 预览，内容落在本地数据库（深色主题）" loading="lazy"><figcaption data-i18n="shot.11">笔记 · Markdown 预览 · 深色主题</figcaption></figure>
+            <figure class="shot"><img src="images/shot-notes-light.png" alt="笔记工作区：笔记本、标签、收藏与 Markdown 预览（浅色主题）" loading="lazy"><figcaption data-i18n="shot.12">笔记 · 浅色主题</figcaption></figure>
+            <figure class="shot"><img src="images/shot-settings-dark.png" alt="设置中心：22 个分组页签，覆盖外观、编辑器、服务器终端、AI、安全与驱动管理（深色主题）" loading="lazy"><figcaption data-i18n="shot.13">设置中心 · 深色主题</figcaption></figure>
+          </div>
+        </div>
+        <button class="shot-nav prev" id="shotPrev" aria-label="上一张">&#8249;</button>
+        <button class="shot-nav next" id="shotNext" aria-label="下一张">&#8250;</button>
+        <div class="shot-dots" id="shotDots"></div>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+(function () {
+  var track = document.getElementById('shotsTrack');
+  if (!track) return;
+  var dots = document.getElementById('shotDots');
+  var box = document.getElementById('shotsBox');
+  var n = track.children.length, cur = 0, timer = null;
+  var wsTabs = [].slice.call(document.querySelectorAll('.lp-ws-tab'));
+  var WS_OF = { 0: 'home', 1: 'home', 2: 'server', 3: 'server', 4: 'api', 5: 'api', 6: 'db', 7: 'db', 8: 'db', 9: 'tools', 10: 'notes', 11: 'notes', 12: 'notes' };
+  for (var i = 0; i < n; i++) {
+    var b = document.createElement('button');
+    b.setAttribute('aria-label', '第' + (i + 1) + '张');
+    (function (idx) { b.onclick = function () { go(idx); restart(); }; })(i);
+    dots.appendChild(b);
+  }
+  function go (i) {
+    cur = (i + n) % n;
+    track.style.transform = 'translateX(-' + cur * 100 + '%)';
+    [].forEach.call(dots.children, function (d, k) { d.classList.toggle('on', k === cur); });
+    var ws = WS_OF[cur] || '';
+    wsTabs.forEach(function (t) { t.classList.toggle('on', t.getAttribute('data-ws') === ws); });
+  }
+  var DWELL_SHOT = 3800;
+  function next () { go(cur + 1); }
+  function restart () {
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(function () { next(); restart(); }, DWELL_SHOT);
+  }
+  wsTabs.forEach(function (t) {
+    t.addEventListener('click', function () {
+      var idx = Number(t.getAttribute('data-shot') || 0);
+      go(idx);
+      restart();
+    });
+  });
+  document.getElementById('shotPrev').onclick = function () { go(cur - 1); restart(); };
+  document.getElementById('shotNext').onclick = function () { go(cur + 1); restart(); };
+  box.addEventListener('mouseenter', function () { if (timer) { clearTimeout(timer); timer = null; } });
+  box.addEventListener('mouseleave', restart);
+  var sx = null;
+  box.addEventListener('touchstart', function (e) { sx = e.touches[0].clientX; }, { passive: true });
+  box.addEventListener('touchend', function (e) {
+    if (sx == null) return;
+    var dx = e.changedTouches[0].clientX - sx;
+    if (Math.abs(dx) > 40) go(cur + (dx < 0 ? 1 : -1));
+    sx = null; restart();
+  }, { passive: true });
+  // 点击看大图：全屏遮罩，Esc / 点击任意处关闭
+  var viewer = document.createElement('div');
+  viewer.className = 'shot-viewer';
+  viewer.innerHTML = '<img alt="截图大图">';
+  document.body.appendChild(viewer);
+  var vimg = viewer.querySelector('img');
+  track.addEventListener('click', function (e) {
+    var img = e.target.closest('.shot img');
+    if (!img) return;
+    vimg.src = img.src;
+    viewer.classList.add('open');
+  });
+  viewer.onclick = function () { viewer.classList.remove('open'); };
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape') return;
+    if (viewer.classList.contains('open')) viewer.classList.remove('open');
+  });
+  function boot () { go(0); restart(); }
+  if (document.readyState === 'complete') boot();
+  else window.addEventListener('load', boot);
+})();
+
+/* 深色 / 浅色切换：只改 html[data-theme]，样式全在 CSS 里；选择记在 localStorage */
+(function () {
+  var root = document.documentElement;
+  var btn = document.getElementById('themeToggle');
+  if (!btn) return;
+  function label () {
+    btn.setAttribute('aria-label', root.getAttribute('data-theme') === 'light' ? '切换到深色模式' : '切换到浅色模式');
+  }
+  label();
+  btn.addEventListener('click', function () {
+    var next = root.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
+    if (next === 'light') root.setAttribute('data-theme', 'light');
+    else root.removeAttribute('data-theme');
+    try { localStorage.setItem('devx-site-theme', next); } catch (e) {}
+    label();
+  });
+})();
+</script>
 
 <script>
 /* 深色 / 浅色切换：只改 html[data-theme]，样式全在 CSS 里；选择记在 localStorage */
@@ -1378,37 +1500,37 @@
       <article class="lp-simple-card reveal">
         <span class="lp-simple-ico">🗄️</span>
         <h3 data-i18n="feat.c1.t">数据库</h3>
-        <p data-i18n="feat.c1.d">多种数据源共用一个客户端，SQL 编辑、对象管理、数据编辑、对比传输与监控都在这里。</p>
+        <p data-i18n="feat.c1.d">27 种数据源共用一个客户端：SQL 编辑与执行、表结构与对象管理、数据浏览与编辑、对比传输、监控与备份还原，日常数据库工作都在这里。</p>
         <a class="doc-link" href="#d-overview" data-i18n="common.seeDocs">查看文档 →</a>
       </article>
       <article class="lp-simple-card reveal">
         <span class="lp-simple-ico">🖥️</span>
         <h3 data-i18n="feat.c2.t">服务器运维</h3>
-        <p data-i18n="feat.c2.d">SSH / RDP 主机、内置终端、SFTP 文件、进程服务与 AI 运维助手。</p>
+        <p data-i18n="feat.c2.d">SSH / RDP 主机统一管理：主机概览与趋势、内置终端、SFTP 文件、进程 / 服务 / 端口 / 日志，还有 AI 运维助手。</p>
         <a class="doc-link" href="#d-ops" data-i18n="common.seeDocs">查看文档 →</a>
       </article>
       <article class="lp-simple-card reveal">
         <span class="lp-simple-ico">🔌</span>
         <h3 data-i18n="feat.c3.t">接口测试</h3>
-        <p data-i18n="feat.c3.d">请求发送、集合与环境、断言提取、批量运行、并发压测与抓包代理。</p>
+        <p data-i18n="feat.c3.d">请求发送、断言与变量提取、集合与环境、批量运行、并发压测与抓包代理，从接口调试到压测一套流程走通。</p>
         <a class="doc-link" href="#d-api" data-i18n="common.seeDocs">查看文档 →</a>
       </article>
       <article class="lp-simple-card reveal">
         <span class="lp-simple-ico">🤖</span>
         <h3 data-i18n="feat.c4.t">AI 助手</h3>
-        <p data-i18n="feat.c4.d">智能问数、SQL 解释优化与修错、自主排查，以及需要你批准的变更单。</p>
+        <p data-i18n="feat.c4.d">智能问数、SQL 解释 / 优化 / 修错、自主排查与变更单审批；AI 给出的 SQL 可先看执行计划、试跑验证后再执行。</p>
         <a class="doc-link" href="#d-ai" data-i18n="common.seeDocs">查看文档 →</a>
       </article>
       <article class="lp-simple-card reveal">
         <span class="lp-simple-ico">🧰</span>
         <h3 data-i18n="feat.c5.t">常用工具</h3>
-        <p data-i18n="feat.c5.d">JSON、编码加密、格式化文本、转换与网络开发工具，全部本地计算。</p>
+        <p data-i18n="feat.c5.d">47 个本地小工具，覆盖 JSON、编码加密、格式化文本、转换与网络开发，搜索即用，全部本地计算、不联网。</p>
         <a class="doc-link" href="#d-tools" data-i18n="common.seeDocs">查看文档 →</a>
       </article>
       <article class="lp-simple-card reveal">
         <span class="lp-simple-ico">📝</span>
         <h3 data-i18n="feat.c6.t">笔记</h3>
-        <p data-i18n="feat.c6.d">Markdown 编辑与预览、笔记本与标签、全文搜索、导入导出，内容落本地库。</p>
+        <p data-i18n="feat.c6.d">Markdown 编辑、分栏与预览，笔记本 / 标签 / 收藏、全文搜索与导入导出，内容保存在本地数据库。</p>
         <a class="doc-link" href="#d-notes" data-i18n="common.seeDocs">查看文档 →</a>
       </article>
     </div>
@@ -5255,17 +5377,17 @@ WHERE dt = :dt AND org = :org;</code></pre>
 (function () {
   var EN = {
   "common.seeDocs": "Read the docs →",
-  "feat.c1.d": "Many data sources share one client: SQL editing, object management, data editing, compare & transfer, and monitoring.",
+  "feat.c1.d": "27 data sources in one client: SQL editing and execution, table & object management, data browsing and editing, compare & transfer, monitoring, backup and restore.",
   "feat.c1.t": "Databases",
-  "feat.c2.d": "SSH / RDP hosts, built-in terminal, SFTP files, processes and services, plus an AI ops assistant.",
+  "feat.c2.d": "SSH / RDP hosts in one place: overview and trends, built-in terminal, SFTP files, processes / services / ports / logs, plus an AI ops assistant.",
   "feat.c2.t": "Server ops",
-  "feat.c3.d": "Send requests, organise collections and environments, assert and extract, batch runs, load tests and capture proxy.",
+  "feat.c3.d": "Send requests, assertions and variable extraction, collections and environments, batch runs, load tests and a capture proxy — from debugging to load testing in one flow.",
   "feat.c3.t": "API testing",
-  "feat.c4.d": "Ask Data, explain / optimize / fix SQL, autonomous checks, and change requests that wait for your approval.",
+  "feat.c4.d": "Ask Data, explain / optimize / fix SQL, autonomous checks and change requests; AI-generated SQL can be checked with EXPLAIN and dry-run before it runs.",
   "feat.c4.t": "AI assistant",
-  "feat.c5.d": "JSON, encoding & crypto, text formatting, conversion and network helpers — all computed locally.",
+  "feat.c5.d": "47 local tools covering JSON, encoding & crypto, text formatting, conversion and network helpers — search and use, all computed locally, no network needed.",
   "feat.c5.t": "Everyday tools",
-  "feat.c6.d": "Markdown editing and preview, notebooks and tags, full-text search, import and export — stored in the local database.",
+  "feat.c6.d": "Markdown editing, split view and preview, notebooks / tags / favourites, full-text search, import and export — stored in the local database.",
   "feat.c6.t": "Notes",
   "feat.docs": "Read the full docs →",
   "feat.sub": "Everyday development and operations tools in one workbench, with AI throughout. Every module is documented in full.",
