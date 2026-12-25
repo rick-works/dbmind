@@ -4,6 +4,7 @@ import { locale } from '../../utils/i18n'
 const D = {
   // 标题与通用
   'notes.title': ['笔记', 'Notes'],
+  'notes.quickActions': ['快捷操作', 'Quick actions'],
   'notes.newNote': ['新建笔记', 'New note'],
   'notes.untitled': ['无标题', 'Untitled'],
   'notes.noContent': ['暂无正文', 'No content'],

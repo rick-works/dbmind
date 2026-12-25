@@ -891,5 +891,11 @@
     "Type in Chinese right in the SQL editor: press Ctrl+Enter and AI turns your description into SQL and runs it; you can also convert only the selected statements, or keep existing SQL in a mixed script and convert just the Chinese lines.",
     "More accurate SQL, fewer follow-up questions: AI now reads table/column comments, column types and sample values; tables and columns it can identify are offered as picks (at least 5 options) instead of asking again, and generated SQL is formatted and semicolon-terminated automatically.",
     "Clearer multi-statement and comment handling: Chinese descriptions without semicolons split into separate statements automatically; comment lines directly above a statement stay in that statement's box, results map one-to-one, and the write-confirmation dialog shows your description alongside the AI-generated SQL."
+  ],
+  "v3.1.0": [
+    "Database connections now share one proxy setting: the connection dialog's Proxy tab offers SSH jump host, SOCKS5 or HTTP CONNECT (credentials optional), and test connection, queries, data sync and schema browsing all go through the local forward automatically without per-database configuration.",
+    "RDP desktops in the server workspace: open a Windows host's remote desktop with the system mstsc or the built-in Web viewer, with display resolution / full screen / smart sizing and clipboard, drive, printer, audio and microphone redirection saved per host, including hosts reached through a jump host or proxy; when the local CredSSP policy blocks the client, you get the reason, fix suggestions, a copyable temporary allow command, and the option to connect anyway.",
+    "Per-resource host metrics and batch commands: host details now show CPU / memory / network / disk / GPU cards with optional auto refresh, and the server workspace bottom toolbar lets you select multiple hosts to run quick commands in batch and manage or favorite commands and command history.",
+    "Cleaner top bars and layout: every workspace top bar now uses the primary workspace navigation plus a Quick actions secondary menu (servers: New host / New folder; notes: New note / New notebook / New tag); server tree groups start collapsed; the two info cards in the RDP panel share the same title style and aligned layout."
   ]
 }

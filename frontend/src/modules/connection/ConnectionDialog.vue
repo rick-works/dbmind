@@ -189,46 +189,61 @@
         </el-form>
       </el-tab-pane>
 
-      <!-- ============ SSH 隧道 ============ -->
+      <!-- ============ 代理（SSH 跳板 / SOCKS5 / HTTP CONNECT） ============ -->
       <el-tab-pane :label="$t('cd.tabSsh')" name="ssh">
         <el-form :model="form" :label-width="labelWidth" label-position="left">
-          <el-form-item :label="$t('cd.useSsh')">
-            <el-switch v-model="form.sshEnabled" />
-            <span class="form-tip">{{ $t('cd.sshTip') }}</span>
+          <el-form-item :label="$t('cd.sshType')">
+            <el-select v-model="form.sshType" style="width: 100%" @change="onSshTypeChange">
+              <el-option :label="$t('cd.sshTypeNone')" value="none" />
+              <el-option label="SOCKS5" value="socks5" />
+              <el-option label="HTTP" value="http" />
+              <el-option :label="$t('cd.sshTypeSsh')" value="ssh" />
+            </el-select>
+            <div v-if="form.sshType !== 'none'" class="form-tip">{{ $t('cd.sshTip') }}</div>
           </el-form-item>
 
-          <template v-if="form.sshEnabled">
+          <template v-if="form.sshType !== 'none'">
             <div class="form-row">
               <el-form-item :label="$t('cd.sshHost')" required>
-                <el-input v-model="form.sshHost" />
+                <el-input v-model="form.sshHost" :placeholder="proxyHostPlaceholder" />
               </el-form-item>
-              <!-- 隧道端口有默认 22，不需要星号；但列宽与其它行一致，右边控件才对得齐 -->
               <el-form-item :label="$t('cd.port')" class="row-side" label-width="88px" required>
                 <el-input v-model.number="form.sshPort" />
               </el-form-item>
             </div>
-            <div class="form-row">
-              <el-form-item :label="$t('cd.sshUser')" required>
-                <el-input v-model="form.sshUser" />
+            <template v-if="form.sshType === 'ssh'">
+              <div class="form-row">
+                <el-form-item :label="$t('cd.sshUser')" required>
+                  <el-input v-model="form.sshUser" />
+                </el-form-item>
+                <el-form-item :label="$t('cd.sshAuth')" class="row-side" label-width="88px" required>
+                  <el-select v-model="form.sshAuthType" style="width: 100%">
+                    <el-option value="password" :label="$t('cd.password')" />
+                    <el-option value="key" :label="$t('cd.privateKey')" />
+                  </el-select>
+                </el-form-item>
+              </div>
+              <el-form-item v-if="form.sshAuthType === 'password'" :label="$t('cd.sshPassword')" required>
+                <el-input v-model="form.sshPassword" type="password" show-password
+                          :placeholder="hasSavedSshPassword ? $t('cd.pwdSaved') : ''" />
               </el-form-item>
-              <el-form-item :label="$t('cd.sshAuth')" class="row-side" label-width="88px" required>
-                <el-select v-model="form.sshAuthType" style="width: 100%">
-                  <el-option value="password" :label="$t('cd.password')" />
-                  <el-option value="key" :label="$t('cd.privateKey')" />
-                </el-select>
-              </el-form-item>
-            </div>
-            <el-form-item v-if="form.sshAuthType === 'password'" :label="$t('cd.sshPassword')" required>
-              <el-input v-model="form.sshPassword" type="password" show-password
-                        :placeholder="hasSavedSshPassword ? $t('cd.pwdSaved') : ''" />
-            </el-form-item>
+              <template v-else>
+                <el-form-item :label="$t('cd.keyPath')" required>
+                  <el-input v-model="form.sshKeyPath" />
+                </el-form-item>
+                <el-form-item :label="$t('cd.keyPassphrase')">
+                  <el-input v-model="form.sshKeyPassphrase" type="password" show-password
+                            :placeholder="hasSavedSshPassword ? $t('cd.pwdSaved') : $t('cd.optional')" />
+                </el-form-item>
+              </template>
+            </template>
             <template v-else>
-              <el-form-item :label="$t('cd.keyPath')" required>
-                <el-input v-model="form.sshKeyPath" />
+              <el-form-item :label="$t('cd.sshUser')">
+                <el-input v-model="form.sshUser" :placeholder="$t('cd.proxyUserOptional')" />
               </el-form-item>
-              <el-form-item :label="$t('cd.keyPassphrase')">
-                <el-input v-model="form.sshKeyPassphrase" type="password" show-password
-                          :placeholder="hasSavedSshPassword ? $t('cd.pwdSaved') : $t('cd.optional')" />
+              <el-form-item :label="$t('cd.sshPassword')">
+                <el-input v-model="form.sshPassword" type="password" show-password
+                          :placeholder="hasSavedSshPassword ? $t('cd.pwdSaved') : $t('cd.proxyPasswordOptional')" />
               </el-form-item>
             </template>
           </template>
@@ -639,7 +654,7 @@ const typeDefaults = (type) => {
     group: props.customFolders[0] || '', env: 'DEV', jdbcUrl: '', params: [],
     connectTimeout: 10, socketTimeout: 600, writeTimeout: 300, charset: 'UTF-8',
     esProtocol: 'http',
-    sshEnabled: false, sshHost: '', sshPort: 22, sshUser: '',
+    sshEnabled: false, sshType: 'none', sshHost: '', sshPort: 22, sshUser: '',
     sshAuthType: 'password', sshPassword: '', sshKeyPath: '', sshKeyPassphrase: ''
   }
   const def = byType(type)
@@ -730,8 +745,13 @@ const initForm = async () => {
       setTimeout(() => el.classList.remove('flash-hl'), 1800)
     }
   }
-  // SSH 字段归一化
-  if (form.value.sshEnabled == null) form.value.sshEnabled = false
+  // 代理字段归一化（兼容旧数据：只有 sshEnabled/sshHost、没有 sshType）
+  const SSH_TYPES = ['none', 'ssh', 'socks5', 'http']
+  const storedType = String(form.value.sshType || '').trim().toLowerCase()
+  form.value.sshType = SSH_TYPES.includes(storedType)
+    ? storedType
+    : (form.value.sshEnabled ? 'ssh' : 'none')
+  form.value.sshEnabled = form.value.sshType !== 'none'
   if (!form.value.sshHost) form.value.sshHost = ''
   if (!form.value.sshUser) form.value.sshUser = ''
   if (!form.value.sshAuthType) form.value.sshAuthType = 'password'
@@ -743,12 +763,12 @@ const initForm = async () => {
     const n = Number(form.value.port)
     if (!isNaN(n)) form.value.port = n
   }
-  // SSH 端口默认 22：**协议默认值，不是"可选填"**。
-  // 空着的话用户不知道该填什么（面板上只有一个空输入框），而后端本来也会回落 22 ——
-  // 与其让默认值藏在后端，不如直接写进表单让它**看得见**（新建与编辑老连接一视同仁：
-  // 编辑时后端对未配置的端口返回 null，这里也补成 22）。
+  // 代理端口默认值按代理方式给（SSH 22 / SOCKS5 1080 / HTTP 8080）：
+  // 编辑老连接后端对未配置的端口返回 null，这里补成该类型的默认端口让用户看得见。
   const sshPort = Number(form.value.sshPort)
-  form.value.sshPort = Number.isFinite(sshPort) && sshPort > 0 && sshPort <= 65535 ? sshPort : 22
+  form.value.sshPort = Number.isFinite(sshPort) && sshPort > 0 && sshPort <= 65535
+    ? sshPort
+    : defaultProxyPort(form.value.sshType)
   // 连接串：手改过的原样回显（后端存在 extra.options.urlOverride），否则按当前字段重算。
   // 注意不能无条件重算 —— 那会把用户手写的 URL 冲掉。
   const savedUrl = String(form.value.jdbcUrl || '').trim()
@@ -810,7 +830,29 @@ const onTypePicked = (code) => {
 
 /** 该连接是否已存过口令：详情接口不再回传明文，表单据此提示「留空表示不修改」 */
 const hasSavedPassword = computed(() => !!props.conn?.hasPassword)
-const hasSavedSshPassword = computed(() => !!props.conn?.hasSshPassword)
+const storedSshType = computed(() => {
+  const c = props.conn
+  if (!c) return 'none'
+  const raw = String(c.sshType || '').trim().toLowerCase()
+  if (['none', 'ssh', 'socks5', 'http'].includes(raw)) return raw
+  return c.sshEnabled ? 'ssh' : 'none'
+})
+// 只有已存的代理方式与当前选中一致，留空才表示沿用（换方式时后端会清旧凭据）
+const hasSavedSshPassword = computed(() => {
+  const t = form.value?.sshType || 'none'
+  return storedSshType.value === t && t !== 'none' && !!props.conn?.hasSshPassword
+})
+
+const defaultProxyPort = (type) => (type === 'socks5' ? 1080 : type === 'http' ? 8080 : 22)
+const onSshTypeChange = (val) => {
+  if (val === 'none') return
+  form.value.sshPort = defaultProxyPort(val)
+}
+const proxyHostPlaceholder = computed(() => {
+  if (form.value?.sshType === 'http') return 'http://proxy.example.com'
+  if (form.value?.sshType === 'socks5') return 'proxy.example.com'
+  return ''
+})
 
 const doTest = async () => {
   // 必填守卫与保存共用：不填主机就点测试，后端只会回一句
@@ -893,15 +935,21 @@ const doSave = async () => {
   if (dbRequired.value && !String(form.value.database || '').trim()) {
     return ElMessage.warning(dbRequiredMsg.value)
   }
-  // SSH 隧道开着时，星号标了的几项也得拦住
-  if (form.value.sshEnabled) {
+  // 代理开着时，星号标了的几项也得拦住
+  if (form.value.sshType && form.value.sshType !== 'none') {
     if (!String(form.value.sshHost || '').trim()) return ElMessage.warning(t('cd.needSshHost'))
-    if (!String(form.value.sshUser || '').trim()) return ElMessage.warning(t('cd.needSshUser'))
-    if (form.value.sshAuthType === 'password' && !form.value.sshPassword && !hasSavedSshPassword.value) {
-      return ElMessage.warning(t('cd.needSshPassword'))
+    const sshPort = Number(form.value.sshPort)
+    if (!Number.isFinite(sshPort) || sshPort < 1 || sshPort > 65535) {
+      return ElMessage.warning(t('cd.needPort'))
     }
-    if (form.value.sshAuthType === 'key' && !String(form.value.sshKeyPath || '').trim()) {
-      return ElMessage.warning(t('cd.needKeyPath'))
+    if (form.value.sshType === 'ssh') {
+      if (!String(form.value.sshUser || '').trim()) return ElMessage.warning(t('cd.needSshUser'))
+      if (form.value.sshAuthType === 'password' && !form.value.sshPassword && !hasSavedSshPassword.value) {
+        return ElMessage.warning(t('cd.needSshPassword'))
+      }
+      if (form.value.sshAuthType === 'key' && !String(form.value.sshKeyPath || '').trim()) {
+        return ElMessage.warning(t('cd.needKeyPath'))
+      }
     }
   }
   // Windows 集成认证使用系统 / Kerberos 身份，不强制账号密码；
@@ -921,7 +969,13 @@ const doSave = async () => {
   // jdbcUrl 只在「手改过」时才带值：没改过就留空，后端继续按模板实时拼
   // （这样以后补模板/改默认值能作用到这条连接上）。
   const customUrl = urlCustom.value ? String(form.jdbcUrl || '').trim() : ''
-  const payload = { ...form.value, jdbcUrl: customUrl, ...collectOptions() }
+  const payload = {
+    ...form.value,
+    sshType: form.value.sshType && form.value.sshType !== 'none' ? form.value.sshType : 'none',
+    sshEnabled: !!form.value.sshType && form.value.sshType !== 'none',
+    jdbcUrl: customUrl,
+    ...collectOptions()
+  }
   saving.value = true
   startDlPoll(form.value.type)
   try {

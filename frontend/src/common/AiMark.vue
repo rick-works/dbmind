@@ -9,7 +9,7 @@
   -->
   <!-- 注意：宽高必须走内联 style。scoped 里的 .ai-mark { width/height: 1em } 是 CSS 规则，
        会盖掉 SVG 的 width/height 属性，导致 :size 传了也不生效（曾按字体大小渲染成 14px） -->
-  <svg class="ai-mark" viewBox="0 0 24 24" :width="px" :height="px" :style="boxStyle" aria-hidden="true"
+  <svg class="ai-mark" viewBox="0 0 24 24" :width="attrPx" :height="attrPx" :style="boxStyle" aria-hidden="true"
        fill="none" stroke="currentColor" stroke-width="2"
        stroke-linecap="round" stroke-linejoin="round">
     <!-- 天线球 + 短杆 -->
@@ -42,6 +42,10 @@ const px = computed(() => {
   if (v === '' || v == null) return undefined
   return typeof v === 'number' ? v + 'px' : String(v)
 })
+
+// SVG 的 width/height 属性不接受 CSS calc()，只有纯像素值才写属性；
+// 其余（如 calc(var(--dc-nav-icon) * 1.03)）交给内联 style，避免控制台渲染报错
+const attrPx = computed(() => (px.value && /^\d+(\.\d+)?px$/.test(px.value) ? px.value : undefined))
 
 // 有 size 时才写内联宽高（内联样式优先级高于 scoped 的 1em），没给就交给 1em 跟随字号
 const boxStyle = computed(() => (px.value ? { width: px.value, height: px.value } : null))

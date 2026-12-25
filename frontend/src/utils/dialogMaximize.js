@@ -116,6 +116,9 @@ function enhance(dialog) {
   if (dialog.closest('.el-message-box__wrapper') || dialog.classList.contains('is-message-box')) return
   // 已经是全屏属性的弹窗（Element 的 fullscreen），不需要再给一个切换按钮
   if (dialog.classList.contains('is-fullscreen')) return
+  // CredSSP 诊断提示框：只有一段说明 + 命令 + 两个按钮，全屏没有意义；
+  // 它的 header 不占高度、只留 Element 自带的关闭 ✕，不叠全屏按钮。
+  if (dialog.classList.contains('credssp-dialog')) return
   // 窄弹窗不装：它们基本是「填两个字段点确定」，全屏只会把标题撑得很空
   const width = dialog.getBoundingClientRect().width ||
     parseFloat(dialog.style.getPropertyValue('--el-dialog-width')) || 0

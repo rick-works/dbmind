@@ -26,6 +26,8 @@ use devx_core::ops::{
     service_action, test_probe_command, trend_of_host, write_host_file, OpsAskProbe, OpsCompletion, OpsExecResult, OpsHost, OpsHostInput,
     OpsHostSecret, OpsRun, OpsStep, OpsStepDraft, OpsUsage, OPS_FILE_TRANSFER_LIMIT,
 };
+use devx_core::ops_metrics::metrics_of_host;
+use devx_core::ops_rdp::{cleanup_rdp, diagnose_credssp, is_rdp_host, options_from_value, probe_rdp, start_rdp};
 use devx_core::{DevXEngine, DevXError, ErrorCode};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -47,8 +49,15 @@ pub fn routes() -> Router<AppState> {
         .route("/api/ops/hosts/{id}/group", put(host_move_group))
         .route("/api/ops/groups/rename", post(host_group_rename))
         .route("/api/ops/groups/delete", post(host_group_delete))
+        .route("/api/ops/hosts/{id}/rdp", post(start_rdp_session))
+        .route("/api/ops/hosts/{id}/rdp/cleanup", post(cleanup_rdp_session))
+        .route("/api/ops/hosts/{id}/rdp/options", put(set_rdp_options))
+        .route("/api/ops/hosts/{id}/rdp/web", post(crate::api::rdp_web::web_info))
+        .route("/api/ops/hosts/{id}/rdp/ws", get(crate::api::rdp_web::web_ws))
+        .route("/api/ops/hosts/{id}/rdp/credssp", get(crate::api::rdp_web::credssp_status))
         .route("/api/ops/hosts/{id}/overview", get(overview_host))
         .route("/api/ops/hosts/{id}/trend", get(trend_host))
+        .route("/api/ops/hosts/{id}/metrics", get(host_metrics))
         .route("/api/ops/hosts/{id}/exec", post(exec_command))
         .route("/api/ops/hosts/{id}/pty", get(pty_ws))
         .route("/api/ops/hosts/{id}/complete", post(complete_command))
@@ -426,6 +435,46 @@ struct HostTestDraftReq {
 /// 用表单草稿测连（不落库）：`host/test` 与 `hosts/{id}/test` 共用。
 fn run_host_test(engine: &DevXEngine, secret: &OpsHostSecret) -> Value {
     let store = engine.store();
+    // RDP 主机走 TCP / X.224 探测，不能拿 SSH banner 去连 3389
+    if is_rdp_host(secret) {
+        let mut result = match probe_rdp(secret) {
+            Ok(p) => json!({
+                "ok": p.ok, "message": p.message,
+                "viaJump": p.via_jump, "rdpConfirmed": p.rdp_confirmed
+            }),
+            Err(e) => {
+                let mut message = e.message.clone();
+                if let Some(detail) = e.detail.as_deref().filter(|d| !d.trim().is_empty()) {
+                    message.push('\n');
+                    message.push_str(detail);
+                }
+                json!({ "ok": false, "message": message, "viaJump": false, "rdpConfirmed": false })
+            }
+        };
+        // 探测能连通不代表认证能过：把 Windows 最近因旧版 CredSSP 拦截该主机的原因直接带出来
+        if let Some(diag) = diagnose_credssp(secret) {
+            if let Some(obj) = result.as_object_mut() {
+                obj.insert("warning".into(), json!(diag.message));
+                obj.insert(
+                    "credssp".into(),
+                    json!({
+                        "detected": true,
+                        "policy": diag.policy,
+                        "eventAt": diag.event_at,
+                    }),
+                );
+            }
+        }
+        let ok = result.get("ok").and_then(Value::as_bool).unwrap_or(false);
+        let msg = result.get("message").and_then(Value::as_str).unwrap_or("");
+        let _ = store.ops_audit_add(
+            "host.test",
+            &secret.name,
+            &format!("RDP {}@{}:{} => {}", secret.username, secret.host, secret.port, truncate_text(msg, 240)),
+            ok,
+        );
+        return result;
+    }
     let exec = exec_on_host(secret, test_probe_command(&secret.os), Some(8_000));
     match exec {
         Ok(out) => {
@@ -495,6 +544,84 @@ async fn test_host_draft(
     Ok(Json(result))
 }
 
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+struct RdpStartReq {
+    /// 临时覆盖主机已保存的 RDP 显示预设（只传需要覆盖的字段即可）。
+    options: Option<Value>,
+}
+
+async fn start_rdp_session(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Json(req): Json<RdpStartReq>,
+) -> XResult<Json<Value>> {
+    let engine = state.engine();
+    let result = blocking(move || {
+        let secret = host_secret(&engine, &id)?;
+        if !is_rdp_host(&secret) {
+            return Err(DevXError::new(ErrorCode::ConnInvalid, "该主机不是 RDP 桌面连接"));
+        }
+        let mut merged = secret.rdp_options.clone();
+        if !merged.is_object() {
+            merged = json!({});
+        }
+        if let (Some(map), Some(patch)) = (merged.as_object_mut(), req.options.as_ref().and_then(Value::as_object)) {
+            for (k, v) in patch {
+                map.insert(k.clone(), v.clone());
+            }
+        }
+        let opts = options_from_value(Some(&merged));
+        let session = start_rdp(&secret, &opts)?;
+        let _ = engine.store().ops_audit_add(
+            "host.rdp",
+            &secret.name,
+            &format!("RDP {}@{}:{} => {}", secret.username, secret.host, secret.port, session.message),
+            true,
+        );
+        Ok(serde_json::to_value(session)?)
+    })
+    .await?;
+    Ok(Json(result))
+}
+
+async fn cleanup_rdp_session(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> XResult<Json<Value>> {
+    let engine = state.engine();
+    let result = blocking(move || {
+        let secret = host_secret(&engine, &id)?;
+        let message = cleanup_rdp(&secret)?;
+        Ok(json!({ "ok": true, "message": message }))
+    })
+    .await?;
+    Ok(Json(result))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RdpOptionsReq {
+    rdp_options: Value,
+}
+
+/// 只保存主机的 RDP 显示/重定向预设，避免详情面板为了存设置去重发整份主机表单。
+async fn set_rdp_options(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Json(req): Json<RdpOptionsReq>,
+) -> XResult<Json<Value>> {
+    let engine = state.engine();
+    let host = blocking(move || {
+        let store = engine.store();
+        let host = store.ops_set_rdp_options(&id, &req.rdp_options)?;
+        let _ = store.ops_audit_add("host.rdp.options", &host.name, "更新 RDP 显示与重定向设置", true);
+        Ok(host)
+    })
+    .await?;
+    Ok(Json(serde_json::to_value(host)?))
+}
+
 async fn overview_host(
     State(state): State<AppState>,
     Path(id): Path<String>,
@@ -519,6 +646,35 @@ async fn trend_host(
     })
     .await?;
     Ok(Json(serde_json::to_value(trend)?))
+}
+
+#[derive(Deserialize)]
+struct MetricsQuery {
+    kind: String,
+}
+
+async fn host_metrics(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Query(q): Query<MetricsQuery>,
+) -> XResult<Json<Value>> {
+    let kind = q.kind.trim().to_lowercase();
+    if !["cpu", "memory", "network", "disk", "gpu"].contains(&kind.as_str()) {
+        return Err(XError::bad_request("kind 必须为 cpu / memory / network / disk / gpu"));
+    }
+    let engine = state.engine();
+    let value = blocking(move || {
+        let secret = host_secret(&engine, &id)?;
+        if is_rdp_host(&secret) {
+            return Err(DevXError::new(
+                ErrorCode::ConnInvalid,
+                "该主机为 RDP 桌面连接，不支持 SSH 指标采集",
+            ));
+        }
+        metrics_of_host(&secret, &kind)
+    })
+    .await?;
+    Ok(Json(value))
 }
 
 async fn exec_command(

@@ -4,7 +4,7 @@
 
 🌐 **Website**: <https://www.dbmind.top/> · 🏠 **Repository**: <https://gitee.com/rick-works/devx> (GitHub mirror: <https://github.com/rick-works/devx>)
 
-[![release](https://img.shields.io/badge/release-v3.0.3-0a7cff)](https://gitee.com/rick-works/devx/releases)
+[![release](https://img.shields.io/badge/release-v3.1.0-0a7cff)](https://gitee.com/rick-works/devx/releases)
 
 **DevX (Dev + X) is an all-in-one AI Dev & Ops platform**: one local workbench for databases, server ops, API testing, everyday tools and Markdown notes, with AI throughout — ask data, write SQL, troubleshoot and ship changes from one entry point.
 

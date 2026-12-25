@@ -196,7 +196,8 @@ const UI_BACKEND_KEYS = {
   'ui.shortcuts': 'devx_shortcuts',
   'ui.topmenu': 'devx_topmenu',
   'ui.appearance': 'devx_appearance',
-  'ui.opsTerminal': 'devx_ops_terminal'
+  'ui.opsTerminal': 'devx_ops_terminal',
+  'ui.opsToolbar': 'devx_ops_toolbar'
 }
 const pushTimers = {}
 /**

@@ -15,13 +15,28 @@
         expand-label="plat.expandSide"
         @toggle-side="toggleSide"
       />
-      <span class="notes-top-label">{{ filterTitle }}</span>
+      <span class="top-menu-sep" aria-hidden="true"></span>
+      <span class="top-menu-title">{{ tt('notes.quickActions') }}</span>
+      <div class="top-menu-group">
+        <button type="button" class="top-nav-item top-menu-item" :title="tt('notes.newNote')" @click="actNewNote">
+          <el-icon><EditPen /></el-icon>
+          <span class="nav-tx">{{ tt('notes.newNote') }}</span>
+        </button>
+        <button type="button" class="top-nav-item top-menu-item" :title="tt('notes.newNotebook')" @click="actNewNotebook">
+          <el-icon><FolderAdd /></el-icon>
+          <span class="nav-tx">{{ tt('notes.newNotebook') }}</span>
+        </button>
+        <button type="button" class="top-nav-item top-menu-item" :title="tt('notes.newTag')" @click="actNewTag">
+          <el-icon><PriceTag /></el-icon>
+          <span class="nav-tx">{{ tt('notes.newTag') }}</span>
+        </button>
+      </div>
       <GlobalTopActions :ai-active="false" @ai="goAi" @settings="settingsOpen = true" />
       <WindowControls />
     </header>
 
     <div class="notes-body">
-      <NotesSidebar v-if="!sideHidden" />
+      <NotesSidebar v-if="!sideHidden" ref="sidebarRef" />
       <div
         v-if="!sideHidden"
         class="notes-resizer"
@@ -42,9 +57,10 @@
 </template>
 
 <script setup>
-import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
+import { EditPen, FolderAdd, PriceTag } from '@element-plus/icons-vue'
 import WorkspaceNav from '../platform/WorkspaceNav.vue'
 import GlobalTopActions from '../../common/GlobalTopActions.vue'
 import WindowControls from '../../common/WindowControls.vue'
@@ -54,7 +70,7 @@ import NotesList from './NotesList.vue'
 import NotesEditor from './NotesEditor.vue'
 import { tt } from './notesText'
 import {
-  state, ui, sync, filteredNotes, filterTitle, createNote, persistNow, setSideHidden
+  state, ui, sync, filteredNotes, createNote, persistNow, setSideHidden
 } from './store'
 import './notes.css'
 
@@ -69,6 +85,17 @@ const settingsTab = ref('')
 const sideHidden = computed(() => !!state.settings.sideHidden)
 const toggleSide = () => setSideHidden(!sideHidden.value)
 const goAi = () => router.push({ path: '/platform', query: { tab: 'ops' } })
+
+// 顶栏快捷操作：新建笔记 / 新建笔记本 / 新建标签（后两者复用左侧栏的新建对话框）
+const sidebarRef = ref(null)
+const actNewNote = () => { createNote() }
+const openSideCreate = async (kind) => {
+  if (sideHidden.value) setSideHidden(false)
+  await nextTick()
+  sidebarRef.value?.openCreate?.(kind)
+}
+const actNewNotebook = () => openSideCreate('notebook')
+const actNewTag = () => openSideCreate('tag')
 
 watch(filteredNotes, (list) => {
   const sid = state.settings.selectedId

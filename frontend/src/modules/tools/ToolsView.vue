@@ -15,7 +15,6 @@
         expand-label="plat.expandSide"
         @toggle-side="toggleSide"
       />
-      <span class="tools-top-label">{{ activeTool ? loc(activeTool.name) : tt('tools.sidebarTitle') }}</span>
       <GlobalTopActions :ai-active="false" @ai="goAi" @settings="settingsOpen = true" />
       <WindowControls />
     </header>

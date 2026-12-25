@@ -71,7 +71,7 @@ pub struct OpsHost {
     pub keepalive_secs: u32,
     /// 是否启用 SSH 压缩。
     pub compress: bool,
-    /// 跳板机（通过它转到目标主机）；空串 = 直连。
+    /// 跳板机/代理配置（通过它转到目标主机）；空串 = 直连。
     pub jump_host: String,
     pub jump_port: u16,
     pub jump_user: String,
@@ -79,10 +79,16 @@ pub struct OpsHost {
     pub jump_key_path: String,
     pub has_jump_password: bool,
     pub has_jump_passphrase: bool,
+    /// 代理方式：none / ssh / socks5 / http（旧数据为空时按 jump_host 推断）。
+    #[serde(default)]
+    pub proxy_type: String,
     pub created_at: String,
     pub updated_at: String,
     pub has_password: bool,
     pub has_passphrase: bool,
+    /// RDP 显示与重定向预设（JSON 对象；空对象表示用默认预设）。
+    #[serde(default)]
+    pub rdp_options: Value,
 }
 
 /// 新建 / 编辑主机时前端提交的字段。
@@ -124,7 +130,10 @@ pub struct OpsHostInput {
     /// 是否启用 SSH 压缩；不传 = 沿旧值 / 默认关闭。
     #[serde(default)]
     pub compress: Option<bool>,
-    /// 跳板机配置：`jumpHost` 为空串 = 关闭跳板机并清空其凭据；不传 = 沿旧值。
+    /// 代理方式：`none` / `ssh` / `socks5` / `http`；不传 = 按旧逻辑推断。
+    #[serde(default)]
+    pub proxy_type: Option<String>,
+    /// 跳板机/代理配置：`jumpHost` 为空串 = 关闭代理并清空其凭据；不传 = 沿旧值。
     #[serde(default)]
     pub jump_host: Option<String>,
     #[serde(default)]
@@ -139,10 +148,13 @@ pub struct OpsHostInput {
     pub jump_key_path: Option<String>,
     #[serde(default)]
     pub jump_passphrase: Option<String>,
+    /// RDP 显示与重定向预设；不传 = 编辑时沿用旧值。
+    #[serde(default)]
+    pub rdp_options: Option<Value>,
 }
 
 /// 只在建连时使用的明文凭据（不序列化给前端）。
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct OpsHostSecret {
     pub id: String,
     pub name: String,
@@ -157,7 +169,8 @@ pub struct OpsHostSecret {
     pub connect_timeout_secs: u32,
     pub keepalive_secs: u32,
     pub compress: bool,
-    /// 跳板机（空串 = 直连）；密码/口令短语已解密，只在建连时短暂使用。
+    /// 跳板机/代理（空串 = 直连）；密码/口令短语已解密，只在建连时短暂使用。
+    pub proxy_type: String,
     pub jump_host: String,
     pub jump_port: u16,
     pub jump_user: String,
@@ -165,6 +178,8 @@ pub struct OpsHostSecret {
     pub jump_password: String,
     pub jump_key_path: String,
     pub jump_passphrase: String,
+    /// 已持久化的 RDP 预设（JSON 对象）。
+    pub rdp_options: Value,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -426,6 +441,8 @@ pub fn ensure_schema(conn: &Connection) -> rusqlite::Result<()> {
             jump_password_enc TEXT NOT NULL DEFAULT '',
             jump_key_path TEXT NOT NULL DEFAULT '',
             jump_passphrase_enc TEXT NOT NULL DEFAULT '',
+            rdp_json TEXT NOT NULL DEFAULT '',
+            proxy_type TEXT NOT NULL DEFAULT '',
             created_at TEXT NOT NULL,
             updated_at TEXT NOT NULL
         );
@@ -488,6 +505,8 @@ pub fn ensure_schema(conn: &Connection) -> rusqlite::Result<()> {
         ("jump_password_enc", "TEXT NOT NULL DEFAULT ''"),
         ("jump_key_path", "TEXT NOT NULL DEFAULT ''"),
         ("jump_passphrase_enc", "TEXT NOT NULL DEFAULT ''"),
+        ("rdp_json", "TEXT NOT NULL DEFAULT ''"),
+        ("proxy_type", "TEXT NOT NULL DEFAULT ''"),
     ] {
         let exists: i64 = conn.query_row(
             &format!(
@@ -578,9 +597,10 @@ fn normalize_host_env(raw: &str) -> Result<String> {
     }
 }
 
-/// 解析后的跳板机配置（明文，仅保存前/建连前短暂存在）。
+/// 解析后的代理配置（明文，仅保存前/建连前短暂存在）。
 #[derive(Debug, Clone)]
 struct JumpPlain {
+    proxy_type: String,
     host: String,
     port: u16,
     user: String,
@@ -592,6 +612,7 @@ struct JumpPlain {
 
 fn empty_jump() -> JumpPlain {
     JumpPlain {
+        proxy_type: "none".to_string(),
         host: String::new(),
         port: 22,
         user: String::new(),
@@ -602,114 +623,211 @@ fn empty_jump() -> JumpPlain {
     }
 }
 
-/// 表单里的跳板机字段 → 合法配置：`jumpHost` 空串 = 关闭并清空凭据，不传 = 沿用旧值，
-/// 口令/口令短语留空时沿用已存值（与主认证方式的口径一致）。
-fn resolve_jump(input: &OpsHostInput, existing: Option<&OpsHostSecret>) -> Result<JumpPlain> {
-    let existing_jump = existing.filter(|e| !e.jump_host.trim().is_empty());
-    match input.jump_host.as_deref().map(str::trim) {
-        Some("") => Ok(empty_jump()),
-        None => Ok(match existing_jump {
-            Some(e) => JumpPlain {
-                host: e.jump_host.clone(),
-                port: e.jump_port,
-                user: e.jump_user.clone(),
-                auth_type: e.jump_auth_type.clone(),
-                password: e.jump_password.clone(),
-                key_path: e.jump_key_path.clone(),
-                passphrase: e.jump_passphrase.clone(),
-            },
-            None => empty_jump(),
-        }),
-        Some(raw) => {
-            let host = raw.to_string();
-            let port = input
-                .jump_port
-                .unwrap_or_else(|| existing_jump.map(|e| e.jump_port).unwrap_or(22));
-            if port == 0 {
-                return Err(ops_err("跳板机端口必须在 1~65535 之间"));
-            }
-            let user = match input.jump_user.as_deref() {
-                Some(v) => v.trim().to_string(),
-                None => existing_jump
-                    .map(|e| e.jump_user.clone())
-                    .unwrap_or_default(),
-            };
-            if user.is_empty() {
-                return Err(ops_err("请填写跳板机 SSH 用户"));
-            }
-            let auth_type = match input.jump_auth_type.as_deref() {
-                Some(v) => v.trim().to_ascii_lowercase(),
-                None => existing_jump
-                    .map(|e| e.jump_auth_type.clone())
-                    .filter(|s| !s.is_empty())
-                    .unwrap_or_else(|| "password".to_string()),
-            };
-            if auth_type != "password" && auth_type != "key" {
-                return Err(ops_err("跳板机认证方式只能是密码或私钥"));
-            }
-            let password = if auth_type == "password" {
-                input
-                    .jump_password
-                    .as_deref()
-                    .filter(|p| !p.is_empty())
-                    .map(str::to_string)
-                    .or_else(|| {
-                        existing_jump
-                            .map(|e| e.jump_password.clone())
-                            .filter(|p| !p.is_empty())
-                    })
-                    .ok_or_else(|| ops_err("请填写跳板机 SSH 密码"))?
+/// 归一化代理方式：空值/未知值按旧数据语义回落（有 jump_host = ssh，没有 = none）。
+pub fn normalize_proxy_type(raw: &str, jump_host: &str) -> String {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "none" => "none".to_string(),
+        "ssh" => "ssh".to_string(),
+        "socks5" => "socks5".to_string(),
+        "http" => "http".to_string(),
+        _ => {
+            if jump_host.trim().is_empty() {
+                "none".to_string()
             } else {
-                String::new()
-            };
-            let key_path = if auth_type == "key" {
-                let path = input
-                    .jump_key_path
-                    .as_deref()
-                    .map(str::trim)
-                    .filter(|p| !p.is_empty())
-                    .map(str::to_string)
-                    .or_else(|| {
-                        existing_jump
-                            .map(|e| e.jump_key_path.clone())
-                            .filter(|p| !p.is_empty())
-                    })
-                    .unwrap_or_default();
-                if path.is_empty() {
-                    return Err(ops_err("请填写跳板机私钥路径"));
-                }
-                path
-            } else {
-                String::new()
-            };
-            let passphrase = if auth_type == "key" {
-                input
-                    .jump_passphrase
-                    .as_deref()
-                    .filter(|p| !p.is_empty())
-                    .map(str::to_string)
-                    .or_else(|| existing_jump.map(|e| e.jump_passphrase.clone()))
-                    .unwrap_or_default()
-            } else {
-                String::new()
-            };
-            Ok(JumpPlain {
-                host,
-                port,
-                user,
-                auth_type,
-                password,
-                key_path,
-                passphrase,
-            })
+                "ssh".to_string()
+            }
         }
     }
+}
+
+fn default_proxy_port(kind: &str) -> u16 {
+    match kind {
+        "socks5" => 1080,
+        "http" => 8080,
+        _ => 22,
+    }
+}
+
+/// 表单里的代理字段 → 合法配置：`proxyType = none` 或旧式 `jumpHost` 空串 = 关闭并清空凭据；
+/// 不传 = 沿用旧值，口令/口令短语留空时沿用已存值（与主认证方式口径一致）。
+fn resolve_jump(input: &OpsHostInput, existing: Option<&OpsHostSecret>) -> Result<JumpPlain> {
+    let existing_kind = existing
+        .map(|e| normalize_proxy_type(&e.proxy_type, &e.jump_host))
+        .unwrap_or_else(|| "none".to_string());
+    let explicit = input
+        .proxy_type
+        .as_deref()
+        .map(str::trim)
+        .filter(|v| !v.is_empty());
+    let kind: String = match explicit {
+        Some(raw) => {
+            let lower = raw.to_ascii_lowercase();
+            if !matches!(lower.as_str(), "none" | "ssh" | "socks5" | "http") {
+                return Err(ops_err("代理方式只能是 none / ssh / socks5 / http"));
+            }
+            lower
+        }
+        None => match input.jump_host.as_deref().map(str::trim) {
+            Some("") => "none".to_string(),
+            Some(_) => "ssh".to_string(),
+            None => existing_kind,
+        },
+    };
+    if kind == "none" {
+        return Ok(empty_jump());
+    }
+    // 只有「同一种代理方式」才沿用已存的代理凭据/地址；从 SSH 切到 SOCKS5 不能把 SSH 口令当代理口令
+    let existing_same = existing.filter(|e| {
+        normalize_proxy_type(&e.proxy_type, &e.jump_host) == kind
+            && !e.jump_host.trim().is_empty()
+    });
+    let host = match input.jump_host.as_deref().map(str::trim) {
+        Some(v) if !v.is_empty() => v.to_string(),
+        Some(_) => return Err(ops_err("请填写代理服务器地址")),
+        None => existing_same
+            .map(|e| e.jump_host.clone())
+            .filter(|h| !h.trim().is_empty())
+            .ok_or_else(|| ops_err("请填写代理服务器地址"))?,
+    };
+    let port = match input.jump_port {
+        Some(0) => return Err(ops_err("代理端口必须在 1~65535 之间")),
+        Some(p) => p,
+        None => match existing_same {
+            Some(e) if e.jump_port != 0 => e.jump_port,
+            _ => default_proxy_port(&kind),
+        },
+    };
+    if port == 0 {
+        return Err(ops_err("代理端口必须在 1~65535 之间"));
+    }
+
+    if kind == "ssh" {
+        let user = match input.jump_user.as_deref() {
+            Some(v) => v.trim().to_string(),
+            None => existing_same
+                .map(|e| e.jump_user.clone())
+                .unwrap_or_default(),
+        };
+        if user.is_empty() {
+            return Err(ops_err("请填写 SSH 代理用户"));
+        }
+        let auth_type = match input
+            .jump_auth_type
+            .as_deref()
+            .map(str::trim)
+            .filter(|v| !v.is_empty())
+        {
+            Some(v) => v.to_ascii_lowercase(),
+            None => existing_same
+                .map(|e| e.jump_auth_type.clone())
+                .filter(|s| !s.is_empty())
+                .unwrap_or_else(|| "password".to_string()),
+        };
+        if auth_type != "password" && auth_type != "key" {
+            return Err(ops_err("SSH 代理认证方式只能是密码或私钥"));
+        }
+        let password = if auth_type == "password" {
+            input
+                .jump_password
+                .as_deref()
+                .filter(|p| !p.is_empty())
+                .map(str::to_string)
+                .or_else(|| {
+                    existing_same
+                        .map(|e| e.jump_password.clone())
+                        .filter(|p| !p.is_empty())
+                })
+                .ok_or_else(|| ops_err("请填写 SSH 代理密码"))?
+        } else {
+            String::new()
+        };
+        let key_path = if auth_type == "key" {
+            let path = input
+                .jump_key_path
+                .as_deref()
+                .map(str::trim)
+                .filter(|p| !p.is_empty())
+                .map(str::to_string)
+                .or_else(|| {
+                    existing_same
+                        .map(|e| e.jump_key_path.clone())
+                        .filter(|p| !p.trim().is_empty())
+                })
+                .unwrap_or_default();
+            if path.is_empty() {
+                return Err(ops_err("请填写 SSH 代理私钥路径"));
+            }
+            path
+        } else {
+            String::new()
+        };
+        let passphrase = if auth_type == "key" {
+            input
+                .jump_passphrase
+                .as_deref()
+                .filter(|p| !p.is_empty())
+                .map(str::to_string)
+                .or_else(|| existing_same.map(|e| e.jump_passphrase.clone()))
+                .unwrap_or_default()
+        } else {
+            String::new()
+        };
+        return Ok(JumpPlain {
+            proxy_type: "ssh".to_string(),
+            host,
+            port,
+            user,
+            auth_type,
+            password,
+            key_path,
+            passphrase,
+        });
+    }
+
+    // SOCKS5 / HTTP：用户名与密码均可选（内网无认证代理很常见）
+    let user = match input.jump_user.as_deref() {
+        Some(v) => v.trim().to_string(),
+        None => existing_same
+            .map(|e| e.jump_user.clone())
+            .unwrap_or_default(),
+    };
+    let password = input
+        .jump_password
+        .as_deref()
+        .filter(|p| !p.is_empty())
+        .map(str::to_string)
+        .or_else(|| {
+            existing_same
+                .map(|e| e.jump_password.clone())
+                .filter(|p| !p.is_empty())
+        })
+        .unwrap_or_default();
+    Ok(JumpPlain {
+        proxy_type: kind,
+        host,
+        port,
+        user,
+        auth_type: "password".to_string(),
+        password,
+        key_path: String::new(),
+        passphrase: String::new(),
+    })
+}
+
+fn parse_rdp_json(raw: &str) -> Value {
+    serde_json::from_str::<Value>(raw.trim())
+        .ok()
+        .filter(|v| v.is_object())
+        .unwrap_or_else(|| serde_json::json!({}))
 }
 
 fn host_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<OpsHost> {
     let password_enc: String = row.get(11)?;
     let passphrase_enc: String = row.get(12)?;
     let env: String = row.get(24)?;
+    let rdp_raw: String = row.get::<_, Option<String>>(25)?.unwrap_or_default();
+    let jump_host: String = row.get(17)?;
+    let proxy_raw: String = row.get::<_, Option<String>>(26)?.unwrap_or_default();
     Ok(OpsHost {
         id: row.get(0)?,
         name: row.get(1)?,
@@ -733,13 +851,15 @@ fn host_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<OpsHost> {
         updated_at: row.get(10)?,
         has_password: !password_enc.is_empty(),
         has_passphrase: !passphrase_enc.is_empty(),
-        jump_host: row.get(17)?,
+        proxy_type: normalize_proxy_type(&proxy_raw, &jump_host),
+        jump_host,
         jump_port: row.get::<_, i64>(18)?.clamp(1, 65535) as u16,
         jump_user: row.get(19)?,
         jump_auth_type: row.get(20)?,
         jump_key_path: row.get(21)?,
         has_jump_password: !row.get::<_, String>(22)?.is_empty(),
         has_jump_passphrase: !row.get::<_, String>(23)?.is_empty(),
+        rdp_options: parse_rdp_json(&rdp_raw),
     })
 }
 
@@ -751,7 +871,7 @@ impl Store {
                     created_at, updated_at, password_enc, passphrase_enc, group_name, \
                     connect_timeout_secs, keepalive_secs, compress, \
                     jump_host, jump_port, jump_user, jump_auth_type, jump_key_path, \
-                    jump_password_enc, jump_passphrase_enc, env \
+                    jump_password_enc, jump_passphrase_enc, env, rdp_json, proxy_type \
              FROM ops_host ORDER BY updated_at DESC, name COLLATE NOCASE ASC",
         )?;
         let rows = stmt
@@ -768,13 +888,32 @@ impl Store {
                         created_at, updated_at, password_enc, passphrase_enc, group_name, \
                         connect_timeout_secs, keepalive_secs, compress, \
                         jump_host, jump_port, jump_user, jump_auth_type, jump_key_path, \
-                        jump_password_enc, jump_passphrase_enc, env \
+                        jump_password_enc, jump_passphrase_enc, env, rdp_json, proxy_type \
                  FROM ops_host WHERE id = ?1",
                 params![id],
                 host_from_row,
             )
             .optional()?;
         Ok(host)
+    }
+
+    /// 仅更新主机的 RDP 显示/重定向预设（详情面板「保存预设」用），不动连接信息与凭据。
+    pub fn ops_set_rdp_options(&self, id: &str, rdp_options: &Value) -> Result<OpsHost> {
+        if !rdp_options.is_object() {
+            return Err(ops_err("RDP 设置格式不正确"));
+        }
+        {
+            let conn = self.lock();
+            let changed = conn.execute(
+                "UPDATE ops_host SET rdp_json = ?2, updated_at = ?3 WHERE id = ?1",
+                params![id, rdp_options.to_string(), now_iso()],
+            )?;
+            if changed == 0 {
+                return Err(DevXError::new(ErrorCode::ConnNotFound, "主机不存在"));
+            }
+        }
+        self.ops_get_host(id)?
+            .ok_or_else(|| DevXError::new(ErrorCode::ConnNotFound, "主机不存在"))
     }
 
     /// 解出连接所需的明文凭据（只在建连时短暂使用）。
@@ -802,12 +941,14 @@ impl Store {
             String,
             String,
             String,
+            String,
+            String,
         )> = conn
             .query_row(
                 "SELECT id, name, host, port, username, auth_type, password_enc, key_path, \
                         passphrase_enc, os, connect_timeout_secs, keepalive_secs, compress, \
                         jump_host, jump_port, jump_user, jump_auth_type, jump_password_enc, \
-                        jump_key_path, jump_passphrase_enc \
+                        jump_key_path, jump_passphrase_enc, rdp_json, proxy_type \
                  FROM ops_host WHERE id = ?1",
                 params![id],
                 |row| {
@@ -832,6 +973,8 @@ impl Store {
                         row.get(17)?,
                         row.get(18)?,
                         row.get(19)?,
+                        row.get::<_, Option<String>>(20)?.unwrap_or_default(),
+                        row.get::<_, Option<String>>(21)?.unwrap_or_default(),
                     ))
                 },
             )
@@ -858,6 +1001,8 @@ impl Store {
                 jump_password_enc,
                 jump_key_path,
                 jump_passphrase_enc,
+                rdp_json,
+                proxy_raw,
             )| OpsHostSecret {
                 id,
                 name,
@@ -872,6 +1017,7 @@ impl Store {
                 connect_timeout_secs: connect_timeout_secs.clamp(1, 120) as u32,
                 keepalive_secs: keepalive_secs.clamp(0, 3600) as u32,
                 compress: compress != 0,
+                proxy_type: normalize_proxy_type(&proxy_raw, &jump_host),
                 jump_host,
                 jump_port: jump_port.clamp(1, 65535) as u16,
                 jump_user,
@@ -883,6 +1029,7 @@ impl Store {
                 jump_password: crate::secret::decode_or_plain(&jump_password_enc, &key),
                 jump_key_path,
                 jump_passphrase: crate::secret::decode_or_plain(&jump_passphrase_enc, &key),
+                rdp_options: parse_rdp_json(&rdp_json),
             },
         ))
     }
@@ -999,6 +1146,7 @@ impl Store {
             connect_timeout_secs,
             keepalive_secs,
             compress,
+            proxy_type: jump.proxy_type,
             jump_host: jump.host,
             jump_port: jump.port,
             jump_user: jump.user,
@@ -1006,6 +1154,12 @@ impl Store {
             jump_password: jump.password,
             jump_key_path: jump.key_path,
             jump_passphrase: jump.passphrase,
+            rdp_options: input
+                .rdp_options
+                .clone()
+                .filter(|v| v.is_object())
+                .or_else(|| existing.as_ref().map(|e| e.rdp_options.clone()))
+                .unwrap_or_else(|| serde_json::json!({})),
         })
     }
 
@@ -1050,11 +1204,11 @@ impl Store {
 
         let saved_id = {
             let conn = self.lock();
-            let existing: (String, String, String, String, String, String, String, i64, i64, i64, String) = match id {
+            let existing: (String, String, String, String, String, String, String, i64, i64, i64, String, String) = match id {
                 Some(existing_id) => conn
                     .query_row(
                         "SELECT password_enc, passphrase_enc, key_path, os, note, name, group_name, \
-                                connect_timeout_secs, keepalive_secs, compress, env \
+                                connect_timeout_secs, keepalive_secs, compress, env, rdp_json \
                          FROM ops_host WHERE id = ?1",
                         params![existing_id],
                         |row| {
@@ -1070,6 +1224,7 @@ impl Store {
                                 row.get(8)?,
                                 row.get(9)?,
                                 row.get(10)?,
+                                row.get::<_, Option<String>>(11)?.unwrap_or_default(),
                             ))
                         },
                     )
@@ -1087,7 +1242,12 @@ impl Store {
                     30,
                     0,
                     String::new(),
+                    String::new(),
                 ),
+            };
+            let rdp_json = match input.rdp_options.as_ref().filter(|v| v.is_object()) {
+                Some(v) => v.to_string(),
+                None => existing.11.clone(),
             };
             // 重名检查：同名会让左侧列表与 AI 上下文说不清是哪台
             let duplicate: Option<String> = conn
@@ -1175,14 +1335,15 @@ impl Store {
                         os = ?10, note = ?11, group_name = ?12, connect_timeout_secs = ?13, \
                         keepalive_secs = ?14, compress = ?15, jump_host = ?16, jump_port = ?17, \
                         jump_user = ?18, jump_auth_type = ?19, jump_password_enc = ?20, \
-                        jump_key_path = ?21, jump_passphrase_enc = ?22, env = ?23, updated_at = ?24 \
+                        jump_key_path = ?21, jump_passphrase_enc = ?22, env = ?23, rdp_json = ?24, \
+                        proxy_type = ?26, updated_at = ?25 \
                      WHERE id = ?1",
                     params![
                         final_id, name, host, port as i64, username, auth_type, password_enc,
                         key_path, passphrase_enc, os, note, group, connect_timeout_secs,
                         keepalive_secs, compress, jump.host, jump.port as i64, jump.user,
                         jump.auth_type, jump_password_enc, jump.key_path, jump_passphrase_enc,
-                        env, now
+                        env, rdp_json, now, jump.proxy_type
                     ],
                 )?;
             } else {
@@ -1190,15 +1351,16 @@ impl Store {
                     "INSERT INTO ops_host (id, name, host, port, username, auth_type, password_enc, \
                         key_path, passphrase_enc, os, note, group_name, connect_timeout_secs, \
                         keepalive_secs, compress, jump_host, jump_port, jump_user, jump_auth_type, \
-                        jump_password_enc, jump_key_path, jump_passphrase_enc, env, created_at, updated_at) \
+                        jump_password_enc, jump_key_path, jump_passphrase_enc, env, rdp_json, \
+                        proxy_type, created_at, updated_at) \
                      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, \
-                             ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?24)",
+                             ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?26)",
                     params![
                         final_id, name, host, port as i64, username, auth_type, password_enc,
                         key_path, passphrase_enc, os, note, group, connect_timeout_secs,
                         keepalive_secs, compress, jump.host, jump.port as i64, jump.user,
                         jump.auth_type, jump_password_enc, jump.key_path, jump_passphrase_enc,
-                        env, now
+                        env, rdp_json, jump.proxy_type, now
                     ],
                 )?;
             }
@@ -1850,6 +2012,15 @@ fn windows_exec_script(command: &str) -> String {
 }
 
 fn open_session(host: &OpsHostSecret) -> Result<ssh2::Session> {
+    if crate::ops_rdp::is_rdp_host(host) {
+        return Err(DevXError::new(
+            ErrorCode::ConnConnectFailed,
+            "该主机为 RDP 桌面连接，不支持 SSH 终端 / 文件 / 运维命令",
+        )
+        .with_detail(
+            "请在主机页签点击「连接桌面」打开远程桌面；如需 SSH 运维，请另建 SSH 主机或把端口改为 22。",
+        ));
+    }
     let auth = if host.auth_type == "key" {
         SshAuth::Key {
             path: host.key_path.clone(),
@@ -1858,8 +2029,34 @@ fn open_session(host: &OpsHostSecret) -> Result<ssh2::Session> {
     } else {
         SshAuth::Password(host.password.clone())
     };
-    let jumping = !host.jump_host.trim().is_empty();
-    let result = if jumping {
+    let proxy_type = normalize_proxy_type(&host.proxy_type, &host.jump_host);
+    let result = if proxy_type == "socks5" || proxy_type == "http" {
+        let proxy = if proxy_type == "socks5" {
+            tunnel::ProxySpec::Socks5 {
+                host: host.jump_host.clone(),
+                port: host.jump_port,
+                user: host.jump_user.clone(),
+                password: host.jump_password.clone(),
+            }
+        } else {
+            tunnel::ProxySpec::Http {
+                host: host.jump_host.clone(),
+                port: host.jump_port,
+                user: host.jump_user.clone(),
+                password: host.jump_password.clone(),
+            }
+        };
+        tunnel::open_ssh_session_with_proxy(
+            &proxy,
+            &host.host,
+            host.port,
+            &host.username,
+            auth,
+            host.connect_timeout_secs,
+            host.keepalive_secs,
+            host.compress,
+        )
+    } else if proxy_type == "ssh" && !host.jump_host.trim().is_empty() {
         let jump_auth = if host.jump_auth_type == "key" {
             SshAuth::Key {
                 path: host.jump_key_path.clone(),
@@ -1896,6 +2093,8 @@ fn open_session(host: &OpsHostSecret) -> Result<ssh2::Session> {
             host.compress,
         )
     };
+    let jumping = proxy_type != "none"
+        && !host.jump_host.trim().is_empty();
     result.map_err(|err| {
         // 直连复用隧道模块的报错里写的是「跳板机」，换成主机语境；走跳板机时保留
         // 「跳板机 / 目标主机」的原始区分，避免用户看糊涂。
@@ -2630,6 +2829,7 @@ fn host_terminal_fingerprint(host: &OpsHostSecret) -> String {
     host.key_path.hash(&mut hasher);
     host.password.hash(&mut hasher);
     host.passphrase.hash(&mut hasher);
+    host.proxy_type.hash(&mut hasher);
     host.jump_host.hash(&mut hasher);
     host.jump_port.hash(&mut hasher);
     host.jump_user.hash(&mut hasher);
@@ -2954,16 +3154,16 @@ printf '@@cpu_model=%s\n' "$(awk -F': ' '/^model name/{print $2; exit}' /proc/cp
 printf '@@uptime=%s\n' "$(uptime -p 2>/dev/null || uptime 2>/dev/null)"
 printf '@@cpu=%s\n' "$(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null)"
 printf '@@load=%s\n' "$(cut -d' ' -f1-3 /proc/loadavg 2>/dev/null)"
-printf '@@mem=%s\n' "$(free -b 2>/dev/null | awk '/^Mem:/{print $2" "$3" "$7}')"
-printf '@@swap=%s\n' "$(free -b 2>/dev/null | awk '/^Swap:/{print $2" "$3}')"
+printf '@@mem=%s\n' "$(awk '/^MemTotal:/{t=$2} /^MemAvailable:/{a=$2} END{if(t>0) printf "%d %d %d", t*1024, (t-a)*1024, a*1024}' /proc/meminfo 2>/dev/null)"
+printf '@@swap=%s\n' "$(awk '/^SwapTotal:/{t=$2} /^SwapFree:/{f=$2} END{if(t>0) printf "%d %d", t*1024, (t-f)*1024}' /proc/meminfo 2>/dev/null)"
 printf '@@disk=%s\n' "$(df -P -B1 / 2>/dev/null | awk 'NR==2{print $2" "$3" "$4" "$5}')"
 printf '@@disks=%s\n' "$(df -P -B1 2>/dev/null | awk 'NR>1 && $6 ~ /^\// {printf "%s|%s|%s|%s|%s;", $6,$2,$3,$4,$5}')"
 printf '@@addrs=%s\n' "$(hostname -I 2>/dev/null)"
 printf '@@procs=%s\n' "$(ps -e --no-headers 2>/dev/null | wc -l | tr -d ' ')"
-_c1=$(awk '/^cpu /{print $2+$3+$4+$5+$6+$7+$8, $5}' /proc/stat 2>/dev/null)
-sleep 0.25
-_c2=$(awk '/^cpu /{print $2+$3+$4+$5+$6+$7+$8, $5}' /proc/stat 2>/dev/null)
-printf '@@cpu_pct=%s\n' "$(awk -v a="$_c1" -v b="$_c2" 'BEGIN{split(a,x," ");split(b,y," ");t=y[1]-x[1];i=y[2]-x[2];if(t>0){p=(t-i)*100/t;if(p<0)p=0;if(p>100)p=100;printf "%.1f",p}else printf "0"}')"
+_c1=$(awk '/^cpu /{print $2+$3+$4+$5+$6+$7+$8+$9, $5+$6}' /proc/stat 2>/dev/null)
+sleep 0.3
+_c2=$(awk '/^cpu /{print $2+$3+$4+$5+$6+$7+$8+$9, $5+$6}' /proc/stat 2>/dev/null)
+printf '@@cpu_pct=%s\n' "$(awk -v a="$_c1" -v b="$_c2" 'BEGIN{split(a,x," ");split(b,y," ");t=y[1]-x[1];i=y[2]-x[2];if(t>0){p=(t-i)*100/t;if(p<0)p=0;if(p>100)p=100;printf "%.2f",p}else printf "0"}')"
 printf '@@done=1\n'
 "#;
 
@@ -3112,11 +3312,11 @@ Emit 'done' '1'
 
 /// 趋势采样脚本（Linux）：只取 CPU 使用率与内存用量，尽量轻量。
 const OVERVIEW_TREND_SCRIPT: &str = r#"
-_c1=$(awk '/^cpu /{print $2+$3+$4+$5+$6+$7+$8, $5}' /proc/stat 2>/dev/null)
-sleep 0.25
-_c2=$(awk '/^cpu /{print $2+$3+$4+$5+$6+$7+$8, $5}' /proc/stat 2>/dev/null)
-printf '@@cpu_pct=%s\n' "$(awk -v a="$_c1" -v b="$_c2" 'BEGIN{split(a,x," ");split(b,y," ");t=y[1]-x[1];i=y[2]-x[2];if(t>0){p=(t-i)*100/t;if(p<0)p=0;if(p>100)p=100;printf "%.1f",p}else printf "0"}')"
-printf '@@mem=%s\n' "$(free -b 2>/dev/null | awk '/^Mem:/{print $3" "$2}')"
+_c1=$(awk '/^cpu /{print $2+$3+$4+$5+$6+$7+$8+$9, $5+$6}' /proc/stat 2>/dev/null)
+sleep 0.3
+_c2=$(awk '/^cpu /{print $2+$3+$4+$5+$6+$7+$8+$9, $5+$6}' /proc/stat 2>/dev/null)
+printf '@@cpu_pct=%s\n' "$(awk -v a="$_c1" -v b="$_c2" 'BEGIN{split(a,x," ");split(b,y," ");t=y[1]-x[1];i=y[2]-x[2];if(t>0){p=(t-i)*100/t;if(p<0)p=0;if(p>100)p=100;printf "%.2f",p}else printf "0"}')"
+printf '@@mem=%s\n' "$(awk '/^MemTotal:/{t=$2} /^MemAvailable:/{a=$2} END{if(t>0) printf "%d %d", (t-a)*1024, t*1024}' /proc/meminfo 2>/dev/null)"
 "#;
 
 /// 趋势采样脚本（Windows PowerShell）。
@@ -5182,6 +5382,34 @@ mod tests {
     }
 
     #[test]
+    fn set_rdp_options_only_touches_rdp_preset() {
+        let store = Store::open_in_memory().unwrap();
+        let saved = store.ops_save_host(&test_host_input(), None).unwrap();
+        let preset = serde_json::json!({"fullScreen": false, "width": 1280, "height": 720, "smartSizing": true});
+        let updated = store.ops_set_rdp_options(&saved.id, &preset).unwrap();
+        assert_eq!(updated.name, saved.name);
+        assert_eq!(updated.host, saved.host);
+        assert_eq!(updated.username, saved.username);
+        assert_eq!(updated.rdp_options, preset);
+        // 口令与其余连接信息保持不变
+        let secret = store.ops_get_host_secret(&saved.id).unwrap().unwrap();
+        assert_eq!(secret.password, "s3cret");
+        assert_eq!(secret.host, saved.host);
+        // 只带 RDP 设置也能再次保存
+        let again = store
+            .ops_set_rdp_options(&saved.id, &serde_json::json!({"experience": "quality"}))
+            .unwrap();
+        assert_eq!(again.rdp_options["experience"], "quality");
+        assert_eq!(
+            store.ops_get_host(&saved.id).unwrap().unwrap().rdp_options["experience"],
+            "quality"
+        );
+        // 非对象拒绝；不存在的主机报错
+        assert!(store.ops_set_rdp_options(&saved.id, &serde_json::json!([1, 2])).is_err());
+        assert!(store.ops_set_rdp_options("missing", &serde_json::json!({})).is_err());
+    }
+
+    #[test]
     fn windows_commands_use_encoded_powershell_and_merge_error_stream() {
         assert!(is_windows_os("Windows"));
         assert!(is_windows_os(" windows "));
@@ -5275,5 +5503,134 @@ mod tests {
         assert_eq!(parent_remote_path("C:"), None);
         assert_eq!(parent_remote_path("/C:/Users"), Some("/C:".to_string()));
         assert_eq!(parent_remote_path("/C:/Users/admin"), Some("/C:/Users".to_string()));
+    }
+
+    #[test]
+    fn proxy_type_persists_switches_and_does_not_mix_secrets() {
+        let store = Store::open_in_memory().unwrap();
+        let base = |proxy_type: &str, extra: OpsHostInput| OpsHostInput {
+            name: "proxy-host".into(),
+            host: "10.0.0.8".into(),
+            port: Some(3389),
+            username: "Administrator".into(),
+            os: Some("windows".into()),
+            password: Some("winpwd".into()),
+            proxy_type: Some(proxy_type.into()),
+            ..extra
+        };
+        // 新建 SOCKS5：端口缺省 1080，无认证也允许
+        let socks = store
+            .ops_save_host(
+                &base(
+                    "socks5",
+                    OpsHostInput {
+                        jump_host: Some("proxy.lab".into()),
+                        ..Default::default()
+                    },
+                ),
+                None,
+            )
+            .unwrap();
+        assert_eq!(socks.proxy_type, "socks5");
+        assert_eq!(socks.jump_port, 1080);
+        assert!(socks.has_jump_password == false);
+        let sec = store.ops_get_host_secret(&socks.id).unwrap().unwrap();
+        assert_eq!(sec.proxy_type, "socks5");
+        assert_eq!(sec.jump_host, "proxy.lab");
+        assert_eq!(sec.jump_port, 1080);
+
+        // 同类型编辑留空口令 = 沿用旧代理密码
+        let socks_auth = store
+            .ops_save_host(
+                &base(
+                    "socks5",
+                    OpsHostInput {
+                        jump_host: Some("proxy.lab".into()),
+                        jump_port: Some(1081),
+                        jump_user: Some("pu".into()),
+                        jump_password: Some("pp".into()),
+                        ..Default::default()
+                    },
+                ),
+                Some(&socks.id),
+            )
+            .unwrap();
+        assert_eq!(socks_auth.jump_port, 1081);
+        assert!(socks_auth.has_jump_password);
+        let kept = store
+            .ops_save_host(
+                &base(
+                    "socks5",
+                    OpsHostInput {
+                        jump_host: Some("proxy.lab".into()),
+                        ..Default::default()
+                    },
+                ),
+                Some(&socks.id),
+            )
+            .unwrap();
+        assert_eq!(kept.jump_port, 1081);
+        let sec = store.ops_get_host_secret(&socks.id).unwrap().unwrap();
+        assert_eq!(sec.jump_password, "pp");
+
+        // 切到 HTTP：端口默认 8080，不能把 SOCKS5 的密码当 HTTP 密码沿用
+        let http = store
+            .ops_save_host(
+                &base(
+                    "http",
+                    OpsHostInput {
+                        jump_host: Some("proxy.lab".into()),
+                        ..Default::default()
+                    },
+                ),
+                Some(&socks.id),
+            )
+            .unwrap();
+        assert_eq!(http.proxy_type, "http");
+        assert_eq!(http.jump_port, 8080);
+        assert!(!http.has_jump_password);
+        let sec = store.ops_get_host_secret(&socks.id).unwrap().unwrap();
+        assert_eq!(sec.jump_password, "");
+
+        // 关闭代理：清空代理字段与凭据
+        let off = store
+            .ops_save_host(
+                &base(
+                    "none",
+                    OpsHostInput {
+                        jump_port: Some(9999),
+                        ..Default::default()
+                    },
+                ),
+                Some(&socks.id),
+            )
+            .unwrap();
+        assert_eq!(off.proxy_type, "none");
+        assert_eq!(off.jump_host, "");
+        assert_eq!(off.jump_port, 22);
+        assert!(!off.has_jump_password);
+
+        // 旧式输入（不传 proxyType，只给 jumpHost）仍按 SSH 代理处理
+        let legacy = store
+            .ops_save_host(
+                &OpsHostInput {
+                    name: "legacy-jump".into(),
+                    host: "10.0.0.9".into(),
+                    username: "root".into(),
+                    password: Some("pw".into()),
+                    jump_host: Some("jump.lab".into()),
+                    jump_user: Some("ops".into()),
+                    jump_password: Some("jp".into()),
+                    ..Default::default()
+                },
+                None,
+            )
+            .unwrap();
+        assert_eq!(legacy.proxy_type, "ssh");
+        assert_eq!(legacy.jump_port, 22);
+        assert!(legacy.has_jump_password);
+        let sec = store.ops_get_host_secret(&legacy.id).unwrap().unwrap();
+        assert_eq!(sec.proxy_type, "ssh");
+        assert_eq!(sec.jump_password, "jp");
     }
 }

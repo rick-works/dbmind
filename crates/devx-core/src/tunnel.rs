@@ -33,11 +33,17 @@ use ssh2::{
 use crate::types::ConnectionConfig;
 use crate::{paths, DevXError, ErrorCode, Result};
 
-/// `ConnectionConfig.extra` 里存 SSH 配置的键。
+/// `ConnectionConfig.extra` 里存代理配置的键。
 ///
 /// 放 `extra` 而不是加表列：`connections` 表只有 `CREATE TABLE IF NOT EXISTS`、
 /// **没有迁移机制**（见 storage 模块的说明），加列会让老库直接缺字段。
 pub const EXTRA_SSH: &str = "ssh";
+
+/// 数据库连接可选的代理方式（`extra.ssh.kind`；缺省 = `ssh`，兼容旧数据）。
+pub const PROXY_NONE: &str = "none";
+pub const PROXY_SSH: &str = "ssh";
+pub const PROXY_SOCKS5: &str = "socks5";
+pub const PROXY_HTTP: &str = "http";
 
 /// 本机回环。隧道只在回环上监听 —— 绝不对外暴露一个「免认证的数据库入口」。
 const LOCAL_HOST: &str = "127.0.0.1";
@@ -184,9 +190,187 @@ fn port_of(ssh: &Value) -> u16 {
         .unwrap_or(22)
 }
 
+/// 规范化代理类型：缺省/未知按旧数据语义回落为 ssh（是否启用仍由 `enabled` 决定；
+/// 启用但缺地址时由 `SshConfig::from_config` / `ProxySpec::from_config` 给出缺什么）。
+fn normalize_proxy_kind(raw: &str, _has_host: bool) -> &'static str {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        PROXY_SOCKS5 => PROXY_SOCKS5,
+        PROXY_HTTP => PROXY_HTTP,
+        // 显式 none 就是不用代理（即使 host 里还留着上次的地址）
+        PROXY_NONE => PROXY_NONE,
+        _ => PROXY_SSH,
+    }
+}
+
+/// 代理类型的中文展示名（给报错文案用）。
+pub fn proxy_kind_label(kind: &str) -> &'static str {
+    match kind {
+        PROXY_SSH => "SSH",
+        PROXY_SOCKS5 => "SOCKS5",
+        PROXY_HTTP => "HTTP",
+        _ => "未启用",
+    }
+}
+
+fn default_proxy_port(kind: &str) -> u16 {
+    match kind {
+        PROXY_SOCKS5 => 1080,
+        PROXY_HTTP => 8080,
+        _ => 22,
+    }
+}
+
+/// 显式端口优先，缺省按代理类型给默认端口（SSH 22 / SOCKS5 1080 / HTTP 8080）。
+fn proxy_port_of(value: &Value, kind: &str) -> u16 {
+    value
+        .get("port")
+        .and_then(Value::as_u64)
+        .filter(|port| *port > 0 && *port <= u16::MAX as u64)
+        .map(|port| port as u16)
+        .unwrap_or_else(|| default_proxy_port(kind))
+}
+
+fn proxy_key_str(kind: &str, user: &str, host: &str, port: u16) -> String {
+    if user.is_empty() {
+        format!("{kind}={host}:{port}")
+    } else {
+        format!("{kind}={user}@{host}:{port}")
+    }
+}
+
+/// 统一代理规格：SSH 跳板机 / SOCKS5 / HTTP CONNECT。
+///
+/// 三种方式最后都落到「本地 127.0.0.1:端口」这一层，JDBC 与原生协议驱动
+/// 拿到的都只是本地转发地址 —— 驱动完全不需要知道代理的存在。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ProxySpec {
+    Ssh(SshConfig),
+    Socks5 {
+        host: String,
+        port: u16,
+        user: String,
+        password: String,
+    },
+    Http {
+        host: String,
+        port: u16,
+        user: String,
+        password: String,
+    },
+}
+
+impl ProxySpec {
+    /// 从数据库连接配置展开 `extra.ssh`（按 `kind` 区分 SSH / SOCKS5 / HTTP）。
+    /// 启用但字段不全时在这里就报错，避免拖到认证阶段变成一句没头没尾的失败。
+    pub fn from_config(config: &ConnectionConfig) -> Result<Option<ProxySpec>> {
+        let Some(ssh) = ssh_object(config) else {
+            return Ok(None);
+        };
+        if !ssh.get("enabled").and_then(Value::as_bool).unwrap_or(false) {
+            return Ok(None);
+        }
+        let kind = normalize_proxy_kind(&text(ssh, "kind"), !text(ssh, "host").is_empty());
+        match kind {
+            PROXY_NONE => Ok(None),
+            PROXY_SOCKS5 | PROXY_HTTP => {
+                let host = text(ssh, "host");
+                if host.is_empty() {
+                    return Err(conn_err(format!(
+                        "{} 代理已启用，但代理地址或端口没填",
+                        proxy_kind_label(kind)
+                    ))
+                    .with_detail(
+                        "在连接弹窗的「代理」页签里补上代理服务器地址与端口；\
+                         不用代理就把代理方式改成「未启用」。",
+                    ));
+                }
+                let port = proxy_port_of(ssh, kind);
+                let user = text(ssh, "user");
+                let password = text_raw(ssh, "password");
+                Ok(Some(if kind == PROXY_SOCKS5 {
+                    ProxySpec::Socks5 {
+                        host,
+                        port,
+                        user,
+                        password,
+                    }
+                } else {
+                    ProxySpec::Http {
+                        host,
+                        port,
+                        user,
+                        password,
+                    }
+                }))
+            }
+            _ => Ok(SshConfig::from_config(config)?.map(ProxySpec::Ssh)),
+        }
+    }
+
+    pub fn kind(&self) -> &'static str {
+        match self {
+            ProxySpec::Ssh(_) => PROXY_SSH,
+            ProxySpec::Socks5 { .. } => PROXY_SOCKS5,
+            ProxySpec::Http { .. } => PROXY_HTTP,
+        }
+    }
+
+    pub fn label(&self) -> &'static str {
+        proxy_kind_label(self.kind())
+    }
+
+    pub fn host(&self) -> &str {
+        match self {
+            ProxySpec::Ssh(spec) => &spec.host,
+            ProxySpec::Socks5 { host, .. } | ProxySpec::Http { host, .. } => host,
+        }
+    }
+
+    pub fn port(&self) -> u16 {
+        match self {
+            ProxySpec::Ssh(spec) => spec.port,
+            ProxySpec::Socks5 { port, .. } | ProxySpec::Http { port, .. } => *port,
+        }
+    }
+
+    pub fn user(&self) -> &str {
+        match self {
+            ProxySpec::Ssh(spec) => &spec.user,
+            ProxySpec::Socks5 { user, .. } | ProxySpec::Http { user, .. } => user,
+        }
+    }
+
+    /// 展示用端点（不含口令）：`user@host:port` 或 `host:port`。
+    pub fn endpoint_desc(&self) -> String {
+        let user = self.user();
+        if user.is_empty() {
+            format!("{}:{}", self.host(), self.port())
+        } else {
+            format!("{}@{}:{}", user, self.host(), self.port())
+        }
+    }
+
+    /// 隧道指纹：**不含口令**（会进会话键与日志）。
+    pub fn key(&self) -> String {
+        match self {
+            ProxySpec::Ssh(spec) => {
+                let auth = match &spec.auth {
+                    SshAuth::Key { .. } => "key",
+                    _ => "password",
+                };
+                format!("ssh={}@{}:{}/{auth}", spec.user, spec.host, spec.port)
+            }
+            ProxySpec::Socks5 { host, port, user, .. } => {
+                proxy_key_str(PROXY_SOCKS5, user, host, *port)
+            }
+            ProxySpec::Http { host, port, user, .. } => proxy_key_str(PROXY_HTTP, user, host, *port),
+        }
+    }
+}
+
 /// 隧道指纹：**不改配置、不做任何 I/O**，只描述「用哪条隧道」。
 ///
-/// 两个用途：① 作会话键的一部分（改了跳板机就必须换一条宿主会话）；
+/// 两个用途：① 作会话键的一部分（改了跳板机/代理就必须换一条宿主会话）；
 /// ② 作隧道复用表的键（同一条隧道可以被多个库/影子共享）。
 ///
 /// 刻意**不含口令**：它要进会话键，而会话键会出现在日志与宿主协议里。
@@ -199,16 +383,28 @@ pub fn tunnel_key(config: &ConnectionConfig) -> Option<String> {
     if host.is_empty() {
         return None;
     }
-    let auth = match text(ssh, "authType").as_str() {
-        "key" => format!("key:{}", text(ssh, "keyPath")),
-        _ => "password".to_string(),
-    };
-    Some(format!(
-        "ssh={}@{}:{}/{auth}",
-        text(ssh, "user"),
-        host,
-        port_of(ssh)
-    ))
+    let kind = normalize_proxy_kind(&text(ssh, "kind"), true);
+    match kind {
+        PROXY_NONE => None,
+        PROXY_SOCKS5 | PROXY_HTTP => Some(proxy_key_str(
+            kind,
+            &text(ssh, "user"),
+            &host,
+            proxy_port_of(ssh, kind),
+        )),
+        _ => {
+            let auth = match text(ssh, "authType").as_str() {
+                "key" => format!("key:{}", text(ssh, "keyPath")),
+                _ => "password".to_string(),
+            };
+            Some(format!(
+                "ssh={}@{}:{}/{auth}",
+                text(ssh, "user"),
+                host,
+                port_of(ssh)
+            ))
+        }
+    }
 }
 
 impl SshConfig {
@@ -222,9 +418,14 @@ impl SshConfig {
             return Ok(None);
         }
         let host = text(ssh, "host");
+        let kind = normalize_proxy_kind(&text(ssh, "kind"), !host.is_empty());
+        if kind != PROXY_SSH {
+            // SOCKS5 / HTTP 由 `ProxySpec::from_config` 处理；这里只认 SSH 跳板机
+            return Ok(None);
+        }
         let user = text(ssh, "user");
         if host.is_empty() || user.is_empty() {
-            return Err(conn_err("SSH 隧道已启用，但跳板机地址或用户名没填").with_detail(
+            return Err(conn_err("SSH 代理已启用，但跳板机地址或用户名没填").with_detail(
                 "在连接弹窗的「SSH 隧道」页签里补上跳板机地址与登录用户；\
                  不用隧道就把那个开关关掉。",
             ));
@@ -711,25 +912,25 @@ fn tunnels() -> &'static Mutex<HashMap<String, Entry>> {
     TUNNELS.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
-/// 这条连接该往哪个本地端口连；不需要隧道时返回 `None`。
+/// 这条连接该往哪个本地端口连；不需要代理时返回 `None`。
 ///
-/// **按「跳板机 + 目标地址」复用**：同一条连接的所有会话、以及它的影子连接
+/// **按「代理 + 目标地址」复用**：同一条连接的所有会话、以及它的影子连接
 /// （跨库浏览时按需生成的记录）都落在同一条隧道上。
 pub fn local_port_for(config: &ConnectionConfig) -> Result<Option<u16>> {
-    let Some(spec) = SshConfig::from_config(config)? else {
+    let Some(spec) = ProxySpec::from_config(config)? else {
         return Ok(None);
     };
     let target_host = config.host.clone().unwrap_or_default();
     let target_port = config.resolved_port().unwrap_or(0);
     if target_host.is_empty() || target_port == 0 {
-        return Err(conn_err("SSH 隧道需要一个可转发的目标地址，但连接里没有主机或端口")
-            .with_detail("隧道转发的是「跳板机视角下」的数据库地址：请在「基础信息」里\
-                          填好主机与端口，再从跳板机上确认这个地址是通的。"));
+        return Err(
+            conn_err("代理隧道需要一个可转发的目标地址，但连接里没有主机或端口").with_detail(
+                "代理转发的是「代理服务器视角下」的数据库地址：请在「基础信息」里\
+                 填好主机与端口，再从代理服务器上确认这个地址是通的。",
+            ),
+        );
     }
-    let key = format!(
-        "{}|->{target_host}:{target_port}",
-        tunnel_key(config).unwrap_or_default()
-    );
+    let key = format!("{}|->{target_host}:{target_port}", spec.key());
 
     let now = Instant::now();
     if let Some(entry) = reuse(&key, now) {
@@ -738,7 +939,7 @@ pub fn local_port_for(config: &ConnectionConfig) -> Result<Option<u16>> {
 
     // 建隧道要跑网络（最长 CONNECT_TIMEOUT），所以**不持锁**：
     // 持锁建隧道会让「另一条连接的握手」陪着一起等。
-    let tunnel = open_tunnel(&spec, &target_host, target_port, &key)?;
+    let tunnel = open_proxy_tunnel(&spec, &target_host, target_port, &key)?;
     let mut map = lock_tunnels();
     // 并发下可能已经有人建好了：让先来的留下，自己这条会被 drop（Drop 会关掉监听）
     let entry = map.entry(key).or_insert(Entry {
@@ -748,6 +949,53 @@ pub fn local_port_for(config: &ConnectionConfig) -> Result<Option<u16>> {
     });
     entry.last_used = now;
     Ok(Some(entry.tunnel.local_port))
+}
+
+fn tunnel_key_for_target(spec: &ProxySpec, target_host: &str, target_port: u16) -> String {
+    format!("{}|->{target_host}:{target_port}", spec.key())
+}
+
+/// 已存在的 TCP 代理隧道本地端口；只查表，不会新建隧道（供断开清理凭据用）。
+pub fn tcp_proxy_tunnel_local_port(
+    spec: &ProxySpec,
+    target_host: &str,
+    target_port: u16,
+) -> Option<u16> {
+    let key = tunnel_key_for_target(spec, target_host, target_port);
+    reuse(&key, Instant::now())
+}
+
+/// 给任意 TCP 目标（如 Windows RDP 的 3389）开一条代理本地转发（SSH / SOCKS5 / HTTP），
+/// 返回 `127.0.0.1:<port>`。与 [`local_port_for`] 共用同一张复用表、探活与空闲回收。
+pub fn tcp_proxy_tunnel_for(
+    spec: &ProxySpec,
+    target_host: &str,
+    target_port: u16,
+) -> Result<u16> {
+    let key = tunnel_key_for_target(spec, target_host, target_port);
+    let now = Instant::now();
+    if let Some(port) = reuse(&key, now) {
+        return Ok(port);
+    }
+    let tunnel = open_proxy_tunnel(spec, target_host, target_port, &key)?;
+    let mut map = lock_tunnels();
+    let entry = map.entry(key).or_insert(Entry {
+        tunnel,
+        last_used: now,
+        last_probe: now,
+    });
+    entry.last_used = now;
+    Ok(entry.tunnel.local_port)
+}
+
+/// 兼容旧调用：只支持 SSH 跳板机的转发入口（内部已统一走 [`tcp_proxy_tunnel_for`]）。
+pub fn tcp_tunnel_for(spec: &SshConfig, target_host: &str, target_port: u16) -> Result<u16> {
+    tcp_proxy_tunnel_for(&ProxySpec::Ssh(spec.clone()), target_host, target_port)
+}
+
+/// 兼容旧调用：查询已存在的 SSH 跳板隧道端口。
+pub fn tcp_tunnel_local_port(spec: &SshConfig, target_host: &str, target_port: u16) -> Option<u16> {
+    tcp_proxy_tunnel_local_port(&ProxySpec::Ssh(spec.clone()), target_host, target_port)
 }
 
 fn lock_tunnels() -> std::sync::MutexGuard<'static, HashMap<String, Entry>> {
@@ -852,6 +1100,436 @@ fn open_tunnel(
     }))
 }
 
+/// 建一条统一代理隧道：SSH 走原有的会话池转发；SOCKS5 / HTTP 走本地 TCP → 代理握手 → 双向转发。
+fn open_proxy_tunnel(
+    spec: &ProxySpec,
+    target_host: &str,
+    target_port: u16,
+    key: &str,
+) -> Result<Arc<Tunnel>> {
+    if let ProxySpec::Ssh(ssh) = spec {
+        return open_tunnel(ssh, target_host, target_port, key);
+    }
+
+    let listener = TcpListener::bind((LOCAL_HOST, 0)).map_err(|err| {
+        conn_err("本地端口分配失败，无法建立代理隧道").with_detail(format!("{err}"))
+    })?;
+    let local_port = listener
+        .local_addr()
+        .map_err(|err| conn_err("读取本地转发端口失败").with_detail(format!("{err}")))?
+        .port();
+
+    // 先探一次：代理不可达、认证失败、代理到目标不通，都要在这里说清楚，
+    // 否则驱动只会连一个没人转发的本地端口，报出来的是「连接被拒绝」。
+    let probe = connect_via_proxy(spec, target_host, target_port, CONNECT_TIMEOUT)?;
+    drop(probe);
+
+    listener
+        .set_nonblocking(true)
+        .map_err(|err| conn_err("本地转发端口设置失败").with_detail(format!("{err}")))?;
+
+    let stop = Arc::new(AtomicBool::new(false));
+    let label = format!(
+        "{} {} → {target_host}:{target_port}",
+        spec.label(),
+        spec.endpoint_desc()
+    );
+    let kind_name = spec.kind();
+    {
+        let stop = stop.clone();
+        let spec = spec.clone();
+        let target_host = target_host.to_string();
+        let label = label.clone();
+        let key = key.to_string();
+        std::thread::Builder::new()
+            .name(format!("{kind_name}-tunnel-{local_port}"))
+            .spawn(move || {
+                accept_loop_proxy(listener, stop, spec, target_host, target_port, label, key)
+            })
+            .map_err(|err| conn_err("代理隧道线程创建失败").with_detail(format!("{err}")))?;
+    }
+    tracing::info!(target: "devx::tunnel", label = %label, port = local_port, "代理隧道已建立");
+    Ok(Arc::new(Tunnel {
+        local_port,
+        stop,
+        label,
+        pool: Arc::new(SessionPool::new()),
+    }))
+}
+
+/// SOCKS5 / HTTP 代理隧道的监听循环：每条本地连接一条线程做代理握手并转发。
+#[allow(clippy::too_many_arguments)]
+fn accept_loop_proxy(
+    listener: TcpListener,
+    stop: Arc<AtomicBool>,
+    spec: ProxySpec,
+    target_host: String,
+    target_port: u16,
+    label: String,
+    key: String,
+) {
+    while !stop.load(Ordering::Relaxed) {
+        match listener.accept() {
+            Ok((stream, _peer)) => {
+                let spec = spec.clone();
+                let target_host = target_host.clone();
+                let forward_label = label.clone();
+                let spawned = std::thread::Builder::new()
+                    .name("proxy-forward".to_string())
+                    .spawn(move || {
+                        if let Err(err) = forward_proxy(stream, &spec, &target_host, target_port) {
+                            tracing::warn!(
+                                target: "devx::tunnel",
+                                label = %forward_label,
+                                error = %err,
+                                "一条代理转发连接结束"
+                            );
+                        }
+                    });
+                if let Err(err) = spawned {
+                    tracing::warn!(
+                        target: "devx::tunnel",
+                        label = %label,
+                        error = %err,
+                        "代理转发线程创建失败"
+                    );
+                }
+            }
+            Err(err) if err.kind() == ErrorKind::WouldBlock => std::thread::sleep(ACCEPT_POLL),
+            Err(err) => {
+                tracing::warn!(
+                    target: "devx::tunnel",
+                    label = %label,
+                    error = %err,
+                    "代理隧道监听中断，隧道关闭"
+                );
+                break;
+            }
+        }
+    }
+    let port = listener.local_addr().map(|addr| addr.port()).unwrap_or(0);
+    retire(&key, port);
+    tracing::debug!(target: "devx::tunnel", label = %label, "代理隧道已关闭");
+}
+
+/// 一条本地连接 → 经代理连到目标 → 双向搬运字节（复用 SSH 隧道的 [`pump`]）。
+fn forward_proxy(
+    mut local: TcpStream,
+    spec: &ProxySpec,
+    target_host: &str,
+    target_port: u16,
+) -> std::io::Result<()> {
+    let mut upstream = connect_via_proxy(spec, target_host, target_port, CONNECT_TIMEOUT)
+        .map_err(|err| std::io::Error::other(err.message))?;
+    let _ = upstream.set_nodelay(true);
+    let _ = local.set_nodelay(true);
+    let _ = local.set_nonblocking(true);
+    let _ = upstream.set_nonblocking(true);
+    let result = pump(&mut local, &mut upstream);
+    let _ = local.shutdown(Shutdown::Both);
+    let _ = upstream.shutdown(Shutdown::Both);
+    result
+}
+
+/// 连到目标地址：经代理完成 SOCKS5 / HTTP CONNECT 握手，返回已打通的 TCP 流。
+fn connect_via_proxy(
+    spec: &ProxySpec,
+    target_host: &str,
+    target_port: u16,
+    timeout: Duration,
+) -> Result<TcpStream> {
+    match spec {
+        ProxySpec::Ssh(_) => Err(conn_err("内部错误：SSH 跳板机不走代理握手")),
+        ProxySpec::Socks5 {
+            host,
+            port,
+            user,
+            password,
+        } => {
+            let mut stream = connect_proxy_tcp(host, *port, timeout, spec.label())?;
+            let _ = stream.set_nodelay(true);
+            socks5_handshake(&mut stream, user, password, target_host, target_port, timeout)?;
+            Ok(stream)
+        }
+        ProxySpec::Http {
+            host,
+            port,
+            user,
+            password,
+        } => {
+            let mut stream = connect_proxy_tcp(host, *port, timeout, spec.label())?;
+            let _ = stream.set_nodelay(true);
+            http_connect_handshake(&mut stream, user, password, target_host, target_port, timeout)?;
+            Ok(stream)
+        }
+    }
+}
+
+fn connect_proxy_tcp(
+    host: &str,
+    port: u16,
+    timeout: Duration,
+    label: &str,
+) -> Result<TcpStream> {
+    let address = format!("{host}:{port}");
+    let addrs: Vec<SocketAddr> = (host, port)
+        .to_socket_addrs()
+        .map_err(|err| {
+            conn_err(format!("{label} 代理地址无法解析：{address}")).with_detail(format!("{err}"))
+        })?
+        .collect();
+    if addrs.is_empty() {
+        return Err(conn_err(format!("{label} 代理地址无法解析：{address}")));
+    }
+    let mut last_err = None;
+    for addr in addrs {
+        match TcpStream::connect_timeout(&addr, timeout) {
+            Ok(stream) => return Ok(stream),
+            Err(err) => last_err = Some(err),
+        }
+    }
+    let detail = last_err
+        .map(|err| format!("{err}（{} 秒超时；确认代理地址端口可达）", timeout.as_secs()))
+        .unwrap_or_else(|| "无法连接".to_string());
+    Err(conn_err(format!("连不上 {label} 代理 {address}")).with_detail(detail))
+}
+
+fn proxy_io_err(label: &str, what: &str, err: std::io::Error) -> DevXError {
+    conn_err(format!("{label} 代理{what}失败")).with_detail(err.to_string())
+}
+
+/// SOCKS5 握手（RFC 1928 + RFC 1929 用户名/口令认证）。
+fn socks5_handshake(
+    stream: &mut TcpStream,
+    user: &str,
+    password: &str,
+    target_host: &str,
+    target_port: u16,
+    timeout: Duration,
+) -> Result<()> {
+    let _ = stream.set_read_timeout(Some(timeout));
+    let _ = stream.set_write_timeout(Some(timeout));
+    let label = "SOCKS5";
+    let offer_auth = !user.is_empty() || !password.is_empty();
+    let greeting: Vec<u8> = if offer_auth {
+        vec![0x05, 0x02, 0x00, 0x02]
+    } else {
+        vec![0x05, 0x01, 0x00]
+    };
+    stream
+        .write_all(&greeting)
+        .map_err(|err| proxy_io_err(label, "握手发送", err))?;
+
+    let mut reply = [0u8; 2];
+    stream
+        .read_exact(&mut reply)
+        .map_err(|err| proxy_io_err(label, "握手读取", err))?;
+    if reply[0] != 0x05 {
+        return Err(conn_err("目标不是 SOCKS5 代理服务")
+            .with_detail(format!("代理返回的协议版本是 0x{:02x}，应为 0x05。", reply[0])));
+    }
+    match reply[1] {
+        0x00 => {}
+        0x02 => {
+            if !offer_auth {
+                return Err(conn_err("SOCKS5 代理要求用户名和密码认证")
+                    .with_detail("在连接弹窗的「代理」页签里填上代理用户名与密码。"));
+            }
+            let user_bytes = user.as_bytes();
+            let pass_bytes = password.as_bytes();
+            let mut auth = Vec::with_capacity(3 + user_bytes.len() + pass_bytes.len());
+            auth.push(0x01);
+            auth.push(user_bytes.len().min(255) as u8);
+            auth.extend_from_slice(&user_bytes[..user_bytes.len().min(255)]);
+            auth.push(pass_bytes.len().min(255) as u8);
+            auth.extend_from_slice(&pass_bytes[..pass_bytes.len().min(255)]);
+            stream
+                .write_all(&auth)
+                .map_err(|err| proxy_io_err(label, "认证发送", err))?;
+            stream
+                .read_exact(&mut reply)
+                .map_err(|err| proxy_io_err(label, "认证读取", err))?;
+            if reply[0] != 0x01 || reply[1] != 0x00 {
+                return Err(conn_err("SOCKS5 代理认证失败")
+                    .with_detail("检查代理用户名和密码是否正确。"));
+            }
+        }
+        0xFF => {
+            return Err(conn_err("SOCKS5 代理不接受提供的认证方式")
+                .with_detail("确认代理是否需要用户名密码，以及填写的凭据是否正确。"));
+        }
+        other => {
+            return Err(conn_err(format!(
+                "SOCKS5 代理选择了不支持的认证方式（0x{other:02x}）"
+            )));
+        }
+    }
+
+    // CONNECT 请求
+    let mut request = vec![0x05, 0x01, 0x00];
+    if let Ok(ip) = target_host.parse::<std::net::Ipv4Addr>() {
+        request.push(0x01);
+        request.extend_from_slice(&ip.octets());
+    } else if let Ok(ip) = target_host.parse::<std::net::Ipv6Addr>() {
+        request.push(0x04);
+        request.extend_from_slice(&ip.octets());
+    } else {
+        let bytes = target_host.as_bytes();
+        if bytes.is_empty() || bytes.len() > 255 {
+            return Err(conn_err("SOCKS5 目标主机名过长或为空"));
+        }
+        request.push(0x03);
+        request.push(bytes.len() as u8);
+        request.extend_from_slice(bytes);
+    }
+    request.extend_from_slice(&target_port.to_be_bytes());
+    stream
+        .write_all(&request)
+        .map_err(|err| proxy_io_err(label, "CONNECT 发送", err))?;
+
+    let mut head = [0u8; 4];
+    stream
+        .read_exact(&mut head)
+        .map_err(|err| proxy_io_err(label, "CONNECT 读取", err))?;
+    if head[0] != 0x05 {
+        return Err(conn_err("SOCKS5 代理返回了无法识别的应答"));
+    }
+    if head[1] != 0x00 {
+        let reason = match head[1] {
+            1 => "代理服务器返回一般性错误",
+            2 => "代理规则不允许连接该目标",
+            3 => "网络不可达",
+            4 => "目标主机不可达",
+            5 => "目标端口连接被拒绝",
+            6 => "TTL 已过期",
+            7 => "代理不支持 CONNECT 命令",
+            8 => "代理不支持该地址类型",
+            _ => "未知错误",
+        };
+        return Err(conn_err(format!(
+            "SOCKS5 代理无法转发到 {target_host}:{target_port}：{reason}（代码 {}）",
+            head[1]
+        ))
+        .with_detail("确认代理服务器允许访问该目标地址与端口。"));
+    }
+    let skip = match head[3] {
+        0x01 => 4 + 2,
+        0x04 => 16 + 2,
+        0x03 => {
+            let mut len = [0u8; 1];
+            stream
+                .read_exact(&mut len)
+                .map_err(|err| proxy_io_err(label, "CONNECT 应答读取", err))?;
+            len[0] as usize + 2
+        }
+        _ => 0,
+    };
+    if skip > 0 {
+        let mut junk = vec![0u8; skip];
+        stream
+            .read_exact(&mut junk)
+            .map_err(|err| proxy_io_err(label, "CONNECT 应答读取", err))?;
+    }
+    let _ = stream.set_read_timeout(None);
+    let _ = stream.set_write_timeout(None);
+    Ok(())
+}
+
+/// HTTP 代理 CONNECT 隧道（可选 Basic 认证）。逐字节读响应头，不会吃掉隧道后续字节。
+fn http_connect_handshake(
+    stream: &mut TcpStream,
+    user: &str,
+    password: &str,
+    target_host: &str,
+    target_port: u16,
+    timeout: Duration,
+) -> Result<()> {
+    let _ = stream.set_read_timeout(Some(timeout));
+    let _ = stream.set_write_timeout(Some(timeout));
+    let label = "HTTP";
+    let authority = format!("{target_host}:{target_port}");
+    let mut request = format!(
+        "CONNECT {authority} HTTP/1.1\r\nHost: {authority}\r\nProxy-Connection: Keep-Alive\r\n"
+    );
+    if !user.is_empty() || !password.is_empty() {
+        let credential = base64(format!("{user}:{password}").as_bytes());
+        request.push_str(&format!("Proxy-Authorization: Basic {credential}\r\n"));
+    }
+    request.push_str("\r\n");
+    stream
+        .write_all(request.as_bytes())
+        .map_err(|err| proxy_io_err(label, "CONNECT 发送", err))?;
+
+    let mut head = Vec::with_capacity(256);
+    let mut byte = [0u8; 1];
+    loop {
+        match stream.read(&mut byte) {
+            Ok(0) => {
+                return Err(conn_err("HTTP 代理提前关闭了连接")
+                    .with_detail("代理服务器没有返回 CONNECT 应答。"));
+            }
+            Ok(_) => {
+                head.push(byte[0]);
+                if head.len() >= 4 && &head[head.len() - 4..] == b"\r\n\r\n" {
+                    break;
+                }
+                if head.len() > 16 * 1024 {
+                    return Err(conn_err("HTTP 代理返回的应答头过长"));
+                }
+            }
+            Err(err) => return Err(proxy_io_err(label, "应答读取", err)),
+        }
+    }
+    let text = String::from_utf8_lossy(&head);
+    let status_line = text.lines().next().unwrap_or("").trim();
+    let status = status_line.split_whitespace().nth(1).unwrap_or("");
+    if status == "200" {
+        let _ = stream.set_read_timeout(None);
+        let _ = stream.set_write_timeout(None);
+        return Ok(());
+    }
+    if status == "407" {
+        return Err(conn_err(format!("HTTP 代理需要认证或账号密码不正确：{status_line}"))
+            .with_detail("在连接弹窗的「代理」页签里填写代理服务器要求的用户名和密码。"));
+    }
+    Err(
+        conn_err(format!("HTTP 代理无法建立 CONNECT 隧道：{status_line}")).with_detail(
+            "确认代理服务器支持 HTTP CONNECT，且允许访问目标地址与端口。",
+        ),
+    )
+}
+
+/// 经 SOCKS5 / HTTP 代理连目标 SSH 主机并完成握手认证（运维主机的 SSH 终端走这里）。
+#[allow(clippy::too_many_arguments)]
+pub fn open_ssh_session_with_proxy(
+    proxy: &ProxySpec,
+    target_host: &str,
+    target_port: u16,
+    user: &str,
+    auth: SshAuth,
+    connect_timeout_secs: u32,
+    keepalive_secs: u32,
+    compress: bool,
+) -> Result<Session> {
+    let timeout = Duration::from_secs(connect_timeout_secs.clamp(1, 120) as u64);
+    let keepalive = if keepalive_secs == 0 {
+        None
+    } else {
+        Some(Duration::from_secs(keepalive_secs.min(3600) as u64))
+    };
+    let tcp = connect_via_proxy(proxy, target_host, target_port, timeout)?;
+    tcp.set_nodelay(true).ok();
+    enable_keepalive_with(&tcp, keepalive);
+    let address = format!("{target_host}:{target_port}");
+    let spec = SshConfig {
+        host: target_host.to_string(),
+        port: target_port,
+        user: user.to_string(),
+        auth,
+    };
+    authenticate_stream(tcp, &spec, &address, timeout, compress, "主机")
+}
+
 /// 建一条**新**会话（带握手限流）。
 ///
 /// 限流名额**只在握手期间持有**（块作用域）—— 曾经把租约写进 `forward` 的整个作用域，
@@ -905,20 +1583,31 @@ pub fn invalidate(config: &ConnectionConfig) -> bool {
     let Some(key) = tunnel_key(config) else {
         return false;
     };
-    let removed = { lock_tunnels().remove(&key) };
-    let Some(entry) = removed else {
-        return false;
+    let prefix = format!("{key}|->");
+    let removed: Vec<Entry> = {
+        let mut map = lock_tunnels();
+        let keys: Vec<String> = map
+            .keys()
+            .filter(|k| k.as_str() == key || k.starts_with(&prefix))
+            .cloned()
+            .collect();
+        keys.into_iter().filter_map(|k| map.remove(&k)).collect()
     };
-    // 必须**显式**置停止位并清池：监听线程自己拿着 Arc，只从 map 里摘掉不会触发
-    // `Tunnel::drop`，端口会继续 accept，新连接又被送进死链路。
-    entry.tunnel.stop.store(true, Ordering::Relaxed);
-    entry.tunnel.pool.clear();
-    tracing::warn!(
-        target: "devx::tunnel",
-        label = %entry.tunnel.label,
-        port = entry.tunnel.local_port,
-        "链路级失败：隧道已作废，下次连接会重新握手"
-    );
+    if removed.is_empty() {
+        return false;
+    }
+    for entry in &removed {
+        // 必须**显式**置停止位并清池：监听线程自己拿着 Arc，只从 map 里摘掉不会触发
+        // `Tunnel::drop`，端口会继续 accept，新连接又被送进死链路。
+        entry.tunnel.stop.store(true, Ordering::Relaxed);
+        entry.tunnel.pool.clear();
+        tracing::warn!(
+            target: "devx::tunnel",
+            label = %entry.tunnel.label,
+            port = entry.tunnel.local_port,
+            "链路级失败：隧道已作废，下次连接会重新握手"
+        );
+    }
     true
 }
 
@@ -1522,13 +2211,28 @@ pub fn describe(config: &ConnectionConfig) -> Option<String> {
         return None;
     }
     let target = match config.resolved_port() {
-        Some(port) => format!(
-            "{}:{}",
-            config.host.as_deref().unwrap_or("-"),
-            port
-        ),
+        Some(port) => format!("{}:{}", config.host.as_deref().unwrap_or("-"), port),
         None => config.host.as_deref().unwrap_or("-").to_string(),
     };
+    let host = text(ssh, "host");
+    let kind = normalize_proxy_kind(&text(ssh, "kind"), !host.is_empty());
+    if kind == PROXY_NONE || host.is_empty() {
+        return None;
+    }
+    if kind == PROXY_SOCKS5 || kind == PROXY_HTTP {
+        let port = proxy_port_of(ssh, kind);
+        let user = text(ssh, "user");
+        let endpoint = if user.is_empty() {
+            format!("{host}:{port}")
+        } else {
+            format!("{user}@{host}:{port}")
+        };
+        return Some(format!(
+            "{} {} → {target}",
+            proxy_kind_label(kind),
+            endpoint
+        ));
+    }
     Some(format!(
         "SSH {}@{}:{} → {target}",
         text(ssh, "user"),
@@ -1564,58 +2268,117 @@ pub fn ssh_extra_from_body(body: &Value, existing: Option<&Value>) -> Option<Val
             .unwrap_or_default()
             .to_string()
     };
+    let previous_kind = previous
+        .map(|p| normalize_proxy_kind(&text(p, "kind"), !text(p, "host").is_empty()))
+        .unwrap_or(PROXY_NONE);
+
+    let explicit = body
+        .get("sshType")
+        .and_then(Value::as_str)
+        .map(|v| v.trim().to_ascii_lowercase())
+        .unwrap_or_default();
+    let enabled = match explicit.as_str() {
+        // 新界面：`sshType` 是唯一真相（none / ssh / socks5 / http）
+        "" => body
+            .get("sshEnabled")
+            .and_then(Value::as_bool)
+            .unwrap_or(false),
+        PROXY_NONE => false,
+        PROXY_SSH | PROXY_SOCKS5 | PROXY_HTTP => true,
+        _ => body
+            .get("sshEnabled")
+            .and_then(Value::as_bool)
+            .unwrap_or(false),
+    };
+    let kind: &'static str = match explicit.as_str() {
+        PROXY_SSH | PROXY_SOCKS5 | PROXY_HTTP => {
+            if enabled {
+                match explicit.as_str() {
+                    PROXY_SOCKS5 => PROXY_SOCKS5,
+                    PROXY_HTTP => PROXY_HTTP,
+                    _ => PROXY_SSH,
+                }
+            } else {
+                previous_kind
+            }
+        }
+        PROXY_NONE => previous_kind,
+        _ => {
+            if enabled {
+                PROXY_SSH
+            } else {
+                previous_kind
+            }
+        }
+    };
+    // 只有「同一种代理方式」才沿用旧口令：从 SSH 切到 SOCKS5 不能把 SSH 口令当代理密码
+    let same_kind = previous_kind == kind && kind != PROXY_NONE;
     let previous_secret = |key: &str| -> Option<String> {
-        previous
-            .and_then(|ssh| ssh.get(key))
-            .and_then(Value::as_str)
-            .filter(|value| !value.is_empty())
-            .map(str::to_string)
+        if same_kind {
+            previous
+                .and_then(|ssh| ssh.get(key))
+                .and_then(Value::as_str)
+                .filter(|value| !value.is_empty())
+                .map(str::to_string)
+        } else {
+            None
+        }
     };
 
-    let enabled = body
-        .get("sshEnabled")
-        .and_then(Value::as_bool)
-        .unwrap_or(false);
     let mut ssh = Map::new();
     ssh.insert("enabled".to_string(), json!(enabled));
+    ssh.insert("kind".to_string(), json!(kind));
 
     let host = field("sshHost");
     if !host.is_empty() {
         ssh.insert("host".to_string(), json!(host));
     }
-    if let Some(port) = body
+    let default_port = match kind {
+        PROXY_SOCKS5 => 1080,
+        PROXY_HTTP => 8080,
+        _ => 22,
+    };
+    let port = body
         .get("sshPort")
         .and_then(Value::as_u64)
         .filter(|port| *port > 0 && *port <= u16::MAX as u64)
-    {
-        ssh.insert("port".to_string(), json!(port));
-    }
+        .map(|port| port as u16)
+        .unwrap_or(default_port);
+    ssh.insert("port".to_string(), json!(port));
     let user = field("sshUser");
     if !user.is_empty() {
         ssh.insert("user".to_string(), json!(user));
     }
-    let auth_type = {
-        let value = field("sshAuthType");
-        if value.is_empty() {
-            "password".to_string()
-        } else {
-            value
-        }
-    };
-    ssh.insert("authType".to_string(), json!(auth_type));
 
-    let key_path = field("sshKeyPath");
-    if !key_path.is_empty() {
-        ssh.insert("keyPath".to_string(), json!(key_path));
-    }
-    // 口令只在**这次真的填了**的时候覆盖；否则沿用已存的
-    let password = secret("sshPassword");
-    if let Some(value) = non_empty(password).or_else(|| previous_secret("password")) {
-        ssh.insert("password".to_string(), json!(value));
-    }
-    let passphrase = secret("sshKeyPassphrase");
-    if let Some(value) = non_empty(passphrase).or_else(|| previous_secret("keyPassphrase")) {
-        ssh.insert("keyPassphrase".to_string(), json!(value));
+    if kind == PROXY_SSH || kind == PROXY_NONE {
+        let auth_type = {
+            let value = field("sshAuthType");
+            if value.is_empty() {
+                "password".to_string()
+            } else {
+                value
+            }
+        };
+        ssh.insert("authType".to_string(), json!(auth_type));
+        let key_path = field("sshKeyPath");
+        if !key_path.is_empty() {
+            ssh.insert("keyPath".to_string(), json!(key_path));
+        }
+        // 口令只在**这次真的填了**的时候覆盖；否则沿用已存的
+        let password = secret("sshPassword");
+        if let Some(value) = non_empty(password).or_else(|| previous_secret("password")) {
+            ssh.insert("password".to_string(), json!(value));
+        }
+        let passphrase = secret("sshKeyPassphrase");
+        if let Some(value) = non_empty(passphrase).or_else(|| previous_secret("keyPassphrase")) {
+            ssh.insert("keyPassphrase".to_string(), json!(value));
+        }
+    } else {
+        // SOCKS5 / HTTP：用户名与密码均可选（内网无认证代理很常见）
+        let password = secret("sshPassword");
+        if let Some(value) = non_empty(password).or_else(|| previous_secret("password")) {
+            ssh.insert("password".to_string(), json!(value));
+        }
     }
 
     // 关掉开关时也保留这几项：下次再打开不必从头填一遍
@@ -1997,5 +2760,288 @@ mod tests {
         assert!(text.contains("10.0.0.9:3306"), "{text}");
         assert!(!text.contains("s3cr3t"), "{text}");
         assert_eq!(describe(&base()), None);
+    }
+
+    fn proxy_config(kind: &str, port: u16, user: &str, password: &str, target_port: u16) -> ConnectionConfig {
+        let mut config = ConnectionConfig::new("代理测试", ConnectionKind::Mysql)
+            .with_host("127.0.0.1")
+            .with_port(target_port);
+        config.extra = Some(json!({
+            EXTRA_SSH: {
+                "enabled": true, "kind": kind, "host": "127.0.0.1", "port": port,
+                "user": user, "password": password
+            }
+        }));
+        config
+    }
+
+    #[test]
+    fn 代理表单支持_socks5_与_http_且不串用旧口令() {
+        // 新建 SOCKS5：默认端口 1080，字段按代理方式落盘
+        let body = json!({
+            "sshType": "socks5", "sshHost": "10.0.0.5", "sshUser": "u", "sshPassword": "s3cr3t"
+        });
+        let extra = ssh_extra_from_body(&body, None).unwrap();
+        assert_eq!(extra["enabled"], true);
+        assert_eq!(extra["kind"], PROXY_SOCKS5);
+        assert_eq!(extra["host"], "10.0.0.5");
+        assert_eq!(extra["port"], 1080);
+        assert_eq!(extra["password"], "s3cr3t");
+        let mut config = base();
+        config.extra = Some(json!({ EXTRA_SSH: extra }));
+        let spec = ProxySpec::from_config(&config).unwrap().unwrap();
+        assert_eq!(spec.kind(), PROXY_SOCKS5);
+        assert_eq!(spec.port(), 1080);
+        let key = tunnel_key(&config).unwrap();
+        assert_eq!(key, "socks5=u@10.0.0.5:1080");
+        let desc = describe(&config).unwrap();
+        assert!(desc.contains("SOCKS5 u@10.0.0.5:1080"), "{desc}");
+        assert!(!desc.contains("s3cr3t"));
+
+        // 从 SSH 切到 HTTP：不能把旧 SSH 口令当代理密码沿用，端口默认 8080
+        let existing = json!({
+            EXTRA_SSH: {
+                "enabled": true, "kind": "ssh", "host": "jump", "port": 22,
+                "user": "root", "authType": "password", "password": "oldssh"
+            }
+        });
+        let body = json!({ "sshType": "http", "sshHost": "proxy", "sshUser": "u" });
+        let extra = ssh_extra_from_body(&body, Some(&existing)).unwrap();
+        assert_eq!(extra["kind"], PROXY_HTTP);
+        assert_eq!(extra["port"], 8080);
+        assert!(extra.get("password").is_none(), "切换代理方式不能沿用旧 SSH 口令: {extra}");
+
+        // 同一种方式留空口令才沿用
+        let existing_http = json!({
+            EXTRA_SSH: {
+                "enabled": true, "kind": "http", "host": "proxy", "port": 8080,
+                "user": "u", "password": "oldhttp"
+            }
+        });
+        let body = json!({ "sshType": "http", "sshHost": "proxy", "sshUser": "u", "sshPassword": "" });
+        let extra = ssh_extra_from_body(&body, Some(&existing_http)).unwrap();
+        assert_eq!(extra["password"], "oldhttp");
+
+        // 显式关闭：enabled=false（保留上次方式方便再打开），解析不出代理
+        let off = ssh_extra_from_body(&json!({ "sshType": "none" }), Some(&existing_http)).unwrap();
+        assert_eq!(off["enabled"], false);
+        let config = with_ssh(off);
+        assert!(ProxySpec::from_config(&config).unwrap().is_none());
+        assert_eq!(tunnel_key(&config), None);
+    }
+
+    #[test]
+    fn 代理配置不全时报错说明是哪种代理() {
+        let bad = with_ssh(json!({ "enabled": true, "kind": "socks5", "port": 1080 }));
+        let err = ProxySpec::from_config(&bad).unwrap_err();
+        assert!(err.message.contains("SOCKS5"), "{}", err.message);
+        let bad_http = with_ssh(json!({ "enabled": true, "kind": "http", "host": "         " }));
+        let err = ProxySpec::from_config(&bad_http).unwrap_err();
+        assert!(err.message.contains("HTTP"), "{}", err.message);
+    }
+
+    fn spawn_echo_server() -> u16 {
+        let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("bind echo");
+        let port = listener.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            for stream in listener.incoming().flatten() {
+                std::thread::spawn(move || {
+                    let mut s = stream;
+                    let mut buf = [0u8; 1024];
+                    loop {
+                        match s.read(&mut buf) {
+                            Ok(0) | Err(_) => break,
+                            Ok(n) => {
+                                if s.write_all(&buf[..n]).is_err() {
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                });
+            }
+        });
+        port
+    }
+
+    fn spawn_fake_socks5(cred: Option<(&'static str, &'static str)>) -> u16 {
+        let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("bind socks5");
+        let port = listener.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            for stream in listener.incoming().flatten() {
+                let cred = cred;
+                std::thread::spawn(move || {
+                    let mut client = stream;
+                    let mut head = [0u8; 2];
+                    if client.read_exact(&mut head).is_err() || head[0] != 5 {
+                        return;
+                    }
+                    let mut methods = vec![0u8; head[1] as usize];
+                    if client.read_exact(&mut methods).is_err() {
+                        return;
+                    }
+                    let method = if cred.is_some() && methods.contains(&2) {
+                        2
+                    } else if methods.contains(&0) {
+                        0
+                    } else {
+                        0xFF
+                    };
+                    if client.write_all(&[5, method]).is_err() || method == 0xFF {
+                        return;
+                    }
+                    if method == 2 {
+                        let mut head = [0u8; 2];
+                        if client.read_exact(&mut head).is_err() || head[0] != 1 {
+                            return;
+                        }
+                        let mut u = vec![0u8; head[1] as usize];
+                        if client.read_exact(&mut u).is_err() {
+                            return;
+                        }
+                        let mut plen = [0u8; 1];
+                        if client.read_exact(&mut plen).is_err() {
+                            return;
+                        }
+                        let mut p = vec![0u8; plen[0] as usize];
+                        if client.read_exact(&mut p).is_err() {
+                            return;
+                        }
+                        let (eu, ep) = cred.unwrap();
+                        if u != eu.as_bytes() || p != ep.as_bytes() {
+                            let _ = client.write_all(&[1, 1]);
+                            return;
+                        }
+                        if client.write_all(&[1, 0]).is_err() {
+                            return;
+                        }
+                    }
+                    let mut req = [0u8; 4];
+                    if client.read_exact(&mut req).is_err() || req[0] != 5 || req[1] != 1 {
+                        return;
+                    }
+                    let target = match req[3] {
+                        1 => {
+                            let mut a = [0u8; 4];
+                            if client.read_exact(&mut a).is_err() {
+                                return;
+                            }
+                            format!("{}.{}.{}.{}", a[0], a[1], a[2], a[3])
+                        }
+                        3 => {
+                            let mut l = [0u8; 1];
+                            if client.read_exact(&mut l).is_err() {
+                                return;
+                            }
+                            let mut h = vec![0u8; l[0] as usize];
+                            if client.read_exact(&mut h).is_err() {
+                                return;
+                            }
+                            String::from_utf8_lossy(&h).to_string()
+                        }
+                        _ => return,
+                    };
+                    let mut p = [0u8; 2];
+                    if client.read_exact(&mut p).is_err() {
+                        return;
+                    }
+                    let Ok(mut upstream) = TcpStream::connect((target.as_str(), u16::from_be_bytes(p))) else {
+                        let _ = client.write_all(&[5, 5, 0, 1, 0, 0, 0, 0, 0, 0]);
+                        return;
+                    };
+                    if client.write_all(&[5, 0, 0, 1, 127, 0, 0, 1, 0, 0]).is_err() {
+                        return;
+                    }
+                    let _ = client.set_nonblocking(true);
+                    let _ = upstream.set_nonblocking(true);
+                    let _ = pump(&mut client, &mut upstream);
+                });
+            }
+        });
+        port
+    }
+
+    fn spawn_fake_http_proxy(cred: Option<(&'static str, &'static str)>) -> u16 {
+        let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("bind http proxy");
+        let port = listener.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            for stream in listener.incoming().flatten() {
+                let cred = cred;
+                std::thread::spawn(move || {
+                    let mut client = stream;
+                    let mut head = Vec::new();
+                    let mut b = [0u8; 1];
+                    while head.len() < 8192 {
+                        match client.read(&mut b) {
+                            Ok(0) | Err(_) => return,
+                            Ok(_) => {
+                                head.push(b[0]);
+                                if head.len() >= 4 && &head[head.len() - 4..] == b"\r\n\r\n" {
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                    let text = String::from_utf8_lossy(&head).to_string();
+                    let first = text.lines().next().unwrap_or("");
+                    let authority = first.strip_prefix("CONNECT ").and_then(|v| v.split_whitespace().next()).unwrap_or("");
+                    let Some((host, port_s)) = authority.rsplit_once(':') else { return };
+                    let Ok(port) = port_s.parse::<u16>() else { return };
+                    if let Some((u, p)) = cred {
+                        let expected = format!("Proxy-Authorization: Basic {}", base64(format!("{u}:{p}").as_bytes()));
+                        if !text.lines().any(|line| line.eq_ignore_ascii_case(&expected)) {
+                            let _ = client.write_all(b"HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic\r\n\r\n");
+                            return;
+                        }
+                    }
+                    let Ok(mut upstream) = TcpStream::connect((host, port)) else {
+                        let _ = client.write_all(b"HTTP/1.1 502 Bad Gateway\r\n\r\n");
+                        return;
+                    };
+                    if client.write_all(b"HTTP/1.1 200 Connection Established\r\n\r\n").is_err() {
+                        return;
+                    }
+                    let _ = client.set_nonblocking(true);
+                    let _ = upstream.set_nonblocking(true);
+                    let _ = pump(&mut client, &mut upstream);
+                });
+            }
+        });
+        port
+    }
+
+    #[test]
+    fn socks5_与_http_代理转发端到端可用() {
+        let echo_port = spawn_echo_server();
+        for (kind, cred) in [
+            (PROXY_SOCKS5, None),
+            (PROXY_SOCKS5, Some(("user", "pass"))),
+            (PROXY_HTTP, None),
+            (PROXY_HTTP, Some(("user", "pass"))),
+        ] {
+            let proxy_port = if kind == PROXY_SOCKS5 {
+                spawn_fake_socks5(cred)
+            } else {
+                spawn_fake_http_proxy(cred)
+            };
+            let (user, pass) = cred.unwrap_or(("", ""));
+            let config = proxy_config(kind, proxy_port, user, pass, echo_port);
+            let local_port = local_port_for(&config)
+                .unwrap_or_else(|e| panic!("{kind} 建隧道失败: {}", e.message))
+                .expect("应返回本地转发端口");
+            let mut client = TcpStream::connect(("127.0.0.1", local_port)).expect("连本地隧道端口");
+            let payload = b"ping-through-proxy";
+            client.write_all(payload).unwrap();
+            let mut buf = vec![0u8; payload.len()];
+            client.read_exact(&mut buf).expect("经代理读回数据");
+            assert_eq!(&buf, payload, "{kind} 代理转发字节不一致");
+            drop(client);
+            assert!(invalidate(&config), "{kind} 应能作废隧道");
+            assert_eq!(tcp_proxy_tunnel_local_port(
+                &ProxySpec::from_config(&config).unwrap().unwrap(),
+                "127.0.0.1",
+                echo_port,
+            ), None);
+        }
     }
 }

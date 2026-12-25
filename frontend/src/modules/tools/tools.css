@@ -8,8 +8,6 @@
   box-shadow: 0 1px 8px var(--dc-shadow-sm);
   position: relative; z-index: 5;
 }
-.tools-top-label { margin-left: 10px; padding-left: 10px; border-left: 1px solid var(--dc-border); font-size: 12.5px; color: var(--dc-text-dim); letter-spacing: .3px; white-space: nowrap; }
-
 .tools-body { flex: 1; min-height: 0; display: flex; position: relative; background: var(--dc-bg); }
 
 /* 左侧菜单树 */

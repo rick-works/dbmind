@@ -728,6 +728,23 @@ pub fn connection_json(record: &ConnectionRecord) -> Value {
             value
         }
     };
+    let ssh_enabled = ssh
+        .and_then(|value| value.get("enabled"))
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    // 代理方式：none / ssh / socks5 / http。兼容旧数据（无 kind：有 host 视为 ssh）。
+    let ssh_type = if !ssh_enabled {
+        "none".to_string()
+    } else {
+        let kind = ssh_str("kind").trim().to_ascii_lowercase();
+        if matches!(kind.as_str(), "ssh" | "socks5" | "http") {
+            kind
+        } else if ssh_str("host").trim().is_empty() {
+            "none".to_string()
+        } else {
+            "ssh".to_string()
+        }
+    };
 
     json!({
         "id": record.id,
@@ -754,10 +771,8 @@ pub fn connection_json(record: &ConnectionRecord) -> Value {
         "socketTimeout": 600,
         "writeTimeout": 300,
         "esProtocol": "http",
-        "sshEnabled": ssh
-            .and_then(|value| value.get("enabled"))
-            .and_then(Value::as_bool)
-            .unwrap_or(false),
+        "sshEnabled": ssh_enabled,
+        "sshType": ssh_type,
         "sshHost": ssh_str("host"),
         "sshPort": ssh
             .and_then(|value| value.get("port"))

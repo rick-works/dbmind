@@ -28,6 +28,7 @@
              与前面的导航加一条竖线隔开；屏幕放不下时由 fitTopNav 把放不下的收进「更多」下拉 -->
         <template v-if="topMenuVisible.length">
           <span class="top-menu-sep" aria-hidden="true"></span>
+          <span class="top-menu-title">{{ $t('nav.quickActions') }}</span>
           <div class="top-menu-group" ref="topNavEl">
             <button
               v-for="(mi, i) in topMenuVisible"
@@ -9370,11 +9371,24 @@ const connTypeSummary = computed(() =>
    同一个变量）。别在这里再加 width/height —— 两处尺寸规则迟早打架。 */
 .top-nav { display: flex; align-items: center; gap: 6px; min-width: 0; }
 /* 数据库功能区与前面的工作区导航之间加一条竖线分隔；功能区吃满剩余宽度，
-   放不下时由 fitTopNav 从右往左把菜单项收成纯图标（文字隐藏、v-fast-tip 提示） */
-.top-menu-sep { width: 1px; height: 18px; flex: 0 0 auto; margin: 0 4px; background: var(--dc-border); }
+   放不下时由 fitTopNav 从右往左把菜单项收进「更多」 */
+.top-menu-sep { width: 1px; height: 16px; flex: 0 0 auto; margin: 0 10px; background: var(--dc-border); }
+.topbar .top-menu-title {
+  flex-shrink: 0; margin-right: 4px; font-size: calc(var(--dc-nav-fs, 14px) - 1px); font-weight: 400;
+  color: var(--dc-text-mid); white-space: nowrap; user-select: none;
+}
 .top-menu-group { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 2px; overflow: hidden; }
+/* 二级菜单：字号/字重/亮度都比工作区导航低一档，悬停和当前项用主色点亮，不抢一级的视觉 */
 .top-nav-item.top-menu-item,
-.top-nav-item.top-nav-more { border: none; background: transparent; font-family: inherit; }
+.top-nav-item.top-nav-more {
+  display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0;
+  padding: 0 9px; margin-right: 1px; height: 28px; min-height: 28px; line-height: 1;
+  font-size: calc(var(--dc-nav-fs, 14px) - 1px); font-weight: 400; color: var(--dc-text-mid);
+  border: 1px solid transparent; background: transparent; font-family: inherit; border-radius: 7px;
+  cursor: pointer; transition: all .15s; user-select: none;
+}
+.top-nav-item.top-menu-item:hover,
+.top-nav-item.top-nav-more:hover { background: var(--dc-primary-wash); color: var(--dc-primary); }
 /* 右侧图标组与平台页 GlobalTopActions 对齐：通用 .top-nav-item 带 2px 右外边距，
    会让每枚图标 spacing 变成 14px、整组比平台宽 14px，切工作区时按钮位置会跳 */
 /* 右侧图标组与左侧菜单之间留出明确空白，不要贴在一起（用户反馈「更多」贴着星星图标）；
@@ -9383,6 +9397,9 @@ const connTypeSummary = computed(() =>
 .topbar .top-nav-right { padding-left: 14px; flex-shrink: 0; }
 /* 窄屏：右侧图标组间距收紧、顶栏各组更紧凑（配合 WorkspaceNav 的纯图标收窄），
    保证功能菜单的「更多」始终完整可见、有空白与图标组分隔 */
+@media (max-width: 1280px) {
+  .topbar .top-menu-title { display: none; }
+}
 @media (max-width: 1160px) {
   .topbar .top-nav { gap: 4px; }
   .topbar .top-menu-sep { margin: 0 2px; }
@@ -9414,9 +9431,9 @@ const connTypeSummary = computed(() =>
   color: var(--dc-primary);
   background: var(--dc-primary-wash);
 }
-/* 收成图标的菜单项（fitTopNav，窗口窄时从右往左逐项收）：文字藏掉、对称 padding 让图标居中，
+/* 收成图标的菜单项（旧逻辑，窗口窄时从右往左逐项收）：文字藏掉、对称 padding 让图标居中，
    文字提示走 v-fast-tip（120ms）。 */
-.top-nav-item.icon-only { padding: 6px 9px; }
+.top-nav-item.icon-only { padding: 0 7px; }
 .top-nav-item.icon-only .nav-tx { display: none; }
 /* 「更多」下拉的触发项：与普通菜单项同款，仅补个收起的箭头 */
 .top-nav-more .more-caret { font-size: 12px; margin-left: 1px; transition: transform .15s; }
@@ -9441,6 +9458,8 @@ const connTypeSummary = computed(() =>
   display: inline-flex; align-items: center; justify-content: center;
   line-height: 1; flex: 0 0 auto;
 }
+.top-nav-item.top-menu-item .el-icon,
+.top-nav-item.top-nav-more .el-icon { font-size: calc(var(--dc-nav-fs, 14px) - 1px); }
 /* 右侧那组图标的尺寸由 index.css 的 `.top-icon-btn.top-icon-btn .el-icon` 决定
    （双类名权重更高，这里再写一条也不会生效，只会造成"两处真相"），故此处不重复声明。
    GitHub 的 octicon 现在也包在 el-icon 里，同样吃这条规则，所以不再需要 .gh-mark 的尺寸。 */
@@ -9674,7 +9693,10 @@ const connTypeSummary = computed(() =>
 .tab-ctx-menu .ctx-item:hover { background: var(--dc-primary-wash); color: var(--dc-text-strong); }
 .tab-ctx-menu .ctx-item .el-icon { font-size: 14px; }
 .tab-ctx-menu .divider { height: 1px; background: var(--dc-border); margin: 4px 6px; }
-.dc-tabs { flex: 1; min-height: 0; display: flex !important; flex-direction: column; border: none; }
+/* 右侧贯穿全高的 1px 分隔线放在 .dc-tabs 上：页签头和内容区共用同一条线，
+   不再由 .el-tabs__content 的 border-right 与 .ai-panel 的 border-left 叠加成双线
+   （上下粗细不一致就是这么来的）。 */
+.dc-tabs { flex: 1; min-height: 0; display: flex !important; flex-direction: column; border: none; border-right: 1px solid var(--dc-border); }
 .dc-tabs :deep(.el-tabs__header) { margin: 0; height: 35px; box-sizing: border-box; background: var(--dc-bg-input); padding: 0; border: none; border-left: 1px solid var(--dc-border); border-bottom: 1px solid var(--dc-border); justify-content: flex-start; }
 /* 「+」新建查询紧贴最后一个页签（与服务器页签栏一致），不推到最右；
    nav-wrap 按内容宽收缩、页签多时自身横向滚动，留出 36px 给「+」。 */
@@ -9751,7 +9773,7 @@ const connTypeSummary = computed(() =>
 .dc-tabs :deep(.el-tabs__item.is-active:hover) { color: var(--dc-primary) !important; background: var(--dc-primary-wash) !important; }
 .dc-tabs :deep(.el-tabs__item .el-icon.is-icon-close) { margin-left: 8px; vertical-align: middle; cursor: default; }
 .dc-tabs :deep(.el-tabs__item:not(.is-active):hover) { color: var(--dc-text) !important; background: var(--dc-bg-hover) !important; }
-.dc-tabs :deep(.el-tabs__content) { flex: 1 1 auto !important; min-height: 0; overflow: hidden; padding: 0; border: 1px solid var(--dc-border); border-top: none; background: var(--dc-bg-deep); }
+.dc-tabs :deep(.el-tabs__content) { flex: 1 1 auto !important; min-height: 0; overflow: hidden; padding: 0; border: none; border-left: 1px solid var(--dc-border); border-bottom: 1px solid var(--dc-border); background: var(--dc-bg-deep); }
 .dc-tabs :deep(.el-tab-pane) { height: 100%; display: flex; flex-direction: column; }
 
 /* ---- 页签拖拽排序 ----
@@ -10083,9 +10105,9 @@ const connTypeSummary = computed(() =>
 }
 
 /* 右侧栏形态的 AI 面板：固定宽度不参与收缩。
-   用 :not(.is-studio) 排除「中央工作区」形态——那种形态要占满 Tab，不能收缩，
-   也不需要左侧分隔线（它自身已带左侧能力导航栏）。 */
-.ai-panel:not(.is-studio) { flex-shrink: 0; border-left: 1px solid var(--dc-border); background: var(--dc-bg-sidebar); }
+   用 :not(.is-studio) 排除「中央工作区」形态——那种形态要占满 Tab，不能收缩。
+   左侧分隔线统一由 .dc-tabs 的 border-right 承担，避免和内容区右边框叠成双线。 */
+.ai-panel:not(.is-studio) { flex-shrink: 0; background: var(--dc-bg-sidebar); }
 
 /* 表右键菜单 */
 .ctx-menu {

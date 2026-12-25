@@ -186,26 +186,33 @@ const lastSeg = (path) => {
   const p = String(path || '')
   return p.includes('/') ? p.slice(p.lastIndexOf('/') + 1) : p
 }
-const folderLabel = (path) => (path ? lastSeg(path) : t('plat.tree.ungrouped'))
+// 与数据库侧 DEFAULT_GROUP / shape.rs 一致：「未分组」是真实分组，可直接重命名/置顶/删除
+const DEFAULT_GROUP = '未分组'
+const folderLabel = (path) => (path === DEFAULT_GROUP ? t('plat.tree.ungrouped') : lastSeg(path))
 
 /* ---------------- 树数据（多级分组 + 未分组垫底） ---------------- */
 
 const fullTree = computed(() => {
   const hostsByGroup = new Map()
   for (const h of props.hosts || []) {
-    const g = normalizePath(h.group)
+    const g = normalizePath(h.group) || DEFAULT_GROUP
     if (!hostsByGroup.has(g)) hostsByGroup.set(g, [])
     hostsByGroup.get(g).push(h)
   }
   const paths = new Set()
-  for (const g of hostsByGroup.keys()) if (g) paths.add(g)
+  for (const g of hostsByGroup.keys()) paths.add(g)
   for (const g of props.groups || []) {
     const p = normalizePath(g)
     if (p) paths.add(p)
   }
   const arr = Array.from(paths)
   const pins = (props.pins || []).map(normalizePath).filter((p) => arr.includes(p))
-  const ordered = pins.length ? [...pins, ...arr.filter((p) => !pins.includes(p))] : arr
+  // 未分组永远垫底（与数据库侧一致），其余按置顶优先
+  const ordered = [
+    ...pins.filter((p) => p !== DEFAULT_GROUP),
+    ...arr.filter((p) => !pins.includes(p) && p !== DEFAULT_GROUP)
+  ]
+  if (arr.includes(DEFAULT_GROUP)) ordered.push(DEFAULT_GROUP)
   const roots = []
   const index = new Map()
   const ensureFolder = (path) => {
@@ -225,9 +232,8 @@ const fullTree = computed(() => {
     else roots.push(node)
     return node
   }
-  for (const env of [...ordered, '']) {
+  for (const env of ordered) {
     const list = hostsByGroup.get(env) || []
-    if (env === '' && !list.length) continue
     const node = ensureFolder(env)
     for (const h of list) {
       node.children.push({
@@ -269,7 +275,6 @@ const canExpand = (data) => data.kind === 'folder' && (data.children || []).leng
 /* ---------------- 展开状态 / 高亮 ---------------- */
 
 const expandedKeys = ref([])
-const knownRoots = new Set()
 
 const addExpanded = (key) => {
   if (!expandedKeys.value.includes(key)) expandedKeys.value = [...expandedKeys.value, key]
@@ -294,15 +299,6 @@ const collectFolderKeys = (nodes, out = []) => {
   }
   return out
 }
-
-watch(fullTree, (nodes) => {
-  for (const n of nodes) {
-    if (n.kind !== 'folder') continue
-    if (knownRoots.has(n.path)) continue
-    knownRoots.add(n.path)
-    addExpanded(n.id)
-  }
-}, { immediate: true, flush: 'post' })
 
 watch(search, (val) => {
   if (!String(val || '').trim()) return
@@ -356,7 +352,7 @@ const onDragEnd = () => {
 }
 
 const doMoveHost = async (host, group) => {
-  const target = normalizePath(group)
+  const target = normalizePath(group) === DEFAULT_GROUP ? '' : normalizePath(group)
   if (!host || normalizePath(host.group) === target) return false
   try {
     await moveOpsHostGroup(host.id, target)
@@ -401,7 +397,7 @@ const onNodeClick = (data, node) => {
 /* ---------------- 分组路径集合 ---------------- */
 
 const allFolderPaths = computed(() => {
-  const set = new Set()
+  const set = new Set([DEFAULT_GROUP])
   const add = (raw) => {
     const segs = normalizePath(raw).split('/').filter(Boolean)
     let cur = ''
@@ -475,9 +471,9 @@ defineExpose({ expandGroup: addExpandedAncestors, createGroup })
 
 const commitRename = async () => {
   const from = renamingKey.value
+  renamingKey.value = ''
   if (!from) return
   const tail = String(renameDraft.value || '').trim()
-  renamingKey.value = ''
   if (!tail || tail === lastSeg(from)) return
   if (tail.includes('/')) {
     ElMessage.warning(t('plat.tree.nameNoSlash'))
@@ -497,6 +493,12 @@ const commitRename = async () => {
   try {
     const res = await renameOpsGroup({ from, to })
     applyGroups(res, props.groups, props.pins)
+    // 旧数据里无分组主机的 group 仍是空串，重命名「未分组」时一并迁入新组
+    if (from === DEFAULT_GROUP) {
+      for (const h of (props.hosts || []).filter((h) => !normalizePath(h.group))) {
+        await moveOpsHostGroup(h.id, to)
+      }
+    }
     expandedKeys.value = expandedKeys.value.map((k) => {
       if (!k.startsWith('group:')) return k
       const p = k.slice(6)
@@ -516,10 +518,10 @@ const deleteGroup = async (path) => {
   if (!path) return
   const movedCount = (props.hosts || []).filter((h) => {
     const g = normalizePath(h.group)
-    return g === path || g.startsWith(path + '/')
+    return g === path || g.startsWith(path + '/') || (path === DEFAULT_GROUP && !g)
   }).length
   const subCount = Array.from(allFolderPaths.value).filter((p) => p !== path && p.startsWith(path + '/')).length
-  const name = lastSeg(path)
+  const name = folderLabel(path)
   try {
     await ElMessageBox.confirm(
       t('plat.tree.deleteBody', { name, n: movedCount, m: subCount }),
@@ -535,6 +537,7 @@ const deleteGroup = async (path) => {
     expandedKeys.value = expandedKeys.value.filter((k) => {
       if (!k.startsWith('group:')) return true
       const p = k.slice(6)
+      if (path === DEFAULT_GROUP && p === DEFAULT_GROUP) return true
       return !(p === path || p.startsWith(path + '/'))
     })
     emit('changed')

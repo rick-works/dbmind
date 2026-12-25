@@ -875,7 +875,7 @@ dependencies = [
 
 [[package]]
 name = "devx-cli"
-version = "3.0.3"
+version = "3.1.0"
 dependencies = [
  "clap",
  "devx-core",
@@ -886,7 +886,7 @@ dependencies = [
 
 [[package]]
 name = "devx-core"
-version = "3.0.3"
+version = "3.1.0"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -905,7 +905,7 @@ dependencies = [
 
 [[package]]
 name = "devx-desktop"
-version = "3.0.3"
+version = "3.1.0"
 dependencies = [
  "devx-core",
  "devx-web",
@@ -919,7 +919,7 @@ dependencies = [
 
 [[package]]
 name = "devx-mcp"
-version = "3.0.3"
+version = "3.1.0"
 dependencies = [
  "devx-core",
  "serde_json",
@@ -927,7 +927,7 @@ dependencies = [
 
 [[package]]
 name = "devx-web"
-version = "3.0.3"
+version = "3.1.0"
 dependencies = [
  "axum",
  "base64 0.22.1",

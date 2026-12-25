@@ -1762,14 +1762,35 @@
     <h2 class="sec-title reveal" data-eyebrow="RELEASES">版本</h2>
 
     <div class="rel-timeline">
-      <!-- v3.0.3（最新） -->
+      <!-- v3.1.0（最新） -->
+      <article class="rel-item reveal">
+        <div class="rel-rail"><span class="rel-dot"></span></div>
+        <div class="rel-body">
+          <div class="rel-head">
+            <span class="rel-ver">v3.1.0</span>
+            <span class="rel-tag tag-minor">小版本</span>
+            <span class="rel-tag tag-latest">最新</span>
+            <span class="rel-date">2026-12-26</span>
+          </div>
+          <ul class="rel-notes">
+            <li><b>数据库连接统一支持代理</b>：连接弹窗的「代理」页签可选 SSH 跳板机 / SOCKS5 / HTTP CONNECT（账号密码可留空），测试连接、查询、数据同步与结构浏览自动走本机转发，无需为每种数据库单独配置。</li>
+            <li><b>服务器工作区支持远程桌面（RDP）：Windows 主机可一键打开 RDP，支持调用系统 mstsc 或应用内 Web 桌面两种方式，显示分辨率 / 全屏 / 智能缩放与剪贴板、磁盘、打印机、音频、麦克风等重定向按主机保存，经跳板机或代理访问的主机同样可用；本机 CredSSP 策略拦截时给出原因与修复建议，可复制临时放行命令或仍要连接。</b></li>
+            <li><b>主机分项监控与批量命令</b>：主机详情新增 CPU / 内存 / 网络 / 磁盘 / 显卡分项监控卡片并支持自动刷新；服务器工作区底部工具栏可选多台主机批量执行快捷命令，并管理收藏常用命令与历史命令。</li>
+            <li><b>顶栏与界面精简</b>：各工作区顶栏统一为一级工作区导航 + 「快捷操作」二级菜单（服务器收敛为新建主机 / 新建分组，笔记为新建笔记 / 新建笔记本 / 新建标签）；服务器树分组默认折叠；RDP 面板两张信息卡的标题与布局统一。</li>
+          </ul>
+          <div class="rel-links">
+            <a class="btn btn-primary" href="https://gitee.com/rick-works/devx/releases/tag/v3.1.0" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://gitee.com/rick-works/devx/releases/tag/v3.1.0" target="_blank" rel="noopener">下载 v3.1.0</a>
+          </div>
+        </div>
+      </article>
+      <!-- v3.0.3 -->
       <article class="rel-item reveal">
         <div class="rel-rail"><span class="rel-dot"></span></div>
         <div class="rel-body">
           <div class="rel-head">
             <span class="rel-ver">v3.0.3</span>
             <span class="rel-tag tag-patch">修订版</span>
-            <span class="rel-tag tag-latest">最新</span>
             <span class="rel-date">2026-12-25</span>
           </div>
           <ul class="rel-notes">

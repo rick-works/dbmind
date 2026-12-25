@@ -46,6 +46,8 @@ pub mod mssql_scope;
 pub mod nosql;
 // 平台运维（服务器主机 / SSH / AI 步骤确认 / 审计）
 pub mod ops;
+/// 平台运维：应用内 Web RDP 的 RDCleanPath WebSocket 代理与连接信息。
+pub(crate) mod rdp_web;
 /// 插件中心：官网托管、产品内一键安装的声明式扩展包（当前只有 skill 类型）。
 pub mod plugins;
 pub mod query;

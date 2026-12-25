@@ -19,6 +19,7 @@
       <!-- 服务器工作区常用功能：仅点「服务器」时显示，竖线之后、窄屏放不下的收进「更多」 -->
       <template v-if="active === 'ops'">
         <span class="top-menu-sep" aria-hidden="true"></span>
+        <span class="top-menu-title">{{ $t('nav.quickActions') }}</span>
         <div class="top-menu-group" ref="opsNavEl">
           <button
             v-for="(mi, i) in OPS_MENU"
@@ -130,7 +131,10 @@
                   @contextmenu.prevent="showHostTabCtx($event, h)"
                 >
                   <HostTypeIcon :os="h.os" />
-                  <i class="tab-conn-dot" :class="{ 'is-on': hostTermStatus[h.id] === 'open' }"></i>
+                  <i
+                    class="tab-conn-dot"
+                    :class="{ 'is-on': isRdpHost(h) ? hostTermStatus[h.id] === 'rdp' : hostTermStatus[h.id] === 'open' }"
+                  ></i>
                   <span class="tab-name">{{ h.name }}</span>
                   <span class="tab-close" :title="$t('plat.ops.tabs.close')" @click.stop="closeHostTab(h.id)">
                     <el-icon><Close /></el-icon>
@@ -153,6 +157,9 @@
                 @edit="openHostDialog($event)"
                 @deleted="onHostDeleted"
                 @term-status="(s) => hostTermStatus[h.id] = s"
+                @term-command="(cmd) => onHostTermCommand(h, cmd)"
+                @term-input="(data) => onHostTermInput(h.id, data)"
+                @host-updated="onHostUpdated"
               />
             </div>
             <WelcomeBoard v-else :title="$t('plat.ops.welcome')" :tip="$t('plat.ops.welcomeTip')" :cols="2">
@@ -173,6 +180,13 @@
                 <el-icon class="ac-arrow"><ArrowRight /></el-icon>
               </button>
             </WelcomeBoard>
+          <OpsTermToolbar
+            v-if="!selectedIsRdp"
+            :hosts="toolbarHosts"
+            :selected-host-id="toolbarSelectedHostId"
+            :term-status="hostTermStatus"
+            @run-pty="onToolbarRunPty"
+          />
         </div>
       </main>
 
@@ -250,7 +264,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import {
   Monitor, Plus, Close, ArrowRight, ArrowLeft, ArrowDown, CircleClose, Delete, Refresh,
-  Folder, FolderAdd
+  FolderAdd
 } from '@element-plus/icons-vue'
 import GlobalTopActions from '../../common/GlobalTopActions.vue'
 import WindowControls from '../../common/WindowControls.vue'
@@ -263,11 +277,13 @@ import WelcomeBoard from './WelcomeBoard.vue'
 import HostDetail from './HostDetail.vue'
 import HostDialog from './HostDialog.vue'
 import HostTypeIcon from './HostTypeIcon.vue'
+import OpsTermToolbar from './OpsTermToolbar.vue'
 import AiOpsPanel from './AiOpsPanel.vue'
 import ServerSidebar from './ServerSidebar.vue'
 import { t, locale } from '../../utils/i18n'
 import { errMsg } from '../../utils/errMsg'
 import { aiPanelWidth, clampAiPanelWidth, saveAiPanelWidth } from '../../utils/aiPanelWidth'
+import { addToolbarHistory, isRdpHost, opsToolbarPrefs } from '../../utils/opsToolbar'
 import { listConnections, queryTrend } from '../../api'
 import {
   listOpsHosts, listOpsRuns, getOpsSettings, saveOpsSettings
@@ -347,10 +363,7 @@ const hostPins = ref([])
 // 服务器顶栏常用功能（与数据库顶栏菜单同位置：工作区导航右侧、竖线之后）
 const OPS_MENU = [
   { id: 'newHost', icon: Plus, label: () => t('plat.ops.newHost') },
-  { id: 'newFolder', icon: FolderAdd, label: () => t('plat.tree.menu.newFolder') },
-  { id: 'terminal', icon: Monitor, label: () => t('plat.ops.tab.terminal'), needHost: true },
-  { id: 'files', icon: Folder, label: () => t('plat.ops.tab.files'), needHost: true },
-  { id: 'refresh', icon: Refresh, label: () => t('plat.ops.refresh') }
+  { id: 'newFolder', icon: FolderAdd, label: () => t('plat.tree.menu.newFolder') }
 ]
 const opsNavEl = ref(null)
 const opsMenuShownCount = ref(OPS_MENU.length)
@@ -402,18 +415,17 @@ const onOpsNavResize = () => {
 const opsMenuRun = (id) => {
   if (id === 'newHost') { openHostDialog(); return }
   if (id === 'newFolder') { sidebarRef.value?.createGroup(''); return }
-  if (id === 'refresh') { refreshAll(); return }
-  if (id === 'terminal' || id === 'files') {
-    const h = selectedHost.value
-    if (!h) { ElMessage.info(t('plat.ops.pickHostFirst')); return }
-    if (!openHostIds.value.includes(h.id)) openHostTab(h.id)
-    nextTick(() => hostDetailRefs[h.id]?.switchTab?.(id))
-  }
 }
 
 const selectedHost = computed(() => hosts.value.find((h) => h.id === selectedHostId.value) || null)
+// RDP 主机用 HostDetail 自带的 RDP 底部工具栏，不显示 SSH 终端工具栏
+const selectedIsRdp = computed(() => isRdpHost(selectedHost.value))
 const openHosts = computed(() =>
   openHostIds.value.map((id) => hosts.value.find((h) => h.id === id)).filter(Boolean))
+// RDP 主机没有 SSH 终端，底部批量命令工具栏只面向 SSH 主机
+const toolbarHosts = computed(() => openHosts.value.filter((h) => !isRdpHost(h)))
+const toolbarSelectedHostId = computed(() =>
+  isRdpHost(selectedHost.value) ? '' : selectedHostId.value)
 const showSidebar = computed(() => active.value === 'home' || active.value === 'ops')
 
 const loadHosts = async (silent = false) => {
@@ -522,6 +534,18 @@ const hostDetailRefs = {}
 const setHostDetailRef = (id, el) => {
   if (el) hostDetailRefs[id] = el
   else delete hostDetailRefs[id]
+}
+// 终端底部工具栏：批量发到每台已打开主机的 PTY、终端交互命令自动入历史、同步输入广播
+const onToolbarRunPty = async ({ command, targetIds }) => {
+  if (!command || !Array.isArray(targetIds) || !targetIds.length) return
+  await Promise.all(targetIds.map((id) => hostDetailRefs[id]?.sendToTerminal?.(command)))
+}
+const onHostTermCommand = (h, cmd) => addToolbarHistory(cmd, { host: h?.name || '', scope: 'term' })
+const onHostTermInput = (hostId, data) => {
+  if (!opsToolbarPrefs.value.syncInput || !data) return
+  for (const h of openHosts.value) {
+    if (h.id !== hostId) hostDetailRefs[h.id]?.sendRawInput?.(data)
+  }
 }
 const showHostTabCtx = (e, h) => {
   if (!h?.id) return
@@ -660,6 +684,13 @@ const onHostSaved = async (host) => {
   }
 }
 
+// 详情面板保存 RDP 预设后仅回填列表里的主机对象，不切页签、不弹 AI 面板
+const onHostUpdated = (host) => {
+  if (!host?.id) return
+  const idx = hosts.value.findIndex((h) => h.id === host.id)
+  if (idx >= 0) hosts.value[idx] = host
+}
+
 const onHostGroupCreated = async (group) => {
   const name = String(group || '').trim()
   if (!name) return
@@ -786,21 +817,25 @@ onBeforeUnmount(() => {
 .plat-top { height: 40px; flex-shrink: 0; display: flex; align-items: center; justify-content: flex-start; padding: 0 16px 0 10px; background: linear-gradient(180deg, var(--dc-bg-card), var(--dc-bg-soft)); border-bottom: 1px solid var(--dc-border); box-shadow: 0 1px 8px var(--dc-shadow-sm); position: relative; z-index: 5; }
 .plat-body { flex: 1; min-height: 0; display: flex; position: relative; }
 
-/* 服务器顶栏常用功能（复用数据库顶栏的竖线 / 菜单项样式，scoped 作用域内等价声明） */
-.plat-top .top-menu-sep { width: 1px; height: 18px; flex: 0 0 auto; margin: 0 8px; background: var(--dc-border); }
+/* 服务器顶栏常用功能（一级工作区导航右侧的二级工具条，视觉弱化以区分层级） */
+.plat-top .top-menu-sep { width: 1px; height: 16px; flex: 0 0 auto; margin: 0 10px; background: var(--dc-border); }
+.plat-top .top-menu-title {
+  flex-shrink: 0; margin-right: 4px; font-size: calc(var(--dc-nav-fs, 14px) - 1px); font-weight: 400;
+  color: var(--dc-text-mid); white-space: nowrap; user-select: none;
+}
 .plat-top .top-menu-group { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 2px; overflow: hidden; }
 .plat-top .top-nav-item.top-menu-item,
-.plat-top .top-nav-item.top-nav-more { border: none; background: transparent; font-family: inherit; }
+.plat-top .top-nav-item.top-nav-more { border: 1px solid transparent; background: transparent; font-family: inherit; }
 .plat-top .top-nav-item {
-  display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0;
-  padding: 6px 11px; margin-right: 2px; min-height: 33px; line-height: 1;
-  font-size: var(--dc-nav-fs, 14px); font-weight: 500; color: var(--dc-text);
-  border-radius: 6px; cursor: pointer; transition: all .15s; user-select: none;
+  display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0;
+  padding: 0 9px; margin-right: 1px; height: 28px; min-height: 28px; line-height: 1;
+  font-size: calc(var(--dc-nav-fs, 14px) - 1px); font-weight: 400; color: var(--dc-text-mid);
+  border-radius: 7px; cursor: pointer; transition: all .15s; user-select: none;
 }
-.plat-top .top-nav-item:hover { background: var(--dc-primary-wash); color: var(--dc-text-strong); }
+.plat-top .top-nav-item:hover { background: var(--dc-primary-wash); color: var(--dc-primary); }
 .plat-top .top-nav-item.is-disabled { opacity: .45; }
 .plat-top .top-nav-item .el-icon {
-  font-size: calc(var(--dc-nav-fs, 14px) + 2px);
+  font-size: calc(var(--dc-nav-fs, 14px) - 1px);
   display: inline-flex; align-items: center; justify-content: center;
   line-height: 1; flex: 0 0 auto;
 }
@@ -853,10 +888,14 @@ onBeforeUnmount(() => {
 .host-tab-panes { flex: 1; min-height: 0; position: relative; }
 .host-tab-panes > * { height: 100%; }
 
+@media (max-width: 1280px) {
+  .plat-top .top-menu-title { display: none; }
+}
 /* 窄屏：工作区入口收成纯图标后，功能菜单与右侧图标组也收紧间距，避免「更多」被挤压裁切 */
 @media (max-width: 1160px) {
   .plat-top .top-menu-sep { margin: 0 4px; }
-  .plat-top .top-nav-item { padding: 6px 8px; }
+  .plat-top .top-menu-group { gap: 0; }
+  .plat-top .top-nav-item { padding: 0 7px; }
 }
 @media (max-width: 1180px) {
   .plat-ai-col { width: min(var(--ai-w, 420px), 46vw); }

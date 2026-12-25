@@ -1,5 +1,342 @@
 <template>
-  <section ref="rootEl" class="host-detail">
+  <!-- Windows RDP 桌面连接：独立面板，不触发任何 SSH PTY / 运维指标接口 -->
+  <section v-if="isRdp" class="host-detail rdp-view">
+    <div class="rdp-bar">
+      <div class="rdp-bar-actions">
+        <el-button
+          v-if="rdpMode !== 'web'"
+          class="rdp-act"
+          size="small"
+          :class="{ 'is-active': rdpSettingsOpen }"
+          @click="rdpSettingsOpen = !rdpSettingsOpen"
+        >
+          <el-icon><SetUp /></el-icon>{{ $t('plat.ops.rdp.settings') }}
+        </el-button>
+        <div class="rdp-mode-switch" role="group">
+          <button
+            type="button"
+            class="rdp-mode-btn"
+            :class="{ active: rdpMode === 'mstsc' }"
+            :title="$t('plat.ops.rdp.modeMstscTip')"
+            @click="setRdpMode('mstsc')"
+          >{{ $t('plat.ops.rdp.modeMstsc') }}</button>
+          <button
+            type="button"
+            class="rdp-mode-btn"
+            :class="{ active: rdpMode === 'web' }"
+            :title="$t('plat.ops.rdp.modeWebTip')"
+            @click="setRdpMode('web')"
+          >{{ $t('plat.ops.rdp.modeWeb') }}</button>
+        </div>
+        <el-button class="rdp-connect" type="primary" size="small" :loading="rdpConnecting" @click="connectRdp">
+          <el-icon v-if="!rdpConnecting"><Monitor /></el-icon>{{ $t('plat.ops.rdp.connect') }}
+        </el-button>
+      </div>
+    </div>
+
+    <div class="rdp-content">
+      <div v-if="rdpMessage" class="rdp-notice" :class="{ 'is-err': rdpError }">
+        <el-icon><Warning v-if="rdpError" /><CircleCheckFilled v-else /></el-icon>
+        <pre>{{ rdpMessage }}</pre>
+        <button type="button" class="rdp-notice-close" :title="$t('common.close')" @click="rdpMessage = ''">
+          <el-icon><Close /></el-icon>
+        </button>
+      </div>
+
+      <div class="rdp-top">
+        <!-- 连接目标 -->
+        <div class="rdp-card rdp-overview">
+          <div class="rdp-card-head">
+            <span>{{ $t('plat.ops.rdp.targetLabel') }}</span>
+            <button type="button" class="rdp-ghost-btn" @click="copyRdpTarget">
+              <el-icon><CopyDocument /></el-icon>{{ $t('plat.ops.rdp.copyTarget') }}
+            </button>
+          </div>
+          <div class="rdp-ov-addr">
+            <span class="rdp-addr">{{ host.host }}:{{ host.port }}</span>
+            <span class="rdp-user-chip">{{ host.username }}</span>
+          </div>
+          <div class="rdp-status-line" :class="{ ok: rdpProbeOk === true, bad: rdpProbeOk === false }">
+            <span class="rdp-status-dot"></span>
+            <span class="rdp-status-text" :title="rdpStatusText">{{ rdpStatusText }}</span>
+            <span class="rdp-status-actions">
+              <button type="button" class="rdp-link" :disabled="rdpProbing" @click="probeRdp">
+                <el-icon><Refresh /></el-icon>{{ $t('plat.ops.rdp.recheck') }}
+              </button>
+              <button
+                v-if="rdpState !== 'idle'"
+                type="button"
+                class="rdp-link is-danger"
+                :disabled="rdpCleaning"
+                @click="cleanupRdp"
+              >
+                <el-icon><Close /></el-icon>{{ $t('plat.ops.rdp.cleanup') }}
+              </button>
+            </span>
+          </div>
+        </div>
+
+        <!-- 连接信息 -->
+        <div class="rdp-card rdp-info">
+          <div class="rdp-card-head"><span>{{ $t('plat.ops.rdp.infoTitle') }}</span></div>
+          <div class="rdp-kv">
+            <div><span>{{ $t('plat.ops.rdp.fieldUser') }}</span><b>{{ host.username }}</b></div>
+            <div><span>{{ $t('plat.ops.rdp.fieldAuth') }}</span><b>{{ $t('plat.ops.rdp.authPassword') }}</b></div>
+            <div>
+              <span>{{ $t('plat.ops.rdp.fieldJump') }}</span>
+              <b>{{ rdpProxyEnabled ? rdpProxyStateText + ' · ' + rdpProxyLabel + ' ' + rdpProxyDesc : rdpProxyStateText }}</b>
+            </div>
+            <div><span>{{ $t('plat.ops.rdp.lastConnect') }}</span><b>{{ rdpLastText }}</b></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 显示与重定向设置（分三组：显示 / 重定向 / 体验与安全） -->
+      <div v-if="rdpSettingsOpen && rdpMode !== 'web'" class="rdp-card rdp-settings">
+        <div class="rdp-card-head">
+          <span>{{ $t('plat.ops.rdp.configTitle') }}</span>
+          <el-button size="small" type="primary" :loading="rdpSaving" @click="saveRdpOptions">
+            {{ $t('plat.ops.rdp.savePreset') }}
+          </el-button>
+        </div>
+        <div class="rdp-set-groups">
+          <div class="rdp-set-group">
+            <div class="rdp-set-title">{{ $t('plat.ops.rdp.groupDisplay') }}</div>
+            <label class="rdp-set-row">
+              <span class="rdp-set-label">
+                <span class="rdp-set-text">{{ $t('plat.host.rdpFullScreen') }}</span>
+                <q-hint :text="$t('plat.ops.rdp.tip.fullScreen')" />
+              </span>
+              <el-switch v-model="rdpOpts.fullScreen" @change="onFullScreenChange" />
+            </label>
+            <template v-if="!rdpOpts.fullScreen">
+              <label class="rdp-set-row">
+                <span class="rdp-set-label">
+                  <span class="rdp-set-text">{{ $t('plat.host.rdpWidth') }}</span>
+                  <q-hint :text="$t('plat.ops.rdp.tip.width')" />
+                </span>
+                <el-input-number v-model="rdpOpts.width" :min="640" :max="7680" size="small" controls-position="right" />
+              </label>
+              <label class="rdp-set-row">
+                <span class="rdp-set-label">
+                  <span class="rdp-set-text">{{ $t('plat.host.rdpHeight') }}</span>
+                  <q-hint :text="$t('plat.ops.rdp.tip.height')" />
+                </span>
+                <el-input-number v-model="rdpOpts.height" :min="480" :max="4320" size="small" controls-position="right" />
+              </label>
+            </template>
+            <label class="rdp-set-row">
+              <span class="rdp-set-label">
+                <span class="rdp-set-text">{{ $t('plat.host.rdpMultiMon') }}</span>
+                <q-hint :text="$t('plat.ops.rdp.tip.multiMon')" />
+              </span>
+              <el-switch v-model="rdpOpts.multiMon" @change="onMultiMonChange" />
+            </label>
+            <label class="rdp-set-row">
+              <span class="rdp-set-label">
+                <span class="rdp-set-text">{{ $t('plat.ops.rdp.smartSizing') }}</span>
+                <q-hint :text="$t('plat.ops.rdp.tip.smartSizing')" />
+              </span>
+              <el-switch v-model="rdpOpts.smartSizing" />
+            </label>
+            <label class="rdp-set-row">
+              <span class="rdp-set-label">
+                <span class="rdp-set-text">{{ $t('plat.ops.rdp.dynamicResolution') }}</span>
+                <q-hint :text="$t('plat.ops.rdp.tip.dynamicResolution')" />
+              </span>
+              <el-switch v-model="rdpOpts.dynamicResolution" />
+            </label>
+          </div>
+
+          <div class="rdp-set-group">
+            <div class="rdp-set-title">{{ $t('plat.ops.rdp.groupRedirect') }}</div>
+            <label class="rdp-set-row">
+              <span class="rdp-set-label">
+                <span class="rdp-set-text">{{ $t('plat.host.rdpClipboard') }}</span>
+                <q-hint :text="$t('plat.ops.rdp.tip.clipboard')" />
+              </span>
+              <el-switch v-model="rdpOpts.redirectClipboard" />
+            </label>
+            <label class="rdp-set-row">
+              <span class="rdp-set-label">
+                <span class="rdp-set-text">{{ $t('plat.ops.rdp.redirectMic') }}</span>
+                <q-hint :text="$t('plat.ops.rdp.tip.mic')" />
+              </span>
+              <el-switch v-model="rdpOpts.redirectMic" />
+            </label>
+            <label class="rdp-set-row">
+              <span class="rdp-set-label">
+                <span class="rdp-set-text">{{ $t('plat.host.rdpDrives') }}</span>
+                <q-hint :text="$t('plat.ops.rdp.tip.drives')" />
+              </span>
+              <el-switch v-model="rdpOpts.redirectDrives" />
+            </label>
+            <label class="rdp-set-row">
+              <span class="rdp-set-label">
+                <span class="rdp-set-text">{{ $t('plat.host.rdpPrinters') }}</span>
+                <q-hint :text="$t('plat.ops.rdp.tip.printers')" />
+              </span>
+              <el-switch v-model="rdpOpts.redirectPrinters" />
+            </label>
+            <label class="rdp-set-row">
+              <span class="rdp-set-label">
+                <span class="rdp-set-text">{{ $t('plat.host.rdpAudio') }}</span>
+                <q-hint :text="$t('plat.ops.rdp.tip.audio')" />
+              </span>
+              <el-switch v-model="rdpOpts.redirectAudio" />
+            </label>
+            <label class="rdp-set-row">
+              <span class="rdp-set-label">
+                <span class="rdp-set-text">{{ $t('plat.ops.rdp.redirectSmartcards') }}</span>
+                <q-hint :text="$t('plat.ops.rdp.tip.smartcards')" />
+              </span>
+              <el-switch v-model="rdpOpts.redirectSmartcards" />
+            </label>
+            <label class="rdp-set-row">
+              <span class="rdp-set-label">
+                <span class="rdp-set-text">{{ $t('plat.ops.rdp.redirectComports') }}</span>
+                <q-hint :text="$t('plat.ops.rdp.tip.comports')" />
+              </span>
+              <el-switch v-model="rdpOpts.redirectComports" />
+            </label>
+          </div>
+
+          <div class="rdp-set-group">
+            <div class="rdp-set-title">{{ $t('plat.ops.rdp.groupExperience') }}</div>
+            <div class="rdp-set-row is-block">
+              <span class="rdp-set-label">
+                <span class="rdp-set-text">{{ $t('plat.ops.rdp.experience') }}</span>
+                <q-hint :text="$t('plat.ops.rdp.tip.experience')" />
+              </span>
+              <div class="rdp-seg">
+                <button
+                  v-for="e in rdpExperienceList"
+                  :key="e"
+                  type="button"
+                  class="rdp-seg-btn"
+                  :class="{ active: rdpOpts.experience === e }"
+                  @click="rdpOpts.experience = e"
+                >{{ $t('plat.ops.rdp.exp.' + e) }}</button>
+              </div>
+            </div>
+            <label class="rdp-set-row">
+              <span class="rdp-set-label">
+                <span class="rdp-set-text">{{ $t('plat.host.rdpNla') }}</span>
+                <q-hint :text="$t('plat.ops.rdp.tip.nla')" />
+              </span>
+              <el-switch v-model="rdpOpts.nla" />
+            </label>
+            <label class="rdp-set-row">
+              <span class="rdp-set-label">
+                <span class="rdp-set-text">{{ $t('plat.ops.rdp.keyboardHook') }}</span>
+                <q-hint :text="$t('plat.ops.rdp.tip.keyboardHook')" />
+              </span>
+              <el-switch v-model="rdpOpts.keyboardHook" />
+            </label>
+            <label class="rdp-set-row">
+              <span class="rdp-set-label">
+                <span class="rdp-set-text">{{ $t('plat.host.rdpAdmin') }}</span>
+                <q-hint :text="$t('plat.ops.rdp.tip.adminSession')" />
+              </span>
+              <el-switch v-model="rdpOpts.adminSession" />
+            </label>
+            <label class="rdp-set-row">
+              <span class="rdp-set-label">
+                <span class="rdp-set-text">{{ $t('plat.ops.rdp.restrictedAdmin') }}</span>
+                <q-hint :text="$t('plat.ops.rdp.tip.restrictedAdmin')" />
+              </span>
+              <el-switch v-model="rdpOpts.restrictedAdmin" @change="onRestrictedAdminChange" />
+            </label>
+            <label class="rdp-set-row">
+              <span class="rdp-set-label">
+                <span class="rdp-set-text">{{ $t('plat.ops.rdp.remoteCredGuard') }}</span>
+                <q-hint :text="$t('plat.ops.rdp.tip.remoteCredGuard')" />
+              </span>
+              <el-switch v-model="rdpOpts.remoteCredGuard" @change="onCredGuardChange" />
+            </label>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 应用内 Web 远程桌面（IronRDP WASM） -->
+    <web-rdp-stage v-if="webRdpOpen" :key="host.id" :host="host" @close="closeWebRdp" @status="onWebRdpStatus" />
+
+    <!-- CredSSP 兼容性拦截说明：点击「连接」时弹窗展示，不在页面上常驻 -->
+    <el-dialog
+      v-model="credsspDialogOpen"
+      width="min(580px, 92vw)"
+      append-to-body
+      destroy-on-close
+      class="credssp-dialog"
+      @closed="onCredsspDialogClosed"
+    >
+      <div class="credssp-hero">
+        <span class="credssp-hero-ic"><el-icon><WarningFilled /></el-icon></span>
+        <div class="credssp-hero-text">
+          <div class="credssp-title">{{ $t('plat.ops.rdp.credsspTitle') }}</div>
+        </div>
+      </div>
+
+      <template v-if="credsspStructured">
+        <div class="credssp-info">
+          <div class="credssp-fact">
+            <span class="credssp-fact-k">{{ $t('plat.ops.rdp.credsspFactTarget') }}</span>
+            <span class="credssp-fact-v">{{ credsspTarget }}</span>
+          </div>
+          <div class="credssp-fact">
+            <span class="credssp-fact-k">{{ $t('plat.ops.rdp.credsspFactTime') }}</span>
+            <span class="credssp-fact-v">{{ credsspEventText }}</span>
+          </div>
+          <div class="credssp-fact">
+            <span class="credssp-fact-k">{{ $t('plat.ops.rdp.credsspFactPolicy') }}</span>
+            <span class="credssp-fact-v">{{ credsspPolicyText }}</span>
+          </div>
+          <div class="credssp-info-note">
+            <div class="credssp-note-row">
+              <span class="credssp-note-k">{{ $t('plat.ops.rdp.credsspFactReason') }}</span>
+              <span class="credssp-note-v">{{ $t('plat.ops.rdp.credsspReason') }}</span>
+            </div>
+            <div class="credssp-note-row">
+              <span class="credssp-note-k">{{ $t('plat.ops.rdp.credsspFactImpact') }}</span>
+              <span class="credssp-note-v">{{ $t('plat.ops.rdp.credsspImpact') }}</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="credssp-fix">
+          <div class="credssp-fix-title">{{ $t('plat.ops.rdp.credsspFixTitle') }}</div>
+          <div class="credssp-fix-row">
+            <span class="credssp-tag is-rec">{{ $t('plat.ops.rdp.credsspTagRec') }}</span>
+            <span class="credssp-fix-text">{{ $t('plat.ops.rdp.credsspFixUpdate') }}</span>
+          </div>
+          <div class="credssp-fix-row">
+            <span class="credssp-tag is-temp">{{ $t('plat.ops.rdp.credsspTagTemp') }}</span>
+            <span class="credssp-fix-text">{{ $t('plat.ops.rdp.credsspFixReg') }}</span>
+          </div>
+          <div class="credssp-cmd-box">
+            <div class="credssp-cmd-head">
+              <span>{{ $t('plat.ops.rdp.credsspCmdLabel') }}</span>
+              <el-button size="small" @click="copyCredsspFix">
+                <el-icon style="margin-right: 4px"><CopyDocument /></el-icon>{{ $t('plat.ops.rdp.credsspCopyCmd') }}
+              </el-button>
+            </div>
+            <code class="credssp-cmd">{{ credsspFixCmd }}</code>
+          </div>
+        </div>
+      </template>
+      <pre v-else class="credssp-detail">{{ credsspDialogText }}</pre>
+
+      <template #footer>
+        <div class="credssp-foot">
+          <el-button @click="closeCredsspDialog">{{ $t('plat.ops.rdp.credsspCancel') }}</el-button>
+          <el-button type="primary" @click="proceedAfterCredssp">{{ $t('plat.ops.rdp.credsspProceed') }}</el-button>
+        </div>
+      </template>
+    </el-dialog>
+  </section>
+
+  <section v-else ref="rootEl" class="host-detail">
     <div class="host-tabs">
       <button
         v-for="item in tabs"
@@ -62,7 +399,7 @@
           <div class="ov-card">
             <div class="ov-card-head">
               <span>{{ $t('plat.ops.cpu') }}</span>
-              <b>{{ cpuPercent === null ? '--' : cpuPercent + '%' }}</b>
+              <b>{{ cpuPercent === null ? '--' : cpuPercent.toFixed(2) + '%' }}</b>
             </div>
             <div class="ov-usage">
               <b class="ov-usage-val">{{ overview.cpuCores || '-' }}</b>
@@ -82,7 +419,7 @@
           <div class="ov-card">
             <div class="ov-card-head">
               <span>{{ $t('plat.ops.memory') }}</span>
-              <b>{{ memPercent }}%</b>
+              <b>{{ memPercent.toFixed(2) }}%</b>
             </div>
             <div class="bar"><i :style="{ width: memPercent + '%' }" :class="{ warn: memPercent >= 85 }"></i></div>
             <div class="ov-facts">
@@ -91,14 +428,14 @@
               <div class="ov-fact"><span>{{ $t('plat.ops.avail') }}</span><b>{{ formatBytes(overview.memAvail) }}</b></div>
               <div v-if="overview.swapTotal" class="ov-fact">
                 <span>{{ $t('plat.ops.swap') }}</span>
-                <b>{{ formatBytes(overview.swapUsed) }} / {{ formatBytes(overview.swapTotal) }} · {{ swapPercent }}%</b>
+                <b>{{ formatBytes(overview.swapUsed) }} / {{ formatBytes(overview.swapTotal) }} · {{ swapPercent.toFixed(2) }}%</b>
               </div>
             </div>
           </div>
           <div class="ov-card">
             <div class="ov-card-head">
               <span>{{ $t('plat.ops.disk') }}</span>
-              <b>{{ diskPercent }}%</b>
+              <b>{{ diskPercent.toFixed(2) }}%</b>
             </div>
             <div class="bar"><i :style="{ width: diskPercent + '%' }" :class="{ warn: diskPercent >= 85 }"></i></div>
             <div class="ov-facts">
@@ -119,39 +456,12 @@
             </div>
           </div>
         </div>
-        <div class="ov-trends">
-          <div class="ov-card ov-trend-card">
-            <div class="ov-card-head">
-              <span>{{ $t('plat.ops.trend.cpu') }}</span>
-              <b>{{ trendPctText('cpu') }}</b>
-            </div>
-            <div class="trend-chart" role="img" :aria-label="$t('plat.ops.trend.cpu')">
-              <svg class="trend-svg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-                <polygon class="trend-area is-cpu" :points="trendAreaPoints('cpu')" />
-                <polyline class="trend-line is-cpu" :points="trendLinePoints('cpu')" />
-              </svg>
-              <div class="trend-hits">
-                <span v-for="(pt, i) in trendPoints" :key="'c' + i" class="trend-hit" :title="trendTip(pt, 'cpu')"></span>
-              </div>
-            </div>
-            <div class="ov-card-foot">{{ trendSummary('cpu') }}</div>
-          </div>
-          <div class="ov-card ov-trend-card">
-            <div class="ov-card-head">
-              <span>{{ $t('plat.ops.trend.mem') }}</span>
-              <b>{{ trendPctText('mem') }}</b>
-            </div>
-            <div class="trend-chart" role="img" :aria-label="$t('plat.ops.trend.mem')">
-              <svg class="trend-svg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-                <polygon class="trend-area is-mem" :points="trendAreaPoints('mem')" />
-                <polyline class="trend-line is-mem" :points="trendLinePoints('mem')" />
-              </svg>
-              <div class="trend-hits">
-                <span v-for="(pt, i) in trendPoints" :key="'m' + i" class="trend-hit" :title="trendTip(pt, 'mem')"></span>
-              </div>
-            </div>
-            <div class="ov-card-foot">{{ trendSummary('mem') }}</div>
-          </div>
+        <div class="ov-detail-links">
+          <span class="ov-detail-label">{{ $t('plat.ops.metrics.detailHint') }}</span>
+          <button v-for="k in metricTabs" :key="k" type="button" class="ov-detail-btn" @click="switchTab(k)">
+            {{ $t('plat.ops.metrics.' + k + '.title') }}
+            <el-icon><ArrowRight /></el-icon>
+          </button>
         </div>
         <div v-if="overview.disks && overview.disks.length" class="ov-card ov-disks">
           <div class="ov-card-head">
@@ -162,11 +472,14 @@
             <span class="disk-mount" :title="d.mount">{{ d.mount }}</span>
             <div class="bar disk-bar"><i :style="{ width: pctNum(d.usePct) + '%' }" :class="{ warn: pctNum(d.usePct) >= 85 }"></i></div>
             <span class="disk-size">{{ formatBytes(d.used) }} / {{ formatBytes(d.total) }} · {{ $t('plat.ops.avail') }} {{ formatBytes(d.avail) }}</span>
-            <b class="disk-pct">{{ d.usePct || '-' }}</b>
+            <b class="disk-pct">{{ pctNum(d.usePct).toFixed(2) + '%' }}</b>
           </div>
         </div>
       </template>
     </div>
+
+    <!-- CPU / 内存 / 网络 / 磁盘 / 显卡 分项详细监控 -->
+    <OpsMetricsPane v-else-if="metricTabs.includes(tab)" :host="host" :kind="tab" />
 
     <!-- 进程 -->
     <div v-else-if="tab === 'processes'" class="pane">
@@ -711,24 +1024,30 @@
 </template>
 
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, h, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import '@xterm/xterm/css/xterm.css'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElIcon, ElMessage, ElMessageBox, ElTooltip } from 'element-plus'
 import {
-  Monitor, Connection, Cpu, SetUp, Tickets, Edit, Delete, Loading, Warning, Refresh,
+  Monitor, Connection, Cpu, SetUp, Tickets, Edit, Delete, Loading, Warning, WarningFilled, Refresh,
   Document, Folder, FolderAdd, Upload, Download, Close,
-  ArrowUp, ArrowDown, EditPen, Search, VideoPlay, CopyDocument
+  ArrowUp, ArrowDown, EditPen, Search, VideoPlay, CopyDocument, DataLine, FolderOpened, Grid,
+  CircleCheckFilled, QuestionFilled
 } from '@element-plus/icons-vue'
 import AiMark from '../../common/AiMark.vue'
+import OpsMetricsPane from './OpsMetricsPane.vue'
+import WebRdpStage from './WebRdpStage.vue'
 import AiUsageNote from '../../common/AiUsageNote.vue'
 import { renderMarkdown } from '../../utils/markdown'
 import { t } from '../../utils/i18n'
 import { opsTerminalPrefs, opsTerminalTheme, opsTerminalFontStack } from '../../utils/opsTerminal'
+import { isRdpHost } from '../../utils/opsToolbar'
+import { RDP_EXPERIENCES, defaultRdpOptions } from '../../utils/rdpOptions'
 import { errMsg } from '../../utils/errMsg'
 import {
   getOpsOverview, getOpsTrend, listOpsRuns, deleteOpsRun, clearOpsRuns, execOpsHost, completeOpsHost,
+  testOpsHost, startOpsRdp, cleanupOpsRdp, saveOpsRdpOptions, checkOpsRdpCredssp,
   listOpsProcesses, killOpsProcess, listOpsServices, opsServiceAction,
   listOpsPorts, getOpsLogs, listOpsFiles, readOpsFile, writeOpsFile, uploadOpsFile,
   downloadOpsFile, makeOpsDir, renameOpsFile, deleteOpsFile
@@ -737,13 +1056,354 @@ import {
 const props = defineProps({
   host: { type: Object, required: true }
 })
-// 终端连接状态上报给宿主 tab 栏：已连接=绿点，未连接=灰点
-const emit = defineEmits(['term-status'])
+// 终端连接状态上报给宿主 tab 栏：已连接=绿点，未连接=灰点；
+// term-command / term-input 供底部工具栏记录历史与实现「同步输入」
+const emit = defineEmits(['term-status', 'term-command', 'term-input', 'host-updated'])
 
+/** 设置项旁的小问号：悬停显示说明，避免在面板里平铺大段小字；
+ *  「?」在整行 <label> 里，点击时阻止默认行为以免误触开关 */
+const stopHintClick = (e) => { e.preventDefault(); e.stopPropagation() }
+const QHint = (props) => h(ElTooltip, { content: props.text, placement: 'top', showAfter: 120 },
+  () => h(ElIcon, { class: 'rdp-q-ic', onClick: stopHintClick }, () => h(QuestionFilled)))
+QHint.props = ['text']
+
+// ---------- Windows RDP 桌面会话（凭据托管 + SSH 代理 + mstsc 预设）
+const isRdp = computed(() => isRdpHost(props.host))
+const rdpState = ref('idle') // idle | connected | error
+const rdpConnecting = ref(false)
+const rdpProbing = ref(false)
+const rdpCleaning = ref(false)
+const rdpSaving = ref(false)
+const rdpSettingsOpen = ref(true)
+const rdpMessage = ref('')
+const rdpError = ref(false)
+const rdpProbeOk = ref(null) // null=未检测 true=可达 false=不可达
+const rdpProbeText = ref('')
+const rdpProbeAt = ref(0)
+const rdpLastAt = ref(0)
+const rdpOpts = reactive(defaultRdpOptions())
+const rdpExperienceList = RDP_EXPERIENCES
+// 连接方式：mstsc（系统客户端）/ web（应用内 IronRDP），按主机记住选择
+const rdpMode = ref('mstsc')
+const webRdpOpen = ref(false)
+const rdpCredsspWarning = ref('')
+let credsspTimer = null
+// CredSSP 诊断弹窗状态（点击「连接」时展示，不在面板上常驻红条）
+const CREDSSP_FIX_CMD = 'reg add "HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\System\\CredSSP\\Parameters" /v AllowEncryptionOracle /t REG_DWORD /d 2 /f'
+// 模板里展示用的别名（复制按钮与命令框共用同一条命令，避免两处文案漂移）
+const credsspFixCmd = CREDSSP_FIX_CMD
+const credsspDialogOpen = ref(false)
+const credsspDialogText = ref('')
+const credsspContinue = ref(null)
+// 后端结构化的诊断字段（策略值 / 最近拦截时间）：拿得到就用卡片排版，拿不到退回原文
+const credsspStructured = ref(false)
+const credsspPolicy = ref(null)
+const credsspEventAt = ref('')
+const credsspTarget = computed(() => {
+  const h = props.host || {}
+  const name = String(h.host || '').trim()
+  if (!name) return '—'
+  return `${name}:${Number(h.port) || 3389}`
+})
+const credsspEventText = computed(() => {
+  const raw = credsspEventAt.value
+  if (!raw) return '—'
+  const d = new Date(raw)
+  if (Number.isNaN(d.getTime())) return raw
+  const p = (n) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`
+})
+const credsspPolicyText = computed(() => {
+  const v = credsspPolicy.value
+  if (v === null || v === undefined) return t('plat.ops.rdp.credsspPolicyUnset')
+  if (v === 0) return t('plat.ops.rdp.credsspPolicyForced')
+  if (v === 1) return t('plat.ops.rdp.credsspPolicyMitigated')
+  return String(v)
+})
+const showCredsspDialog = (message, onContinue = null, meta = null) => {
+  credsspDialogText.value = String(message || '')
+  credsspContinue.value = typeof onContinue === 'function' ? onContinue : null
+  const m = meta && typeof meta === 'object' ? meta : null
+  credsspStructured.value = !!(m && m.eventAt)
+  credsspEventAt.value = m && m.eventAt ? String(m.eventAt) : ''
+  credsspPolicy.value = m && m.policy !== undefined ? m.policy : null
+  credsspDialogOpen.value = true
+}
+const onCredsspDialogClosed = () => {
+  credsspContinue.value = null
+}
+const closeCredsspDialog = () => {
+  credsspDialogOpen.value = false
+  credsspContinue.value = null
+}
+const proceedAfterCredssp = async () => {
+  const fn = credsspContinue.value
+  credsspDialogOpen.value = false
+  credsspContinue.value = null
+  if (fn) await fn()
+}
+const copyCredsspFix = async () => {
+  try {
+    await navigator.clipboard.writeText(CREDSSP_FIX_CMD)
+    ElMessage.success(t('plat.ops.rdp.credsspCopied'))
+  } catch {
+    ElMessage.error(CREDSSP_FIX_CMD)
+  }
+}
+
+// 代理状态：不写死「直连」，未启用显示「未启用」，启用后显示「已启用 + 方式」
+const RDP_PROXY_LABELS = { ssh: 'SSH', socks5: 'SOCKS5', http: 'HTTP' }
+const rdpProxyType = computed(() => {
+  const h = props.host || {}
+  const raw = String(h.proxyType || '').trim().toLowerCase()
+  if (['none', 'ssh', 'socks5', 'http'].includes(raw)) return raw
+  return String(h.jumpHost || '').trim() ? 'ssh' : 'none'
+})
+const rdpProxyEnabled = computed(() => rdpProxyType.value !== 'none')
+const rdpProxyLabel = computed(() => RDP_PROXY_LABELS[rdpProxyType.value] || '')
+const rdpProxyDesc = computed(() => {
+  const h = props.host || {}
+  const host = String(h.jumpHost || '').trim()
+  const port = Number(h.jumpPort) || (rdpProxyType.value === 'socks5' ? 1080 : rdpProxyType.value === 'http' ? 8080 : 22)
+  if (!host) return ''
+  const user = String(h.jumpUser || '').trim()
+  return `${user ? user + '@' : ''}${host}:${port}`
+})
+const rdpProxyStateText = computed(() => (rdpProxyEnabled.value
+  ? t('plat.ops.rdp.proxyStateOn')
+  : t('plat.ops.rdp.proxyStateOff')))
+const rdpModeKey = () => (props.host?.id ? `devx_rdp_mode_${props.host.id}` : '')
+const loadRdpMode = () => {
+  const saved = rdpModeKey() ? localStorage.getItem(rdpModeKey()) : ''
+  rdpMode.value = saved === 'web' ? 'web' : 'mstsc'
+}
+const setRdpMode = (mode) => {
+  const next = mode === 'web' ? 'web' : 'mstsc'
+  if (rdpMode.value === next) return
+  if (webRdpOpen.value) closeWebRdp()
+  rdpMode.value = next
+  if (rdpModeKey()) localStorage.setItem(rdpModeKey(), next)
+}
+const closeWebRdp = () => {
+  webRdpOpen.value = false
+  // 关闭应用内桌面后，标签页状态点回到 mstsc 的真实连接状态（没连就是灰点）
+  emit('term-status', rdpState.value === 'connected' ? 'rdp' : 'idle')
+}
+// 应用内桌面连接状态 → 顶部主机标签页绿点（connected 亮绿，其余还原）
+const onWebRdpStatus = (s) => {
+  if (!webRdpOpen.value) return
+  emit('term-status', s === 'connected' || rdpState.value === 'connected' ? 'rdp' : 'idle')
+}
+const clearCredsspCheck = () => {
+  if (credsspTimer) {
+    clearTimeout(credsspTimer)
+    credsspTimer = null
+  }
+}
+const scheduleCredsspCheck = (hostId, startedAt) => {
+  clearCredsspCheck()
+  let attempts = 0
+  const run = async () => {
+    attempts += 1
+    if (props.host?.id !== hostId || rdpMode.value !== 'mstsc' || webRdpOpen.value) return
+    try {
+      const res = await checkOpsRdpCredssp(hostId)
+      if (props.host?.id !== hostId) return
+      if (res?.detected && res.warning) {
+        const evAt = res.eventAt ? Date.parse(res.eventAt) : 0
+        // 只针对本次连接之后产生的拦截事件，避免历史记录干扰
+        if (!evAt || Number.isNaN(evAt) || evAt >= startedAt - 120000) {
+          rdpCredsspWarning.value = res.warning
+          showCredsspDialog(res.warning, null, res)
+          return
+        }
+      }
+    } catch { /* 诊断失败不打扰正常连接 */ }
+    if (attempts < 5) credsspTimer = setTimeout(run, 1600)
+  }
+  credsspTimer = setTimeout(run, 1600)
+}
+// 联动：多屏只在全屏下有跨屏意义；受限管理员与远程凭据保护互斥（后者优先）
+const onFullScreenChange = (val) => { if (!val) rdpOpts.multiMon = false }
+const onMultiMonChange = (val) => { if (val) rdpOpts.fullScreen = true }
+const onRestrictedAdminChange = (val) => { if (val) rdpOpts.remoteCredGuard = false }
+const onCredGuardChange = (val) => { if (val) rdpOpts.restrictedAdmin = false }
+const rdpLastKey = () => (props.host?.id ? `devx_rdp_last_${props.host.id}` : '')
+const loadRdpLast = () => {
+  const raw = Number(localStorage.getItem(rdpLastKey()) || 0)
+  rdpLastAt.value = Number.isFinite(raw) ? raw : 0
+}
+const rdpTime = (ms) => {
+  if (!ms) return '-'
+  const d = new Date(ms)
+  const p = (n) => String(n).padStart(2, '0')
+  return `${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`
+}
+const rdpLastText = computed(() => (rdpLastAt.value ? rdpTime(rdpLastAt.value) : t('plat.ops.rdp.never')))
+const rdpStatusText = computed(() => {
+  if (rdpProbing.value) return t('plat.ops.rdp.probing')
+  if (rdpProbeOk.value === null) return t('plat.ops.rdp.notChecked')
+  if (!rdpProbeOk.value) return t('plat.ops.rdp.probeFail') + (rdpProbeText.value ? ' · ' + rdpProbeText.value : '')
+  return rdpProbeText.value + (rdpProbeAt.value ? ' · ' + t('plat.ops.rdp.probeAt', { time: rdpTime(rdpProbeAt.value) }) : '')
+})
+const copyRdpTarget = async () => {
+  const h = props.host || {}
+  const target = `${h.host}:${h.port}`
+  const text = rdpProxyEnabled.value && rdpProxyDesc.value
+    ? `${rdpProxyLabel.value} ${rdpProxyDesc.value} → ${target}`
+    : target
+  try {
+    await navigator.clipboard.writeText(text)
+    ElMessage.success(t('plat.ops.rdp.copied'))
+  } catch {
+    ElMessage.error(text)
+  }
+}
+const syncRdpOpts = () => {
+  Object.assign(rdpOpts, defaultRdpOptions(), props.host?.rdpOptions || {})
+  loadRdpLast()
+  loadRdpMode()
+  clearCredsspCheck()
+  webRdpOpen.value = false
+  rdpCredsspWarning.value = ''
+  credsspDialogOpen.value = false
+  credsspContinue.value = null
+  rdpProbeOk.value = null
+  rdpProbeText.value = ''
+  rdpProbeAt.value = 0
+  rdpMessage.value = ''
+  rdpError.value = false
+  autoProbeRdp(false)
+}
+
+const startMstscSession = async (hostId) => {
+  clearCredsspCheck()
+  rdpConnecting.value = true
+  rdpError.value = false
+  rdpMessage.value = ''
+  const startedAt = Date.now()
+  try {
+    const res = await startOpsRdp(hostId, { options: { ...rdpOpts } })
+    rdpState.value = 'connected'
+    rdpMessage.value = res?.message || t('plat.ops.rdp.started')
+    const at = Date.now()
+    rdpLastAt.value = at
+    if (rdpLastKey()) localStorage.setItem(rdpLastKey(), String(at))
+    emit('term-status', 'rdp')
+    scheduleCredsspCheck(hostId, startedAt)
+  } catch (e) {
+    rdpState.value = 'error'
+    rdpError.value = true
+    rdpMessage.value = errMsg(e)
+  } finally {
+    rdpConnecting.value = false
+  }
+}
+
+const connectRdp = async () => {
+  if (rdpConnecting.value || !props.host?.id) return
+  if (rdpMode.value === 'web') {
+    rdpError.value = false
+    rdpMessage.value = ''
+    rdpSettingsOpen.value = false
+    webRdpOpen.value = true
+    return
+  }
+  const hostId = props.host.id
+  // 点击连接时先查本机最近是否被 CredSSP 拦截过：命中就弹窗说明原因与处理办法
+  let warning = ''
+  let credsspMeta = null
+  rdpConnecting.value = true
+  try {
+    const res = await checkOpsRdpCredssp(hostId)
+    if (props.host?.id !== hostId) return
+    if (res?.detected && res.warning) {
+      warning = res.warning
+      credsspMeta = res
+      rdpCredsspWarning.value = warning
+    } else {
+      rdpCredsspWarning.value = ''
+    }
+  } catch { /* 诊断失败不阻挡正常连接 */ } finally {
+    rdpConnecting.value = false
+  }
+  if (props.host?.id !== hostId) return
+  if (warning) {
+    showCredsspDialog(warning, () => startMstscSession(hostId), credsspMeta)
+    return
+  }
+  await startMstscSession(hostId)
+}
+
+/** 进入面板时静默探测一次；重新检测的结果只更新面板里的状态行，不再弹提示条 */
+const autoProbeRdp = async (verbose = false) => {
+  if (rdpProbing.value || !props.host?.id) return
+  rdpProbing.value = true
+  if (verbose) { rdpError.value = false; rdpMessage.value = '' }
+  try {
+    const res = await testOpsHost(props.host.id)
+    const msg = res?.message || ''
+    rdpProbeOk.value = !!res?.ok
+    rdpProbeText.value = msg
+    rdpProbeAt.value = Date.now()
+    if (res?.warning) {
+      rdpCredsspWarning.value = res.warning
+    } else {
+      rdpCredsspWarning.value = ''
+    }
+  } catch (e) {
+    const msg = errMsg(e)
+    rdpProbeOk.value = false
+    rdpProbeText.value = msg
+    rdpProbeAt.value = Date.now()
+    rdpCredsspWarning.value = ''
+  } finally {
+    rdpProbing.value = false
+  }
+}
+const probeRdp = () => autoProbeRdp(true)
+
+const cleanupRdp = async () => {
+  if (rdpCleaning.value || !props.host?.id) return
+  rdpCleaning.value = true
+  try {
+    const res = await cleanupOpsRdp(props.host.id)
+    rdpState.value = 'idle'
+    rdpMessage.value = res?.message || ''
+    rdpError.value = false
+    emit('term-status', 'idle')
+  } catch (e) {
+    rdpError.value = true
+    rdpMessage.value = errMsg(e)
+  } finally {
+    rdpCleaning.value = false
+  }
+}
+
+const saveRdpOptions = async () => {
+  if (rdpSaving.value || !props.host?.id) return
+  rdpSaving.value = true
+  try {
+    const saved = await saveOpsRdpOptions(props.host.id, { ...rdpOpts })
+    emit('host-updated', saved)
+    ElMessage.success(t('plat.host.saved'))
+  } catch (e) {
+    ElMessage.error(errMsg(e))
+  } finally {
+    rdpSaving.value = false
+  }
+}
+
+const metricTabs = ['cpu', 'memory', 'network', 'disk', 'gpu']
 const tabs = [
-  { id: 'overview', label: 'plat.ops.tab.overview', icon: Monitor },
   { id: 'terminal', label: 'plat.ops.tab.terminal', icon: Document },
   { id: 'files', label: 'plat.ops.tab.files', icon: Folder },
+  { id: 'overview', label: 'plat.ops.tab.overview', icon: Monitor },
+  { id: 'cpu', label: 'plat.ops.metrics.cpu.title', icon: Cpu },
+  { id: 'memory', label: 'plat.ops.metrics.memory.title', icon: Monitor },
+  { id: 'network', label: 'plat.ops.metrics.network.title', icon: DataLine },
+  { id: 'disk', label: 'plat.ops.metrics.disk.title', icon: FolderOpened },
+  { id: 'gpu', label: 'plat.ops.metrics.gpu.title', icon: Grid },
   { id: 'processes', label: 'plat.ops.tab.processes', icon: Cpu },
   { id: 'services', label: 'plat.ops.tab.services', icon: SetUp },
   { id: 'ports', label: 'plat.ops.tab.ports', icon: Connection },
@@ -751,7 +1411,8 @@ const tabs = [
   { id: 'runs', label: 'plat.ops.tab.runs', icon: null }
 ]
 const svcActions = ['start', 'stop', 'restart', 'enable', 'disable']
-const tab = ref('overview')
+// 打开主机默认进终端（XShell 风格）；概览等页签仍可随时切换
+const tab = ref('terminal')
 
 // ---------- 概览
 const overview = ref(null)
@@ -764,26 +1425,30 @@ const LIVE_TABS = ['overview', 'processes', 'services', 'ports', 'logs', 'files'
 const isLive = (id) => liveTab.value === id
 const rootEl = ref(null)
 let liveTimer = null
-const LIVE_INTERVAL = 5000
+const LIVE_INTERVAL = 2000
+// 保留 2 位小数：实时刷新时能看到百分比的细微变化（不再四舍五入成整数）
+const pct2 = (v) => Math.round(v * 100) / 100
 const memPercent = computed(() => {
   const o = overview.value
   if (!o?.memTotal) return 0
-  return Math.min(100, Math.round((o.memUsed / o.memTotal) * 100))
+  return Math.min(100, pct2((o.memUsed / o.memTotal) * 100))
 })
 const swapPercent = computed(() => {
   const o = overview.value
   if (!o?.swapTotal) return 0
-  return Math.min(100, Math.round((o.swapUsed / o.swapTotal) * 100))
+  return Math.min(100, pct2((o.swapUsed / o.swapTotal) * 100))
 })
 const diskPercent = computed(() => {
   const o = overview.value
+  // 与「磁盘」详细监控同用 df 的使用率（diskUsed/diskTotal 会受 5% 保留块影响而偏低）
+  if (o?.diskUsePct) return Math.min(100, pctNum(o.diskUsePct))
   if (!o?.diskTotal) return 0
-  return Math.min(100, Math.round((o.diskUsed / o.diskTotal) * 100))
+  return Math.min(100, pct2((o.diskUsed / o.diskTotal) * 100))
 })
 const cpuPercent = computed(() => {
   const o = overview.value
   if (o?.cpuPercent === null || o?.cpuPercent === undefined) return null
-  return Math.max(0, Math.min(100, Math.round(Number(o.cpuPercent) || 0)))
+  return Math.max(0, Math.min(100, pct2(Number(o.cpuPercent) || 0)))
 })
 const loadParts = computed(() =>
   String(overview.value?.load || '').trim().split(/\s+/).filter(Boolean).slice(0, 3)
@@ -829,7 +1494,7 @@ const stopTrendSampling = () => {
   }
 }
 const startTrendSampling = () => {
-  if (trendTimer) return
+  if (trendTimer || isRdp.value) return
   loadTrend()
   trendTimer = setInterval(() => {
     if (tab.value === 'overview' && props.host?.id) loadTrend()
@@ -896,7 +1561,7 @@ const formatTime = (s) => {
 
 const loadOverview = async (silent = false) => {
   const hostId = props.host?.id
-  if (!hostId || overviewFetching.value) return
+  if (!hostId || overviewFetching.value || isRdp.value) return
   overviewFetching.value = true
   if (!silent) {
     loadingOverview.value = true
@@ -1616,6 +2281,8 @@ let ptyResizeObserver = null
 // 否则连接瞬间的重复 resize 会触发远端 SIGWINCH 重绘 PS1，与补回车叠加出两个提示符。
 let ptyLastCols = 0
 let ptyLastRows = 0
+// 记录用户在终端里交互式敲下的命令（供底部工具栏「历史命令」复用）
+let termLineBuf = ''
 
 // 状态变化实时上报给宿主 tab 栏（绿点=已连接，灰点=未连接）：
 // 终端连通或主机概览采集成功任一成立即视为已连接
@@ -1642,7 +2309,55 @@ watch(opsTerminalPrefs, (p) => {
 
 const focusTerm = () => { if (term) term.focus() }
 
+/** 从终端按键流里还原出交互式命令历史（回车/粘贴多行的每一行都记一条） */
+const trackTermInput = (data) => {
+  if (data === '\r' || data === '\n') {
+    const cmd = termLineBuf.trim()
+    termLineBuf = ''
+    if (cmd) emit('term-command', cmd)
+    return
+  }
+  if (data === '\x03' || data === '\x15' || data === '\x1b') { termLineBuf = ''; return }
+  if (data === '\x7f' || data === '\b') { termLineBuf = termLineBuf.slice(0, -1); return }
+  if (/[\x00-\x1f]/.test(data)) return
+  const parts = data.split(/\r?\n/)
+  termLineBuf += parts[0]
+  for (let i = 1; i < parts.length; i++) {
+    const cmd = termLineBuf.trim()
+    termLineBuf = parts[i]
+    if (cmd) emit('term-command', cmd)
+  }
+}
+
+/** 直接向当前 PTY 写原始字节（供工具栏批量执行 / 同步输入广播，不经过 term.onData 避免回环） */
+const sendRawInput = (data) => {
+  if (isRdp.value) return false
+  const ws = ptyWs
+  if (!data || !ws || ws.readyState !== WebSocket.OPEN) return false
+  try { ws.send(data); return true } catch { return false }
+}
+
+/** 供底部工具栏调用：确保切到终端页签并连上 PTY，然后把命令发到这台主机执行 */
+const sendToTerminal = async (command) => {
+  if (isRdp.value) return false
+  const line = String(command || '').trim()
+  if (!line || !props.host?.id) return false
+  if (tab.value !== 'terminal') tab.value = 'terminal'
+  await nextTick()
+  if (!term || !ptyWs || ptyWs.readyState !== WebSocket.OPEN) startPty(false)
+  for (let i = 0; i < 50; i++) {
+    if (ptyWs && ptyWs.readyState === WebSocket.OPEN) break
+    await new Promise((r) => setTimeout(r, 100))
+  }
+  const ok = sendRawInput(line + '\r')
+  if (ok) term?.focus()
+  return ok
+}
+
+const clearTerminal = () => { if (term) { term.clear(); term.focus() } }
+
 const closePty = () => {
+  termLineBuf = ''
   if (ptyResizeObserver) { ptyResizeObserver.disconnect(); ptyResizeObserver = null }
   if (ptyWs) {
     const ws = ptyWs
@@ -1723,6 +2438,7 @@ const onTermContextMenu = async (e) => {
 // fresh=true 用于页签右键「重新连接」：让后端丢弃缓存的旧 PTY 会话、重新建一条 SSH 会话，
 // 这样远端 shell 已经退出 / 假死时也能真正恢复；切回终端页签默认复用常驻会话（保留 cwd/历史）。
 const startPty = (fresh = false) => {
+  if (isRdp.value) return
   closePty()
   if (!xtermEl.value || !props.host?.id) return
   // 重建前清空容器：确保旧 xterm 的 DOM 不残留（避免新终端挂上去后仍显示旧画面）
@@ -1757,6 +2473,8 @@ const startPty = (fresh = false) => {
   const t0 = term
   term.onData((data) => {
     if (ptyWs === ws && ws.readyState === WebSocket.OPEN) ws.send(data)
+    trackTermInput(data)
+    emit('term-input', data)
   })
   // 选中即复制：鼠标松开（选区稳定）时自动写入剪贴板
   term.onSelectionChange(() => {
@@ -1840,6 +2558,7 @@ const runMd = (text) => {
 }
 
 const loadRuns = async () => {
+  if (isRdp.value) return
   loadingRuns.value = true
   try {
     runs.value = await listOpsRuns({ hostId: props.host.id, limit: 20 })
@@ -1898,6 +2617,7 @@ const clearAllRuns = async () => {
 }
 
 const switchTab = (id, opts = {}) => {
+  if (isRdp.value) return
   tab.value = id
   stopLiveRefresh()
   if (id === 'overview' && !overview.value && !loadingOverview.value) loadOverview()
@@ -1915,6 +2635,13 @@ const switchTab = (id, opts = {}) => {
 }
 
 const resetForHost = () => {
+  if (isRdp.value) {
+    syncRdpOpts()
+    rdpState.value = 'idle'
+    rdpMessage.value = ''
+    rdpError.value = false
+    return
+  }
   stopLiveRefresh()
   liveTab.value = ''
   stopTrendSampling()
@@ -1961,18 +2688,28 @@ const resetForHost = () => {
   expandedRuns.value = new Set()
   deletingRun.value = ''
   clearingRuns.value = false
-  tab.value = 'overview'
+  tab.value = 'terminal'
+  nextTick(() => startPty(false))
   loadOverview()
   loadRuns()
   startTrendSampling()
 }
 
-// 供父级页签右键「重新连接」调用：切到终端页签并重建一条全新的 PTY 连接（不复用旧会话）
-const reconnect = () => { switchTab('terminal', { fresh: true }) }
-defineExpose({ reconnect, switchTab })
+// 供父级页签右键「重新连接」调用：SSH 重建 PTY；RDP 直接重新唤起桌面会话
+const reconnect = () => {
+  if (isRdp.value) { connectRdp(); return }
+  switchTab('terminal', { fresh: true })
+}
+defineExpose({ reconnect, switchTab, sendRawInput, sendToTerminal, clearTerminal })
 
-watch(() => props.host?.id, (id, old) => { if (id && id !== old) resetForHost() })
-onMounted(() => { loadOverview(); loadRuns(); startTrendSampling() })
+// 主机 id 或 SSH/RDP 类型变化（编辑弹窗把端口改成 22 或 3389）都要重新初始化对应面板
+watch(() => [props.host?.id, isRdp.value], ([id, rdp], [oldId, oldRdp]) => {
+  if (id && (id !== oldId || rdp !== oldRdp)) resetForHost()
+})
+onMounted(() => {
+  if (isRdp.value) { syncRdpOpts(); return }
+  loadOverview(); loadRuns(); startTrendSampling(); nextTick(() => startPty(false))
+})
 onBeforeUnmount(() => { closePty(); stopLiveRefresh(); stopTrendSampling(); clearTransfers() })
 </script>
 
@@ -2047,6 +2784,11 @@ onBeforeUnmount(() => { closePty(); stopLiveRefresh(); stopTrendSampling(); clea
   100% { box-shadow: 0 0 0 0 rgba(74, 222, 128, 0); }
 }
 .ov-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; margin-top: 12px; flex-shrink: 0; }
+.ov-detail-links { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 12px; padding: 10px 12px; border: 1px solid var(--dc-border-soft); border-radius: 10px; background: var(--dc-bg-input); flex-shrink: 0; }
+.ov-detail-label { font-size: 11.5px; color: var(--dc-text-weak); margin-right: 4px; }
+.ov-detail-btn { display: inline-flex; align-items: center; gap: 4px; padding: 5px 10px; border: 1px solid var(--dc-border); border-radius: 6px; background: var(--dc-bg-soft); color: var(--dc-text); font-family: inherit; font-size: 12px; cursor: pointer; transition: all .15s; }
+.ov-detail-btn:hover { border-color: var(--dc-primary-light); background: var(--dc-primary-wash); color: var(--dc-primary); }
+.ov-detail-btn .el-icon { font-size: 11px; }
 .ov-card { padding: 14px 16px; border-radius: 12px; background: var(--dc-bg-card); border: 1px solid var(--dc-border-soft); min-width: 0; }
 .ov-card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--dc-text-dim); }
 .ov-card-head b { font-size: 13px; color: var(--dc-text-strong); font-weight: 600; }
@@ -2257,4 +2999,212 @@ html[lang="en-US"] .svc-table th:nth-child(4) { width: 250px; }
 .st-running { color: var(--dc-primary); background: var(--dc-primary-wash); }
 .st-cancelled, .st-rejected { color: var(--dc-text-dim); }
 .st-pending, .st-planned { color: var(--dc-warning); background: rgba(245, 179, 77, .14); }
+
+/* Windows RDP 桌面会话 */
+.rdp-view { padding: 0; overflow: hidden; position: relative; }
+/* 标题区已去掉，只留右上角操作按钮 */
+.rdp-bar {
+  display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px;
+  padding: 12px 20px 0; background: transparent; flex-shrink: 0;
+}
+.rdp-bar-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.rdp-mode-switch {
+  display: inline-flex; align-items: stretch; height: 28px; overflow: hidden;
+  border: 1px solid var(--dc-border); border-radius: 7px; background: var(--dc-bg-input);
+}
+.rdp-mode-btn {
+  border: none; background: transparent; padding: 0 10px; cursor: pointer;
+  color: var(--dc-text-dim); font-family: inherit; font-size: 12px; line-height: 26px;
+  transition: background .15s, color .15s;
+}
+.rdp-mode-btn + .rdp-mode-btn { border-left: 1px solid var(--dc-border); }
+.rdp-mode-btn:hover { color: var(--dc-primary); }
+.rdp-mode-btn.active { background: var(--dc-primary-wash); color: var(--dc-primary); font-weight: 600; }
+.rdp-bar-actions :deep(.rdp-act.el-button) {
+  height: 28px; padding: 0 10px; border-radius: 7px;
+  border-color: var(--dc-border); background: var(--dc-bg-input);
+  color: var(--dc-text-mid); font-size: 12px;
+}
+.rdp-bar-actions :deep(.rdp-act.el-button:hover),
+.rdp-bar-actions :deep(.rdp-act.el-button.is-active) {
+  color: var(--dc-primary); border-color: var(--dc-primary-light); background: var(--dc-primary-wash);
+}
+.rdp-bar-actions :deep(.rdp-connect.el-button) {
+  height: 30px; min-width: 96px; padding: 0 16px; border-radius: 7px; font-size: 12.5px; font-weight: 600;
+  box-shadow: 0 2px 10px var(--dc-primary-wash);
+}
+.rdp-content { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 16px 20px 28px; scrollbar-width: none; }
+.rdp-content::-webkit-scrollbar { display: none; }
+.rdp-top { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 12px; }
+.rdp-card {
+  padding: 14px 16px; border: 1px solid var(--dc-border-soft); border-radius: 10px;
+  background: var(--dc-bg-card); min-width: 0;
+}
+.rdp-top + .rdp-card { margin-top: 12px; }
+.rdp-card-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  min-height: 24px;
+  font-size: 12.5px; font-weight: 600; color: var(--dc-text-strong); margin-bottom: 10px;
+}
+.rdp-overview { display: flex; flex-direction: column; }
+.rdp-ov-addr { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; min-width: 0; padding: 2px 0 14px; }
+.rdp-addr { font-size: 22px; line-height: 1.25; font-weight: 700; letter-spacing: -.01em; color: var(--dc-text-strong); font-family: ui-monospace, SFMono-Regular, Consolas, monospace; word-break: break-all; }
+.rdp-user-chip { font-size: 11px; line-height: 18px; color: var(--dc-text-dim); font-family: ui-monospace, SFMono-Regular, Consolas, monospace; padding: 0 7px; border-radius: 5px; background: var(--dc-bg-hover); max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rdp-ghost-btn {
+  display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; height: 24px; padding: 0 8px;
+  border: 1px solid var(--dc-border); border-radius: 6px; background: transparent;
+  color: var(--dc-text-dim); font-family: inherit; font-size: 11.5px; font-weight: 400; cursor: pointer;
+  transition: color .15s, border-color .15s, background .15s;
+}
+.rdp-ghost-btn:hover { color: var(--dc-primary); border-color: var(--dc-primary-light); background: var(--dc-primary-wash); }
+.rdp-ghost-btn .el-icon { font-size: 12px; }
+.rdp-status-line {
+  display: flex; align-items: center; gap: 8px; margin-top: auto; padding-top: 10px;
+  border-top: 1px solid var(--dc-border-soft); font-size: 11.5px; color: var(--dc-text-dim);
+}
+.rdp-status-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rdp-status-actions { display: inline-flex; align-items: center; gap: 2px; flex-shrink: 0; margin-left: auto; }
+.rdp-status-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--dc-text-weak); flex-shrink: 0; }
+.rdp-status-line.ok .rdp-status-dot { background: #4ade80; box-shadow: 0 0 0 3px rgba(74, 222, 128, .16); }
+.rdp-status-line.ok .rdp-status-text { color: var(--dc-text-mid); }
+.rdp-status-line.bad .rdp-status-dot { background: var(--dc-danger); box-shadow: 0 0 0 3px rgba(255, 97, 97, .14); }
+.rdp-link {
+  display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 7px;
+  border: 1px solid transparent; border-radius: 6px; flex-shrink: 0;
+  background: transparent; color: var(--dc-text-mid); font-family: inherit; font-size: 11.5px;
+  font-weight: 400; cursor: pointer; transition: color .15s, background .15s, border-color .15s;
+}
+.rdp-link:hover { color: var(--dc-primary); border-color: var(--dc-primary-light); background: var(--dc-primary-wash); }
+.rdp-link:disabled { color: var(--dc-text-weak); cursor: default; border-color: transparent; background: transparent; }
+.rdp-link.is-danger { color: var(--dc-text-dim); }
+.rdp-link.is-danger:hover { color: var(--dc-danger); border-color: rgba(255, 97, 97, .32); background: rgba(255, 97, 97, .08); }
+.rdp-link .el-icon { font-size: 12px; }
+.rdp-kv { display: flex; flex-direction: column; }
+.rdp-kv > div { display: flex; align-items: center; gap: 10px; min-height: 29px; font-size: 12px; }
+.rdp-kv > div + div { border-top: 1px solid var(--dc-border-soft); }
+.rdp-kv > div > span { width: 68px; flex-shrink: 0; color: var(--dc-text-dim); }
+.rdp-kv > div > b { flex: 1; min-width: 0; font-weight: 500; color: var(--dc-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
+.rdp-set-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 10px; }
+.rdp-set-group {
+  padding: 10px 12px 8px; border: 1px solid var(--dc-border-soft); border-radius: 8px;
+  background: var(--dc-bg-input); min-width: 0;
+}
+.rdp-set-title {
+  font-size: 11px; font-weight: 600; color: var(--dc-primary); padding-bottom: 6px; margin-bottom: 2px;
+  border-bottom: 1px solid var(--dc-border-soft);
+}
+.rdp-set-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  min-height: 32px; font-size: 12px; color: var(--dc-text-mid);
+}
+.rdp-set-row > .rdp-set-label { flex: 1 1 auto; min-width: 0; overflow: visible; text-overflow: clip; white-space: normal; }
+.rdp-set-label { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
+.rdp-set-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rdp-set-row :deep(.rdp-q-ic) { font-size: 13px; color: var(--dc-text-dim); cursor: help; opacity: .85; flex-shrink: 0; transition: color .15s, opacity .15s; }
+.rdp-set-row:hover :deep(.rdp-q-ic) { color: var(--dc-primary); opacity: 1; }
+.rdp-set-row.is-block { flex-direction: column; align-items: stretch; gap: 6px; padding: 8px 0 6px; min-height: 0; }
+.rdp-set-row.is-block > .rdp-set-label { flex: none; }
+.rdp-set-row :deep(.el-input-number) { width: 96px; }
+.rdp-seg { display: flex; border: 1px solid var(--dc-border); border-radius: 7px; overflow: hidden; background: var(--dc-bg-card); }
+.rdp-seg-btn {
+  flex: 1; height: 26px; padding: 0 6px; border: none; background: transparent;
+  color: var(--dc-text-dim); font-family: inherit; font-size: 11.5px; cursor: pointer; white-space: nowrap;
+  transition: background .15s, color .15s;
+}
+.rdp-seg-btn + .rdp-seg-btn { border-left: 1px solid var(--dc-border); }
+.rdp-seg-btn:hover { color: var(--dc-primary); }
+.rdp-seg-btn.active { background: var(--dc-primary-wash); color: var(--dc-primary); font-weight: 600; }
+.rdp-notice {
+  display: flex; align-items: flex-start; gap: 8px; margin-bottom: 12px; padding: 9px 12px;
+  border: 1px solid var(--dc-primary-light); border-radius: 8px; background: var(--dc-primary-wash);
+  color: var(--dc-text-mid); font-size: 12px;
+}
+.rdp-notice.is-err { border-color: rgba(255, 97, 97, .4); background: rgba(255, 97, 97, .08); color: var(--dc-danger); }
+.rdp-notice > .el-icon { margin-top: 2px; flex-shrink: 0; }
+.rdp-notice pre { flex: 1; margin: 0; white-space: pre-wrap; word-break: break-word; font: inherit; line-height: 1.55; }
+.rdp-notice-close { border: none; background: transparent; color: inherit; cursor: pointer; padding: 1px; opacity: .7; }
+.rdp-notice-close:hover { opacity: 1; }
+
+/* CredSSP 诊断弹窗 */
+:global(.credssp-dialog) {
+  border-radius: 14px; border: 1px solid var(--dc-border); overflow: hidden;
+  background: var(--dc-bg-card); box-shadow: 0 18px 48px rgba(0, 0, 0, .35);
+}
+/* 保留 Element 自带的关闭 ✕：header 不占高度，按钮定位到弹窗右上角 */
+:global(.credssp-dialog .el-dialog__header) {
+  padding: 0 !important; margin: 0; height: 0; min-height: 0; overflow: visible;
+}
+:global(.credssp-dialog .el-dialog__headerbtn) {
+  top: 14px; right: 14px; width: 28px; height: 28px;
+  display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 8px; transition: background-color .15s ease;
+}
+:global(.credssp-dialog .el-dialog__headerbtn .el-dialog__close) {
+  font-size: 16px; color: var(--dc-text-dim); transition: color .15s ease;
+}
+:global(.credssp-dialog .el-dialog__headerbtn:hover) { background: var(--dc-bg-hover); }
+:global(.credssp-dialog .el-dialog__headerbtn:hover .el-dialog__close) { color: var(--dc-text-strong); }
+:global(.credssp-dialog .el-dialog__body) { padding: 20px 22px 10px; }
+:global(.credssp-dialog .el-dialog__footer) { padding: 0 22px 18px; }
+.credssp-hero { display: flex; align-items: center; gap: 12px; padding-right: 24px; }
+.credssp-hero-ic {
+  width: 42px; height: 42px; border-radius: 12px; flex-shrink: 0;
+  display: inline-flex; align-items: center; justify-content: center; font-size: 22px;
+  color: var(--dc-warning); background: linear-gradient(135deg, rgba(245, 158, 11, .24), rgba(239, 68, 68, .16));
+  border: 1px solid rgba(245, 158, 11, .35);
+}
+.credssp-hero-text { min-width: 0; }
+.credssp-title { font-size: 15px; font-weight: 700; color: var(--dc-text-strong); line-height: 1.35; }
+.credssp-info {
+  margin-top: 14px; border-radius: 10px; overflow: hidden;
+  border: 1px solid var(--dc-border-soft); background: var(--dc-bg-input);
+}
+.credssp-fact {
+  display: grid; grid-template-columns: 76px minmax(0, 1fr); align-items: baseline; gap: 10px;
+  padding: 7px 12px; font-size: 12px; line-height: 1.5;
+}
+.credssp-fact + .credssp-fact { border-top: 1px solid var(--dc-border-soft); }
+.credssp-fact-k { color: var(--dc-text-dim); }
+.credssp-fact-v { min-width: 0; color: var(--dc-text-strong); font-weight: 500; word-break: break-all; }
+/* 原因 / 影响：与元信息同卡，换底色成组展示，不再散落在标题与按钮之间 */
+.credssp-info-note {
+  padding: 9px 12px 10px; border-top: 1px solid var(--dc-border-soft);
+  background: var(--dc-bg-soft);
+}
+.credssp-note-row {
+  display: grid; grid-template-columns: 76px minmax(0, 1fr); align-items: baseline; gap: 10px;
+}
+.credssp-note-row + .credssp-note-row { margin-top: 5px; }
+.credssp-note-k { font-size: 12px; font-weight: 600; color: var(--dc-warning); }
+.credssp-note-v { min-width: 0; font-size: 12px; line-height: 1.6; color: var(--dc-text-mid); word-break: break-word; }
+.credssp-fix {
+  margin-top: 12px; padding: 11px 12px 12px; border-radius: 10px;
+  border: 1px solid var(--dc-border-soft); background: var(--dc-bg-input);
+}
+.credssp-fix-title { font-size: 11.5px; font-weight: 600; color: var(--dc-text-dim); }
+.credssp-fix-row { display: flex; align-items: flex-start; gap: 8px; margin-top: 8px; font-size: 12px; line-height: 1.55; }
+.credssp-tag {
+  flex: none; margin-top: 1px; padding: 0 6px; border-radius: 5px;
+  font-size: 11px; line-height: 18px; font-weight: 600; white-space: nowrap;
+}
+.credssp-tag.is-rec { color: var(--dc-success); background: var(--dc-success-wash); }
+.credssp-tag.is-temp { color: var(--dc-warning); background: var(--dc-warning-wash); }
+.credssp-fix-text { min-width: 0; color: var(--dc-text-mid); }
+.credssp-cmd-box {
+  margin-top: 9px; padding: 8px 10px 10px; border-radius: 8px;
+  border: 1px solid rgba(245, 158, 11, .28); background: rgba(245, 158, 11, .06);
+}
+.credssp-cmd-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 6px; font-size: 11.5px; color: var(--dc-text-dim); }
+.credssp-cmd {
+  display: block; padding: 8px 10px; border-radius: 7px; background: var(--dc-bg-card);
+  color: var(--dc-text-strong); font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 11.5px; line-height: 1.6; word-break: break-all;
+}
+.credssp-detail {
+  margin: 14px 0 0; padding: 12px 14px; max-height: 190px; overflow: auto;
+  white-space: pre-wrap; word-break: break-word; font-family: inherit; font-size: 12px;
+  line-height: 1.65; color: var(--dc-text-mid); background: var(--dc-bg-input);
+  border: 1px solid var(--dc-border-soft); border-radius: 10px;
+}
+.credssp-foot { display: flex; justify-content: flex-end; gap: 8px; }
 </style>

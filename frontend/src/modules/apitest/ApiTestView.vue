@@ -19,6 +19,7 @@
       <!-- 接口测试常用功能：与「服务器」「数据库」顶栏一致，工作区导航右侧竖线之后直显，
            放不下的由 fitApiNav 收进「更多」下拉 -->
       <span class="top-menu-sep" aria-hidden="true"></span>
+      <span class="top-menu-title">{{ $t('nav.quickActions') }}</span>
       <div class="top-menu-group" ref="topNavEl">
         <button
           v-for="(mi, i) in API_MENU"
@@ -417,21 +418,25 @@ onBeforeUnmount(() => {
   box-shadow: 0 1px 8px var(--dc-shadow-sm);
   position: relative; z-index: 5;
 }
-/* 顶栏功能菜单（与服务器/数据库工作区同一套视觉规则） */
-.api-top .top-menu-sep { width: 1px; height: 18px; flex: 0 0 auto; margin: 0 8px; background: var(--dc-border); }
+/* 顶栏功能菜单：一级工作区导航右侧的二级工具条，字号/字重/亮度低一档 */
+.api-top .top-menu-sep { width: 1px; height: 16px; flex: 0 0 auto; margin: 0 10px; background: var(--dc-border); }
+.api-top .top-menu-title {
+  flex-shrink: 0; margin-right: 4px; font-size: calc(var(--dc-nav-fs, 14px) - 1px); font-weight: 400;
+  color: var(--dc-text-mid); white-space: nowrap; user-select: none;
+}
 .api-top .top-menu-group { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 2px; overflow: hidden; }
 .api-top .top-nav-item.top-menu-item,
-.api-top .top-nav-item.top-nav-more { border: none; background: transparent; font-family: inherit; }
+.api-top .top-nav-item.top-nav-more { border: 1px solid transparent; background: transparent; font-family: inherit; }
 .api-top .top-nav-item {
-  display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0;
-  padding: 6px 11px; margin-right: 2px; min-height: 33px; line-height: 1;
-  font-size: var(--dc-nav-fs, 14px); font-weight: 500; color: var(--dc-text);
-  border-radius: 6px; cursor: pointer; transition: all .15s; user-select: none;
+  display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0;
+  padding: 0 9px; margin-right: 1px; height: 28px; min-height: 28px; line-height: 1;
+  font-size: calc(var(--dc-nav-fs, 14px) - 1px); font-weight: 400; color: var(--dc-text-mid);
+  border-radius: 7px; cursor: pointer; transition: all .15s; user-select: none;
 }
-.api-top .top-nav-item:hover { background: var(--dc-primary-wash); color: var(--dc-text-strong); }
+.api-top .top-nav-item:hover { background: var(--dc-primary-wash); color: var(--dc-primary); }
 .api-top .top-nav-item.is-current { color: var(--dc-primary); background: var(--dc-primary-wash); font-weight: 600; }
 .api-top .top-nav-item .el-icon {
-  font-size: calc(var(--dc-nav-fs, 14px) + 2px);
+  font-size: calc(var(--dc-nav-fs, 14px) - 1px);
   display: inline-flex; align-items: center; justify-content: center;
   line-height: 1; flex: 0 0 auto;
 }
@@ -531,8 +536,11 @@ onBeforeUnmount(() => {
 .api-main :deep(.home-ws) { flex: 1; min-height: 0; height: auto; }
 
 /* 窄屏：工作区入口收成纯图标后，功能菜单与右侧图标组也收紧间距，避免「更多」被挤压裁切 */
+@media (max-width: 1280px) {
+  .api-top .top-menu-title { display: none; }
+}
 @media (max-width: 1160px) {
   .api-top .top-menu-sep { margin: 0 4px; }
-  .api-top .top-nav-item { padding: 6px 8px; }
+  .api-top .top-nav-item { padding: 0 7px; }
 }
 </style>

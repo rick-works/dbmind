@@ -2055,8 +2055,10 @@ html[data-theme="light"] .el-loading-mask {
 .de-chrome.is-mac { height: 28px !important; padding-left: 84px !important; }
 .de-chrome.is-mac.is-mac-fs { padding-left: 10px !important; }
 /* 28px 条带里原来 33px 高的按钮会上下溢出，统一收紧一档（与 MainView 的 .topbar.is-mac 口径一致） */
-.de-chrome.is-mac .ws-nav-item { padding: 3px 10px; min-height: 24px; }
-.de-chrome.is-mac .top-nav-item { padding: 3px 10px; }
+.de-chrome.is-mac .ws-nav { gap: 2px; }
+.de-chrome.is-mac .ws-nav-item { padding: 0 9px; height: 22px; min-height: 22px; border-radius: 7px; }
+.de-chrome.is-mac .ws-side-toggle { width: 22px; padding: 0; }
+.de-chrome.is-mac .top-nav-item { padding: 0 7px; height: 22px; min-height: 22px; }
 .de-chrome.is-mac .ga-right { gap: 8px; }
 .de-chrome.is-mac .ga-btn { width: 24px; height: 24px; }
 /* 顶栏「更多」下拉（teleport 到 body）：图标 + 名称一行，当前停留的入口高亮 */

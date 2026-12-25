@@ -361,4 +361,6 @@ function onExportAll() {
     ElMessage.error(tt('notes.exportFailed', { detail: String((e && e.message) || e) }))
   }
 }
+
+defineExpose({ openCreate })
 </script>

@@ -13,8 +13,16 @@ export const renameOpsGroup = (payload) => http.post(`${base}/groups/rename`, pa
 export const deleteOpsGroup = (payload) => http.post(`${base}/groups/delete`, payload).then((r) => r.data)
 export const testOpsHost = (id) => http.post(`${base}/hosts/${id}/test`).then((r) => r.data)
 export const testOpsHostDraft = (payload) => http.post(`${base}/hosts/test`, payload).then((r) => r.data)
+export const startOpsRdp = (id, payload = {}) => http.post(`${base}/hosts/${id}/rdp`, payload).then((r) => r.data)
+export const cleanupOpsRdp = (id) => http.post(`${base}/hosts/${id}/rdp/cleanup`).then((r) => r.data)
+export const saveOpsRdpOptions = (id, rdpOptions) =>
+  http.put(`${base}/hosts/${id}/rdp/options`, { rdpOptions }).then((r) => r.data)
+export const getOpsRdpWebInfo = (id) => http.post(`${base}/hosts/${id}/rdp/web`).then((r) => r.data)
+export const checkOpsRdpCredssp = (id) => http.get(`${base}/hosts/${id}/rdp/credssp`).then((r) => r.data)
 export const getOpsOverview = (id) => http.get(`${base}/hosts/${id}/overview`).then((r) => r.data)
 export const getOpsTrend = (id) => http.get(`${base}/hosts/${id}/trend`).then((r) => r.data)
+export const getOpsMetrics = (id, kind) =>
+  http.get(`${base}/hosts/${id}/metrics`, { params: { kind } }).then((r) => r.data)
 export const execOpsHost = (id, payload) => http.post(`${base}/hosts/${id}/exec`, payload).then((r) => r.data)
 export const completeOpsHost = (id, payload) => http.post(`${base}/hosts/${id}/complete`, payload).then((r) => r.data)
 export const listOpsProcesses = (id, params) => http.get(`${base}/hosts/${id}/processes`, { params }).then((r) => r.data)
