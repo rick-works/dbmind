@@ -1762,14 +1762,35 @@
     <h2 class="sec-title reveal" data-eyebrow="RELEASES">版本</h2>
 
     <div class="rel-timeline">
-      <!-- v3.0.0（最新） -->
+      <!-- v3.0.1（最新） -->
+      <article class="rel-item reveal">
+        <div class="rel-rail"><span class="rel-dot"></span></div>
+        <div class="rel-body">
+          <div class="rel-head">
+            <span class="rel-ver">v3.0.1</span>
+            <span class="rel-tag tag-patch">修订版</span>
+            <span class="rel-tag tag-latest">最新</span>
+            <span class="rel-date">2026-12-25</span>
+          </div>
+          <ul class="rel-notes">
+            <li><b>修复顶栏缺少窗口按钮与无法拖动：桌面端首页 / 服务器、接口测试、常用工具、笔记四个工作区补上与数据库工作区一致的最小化 / 最大化 / 关闭三个按钮，按住顶栏空白可拖动窗口、双击最大化或还原。</b></li>
+            <li><b>修复非数据库页关闭窗口无反应</b>：右上角 ×、Alt+F4、任务栏关闭与 macOS 红点等关闭请求改为随应用启动统一订阅，都会先经未保存脚本 / 后台任务检查，再弹「最小化到托盘 / 退出应用」；页面切换不再影响关闭。</li>
+            <li><b>macOS 顶栏统一适配</b>：首页、接口测试、常用工具、笔记与数据库工作区一致，为系统红绿灯预留 28px 顶栏与 84px 左侧留白，全屏时自动收起。</li>
+            <li><b>官网补充模块能力说明</b>：首页六张总览卡下新增「六大模块核心能力」详解区（每个模块 4 项高频功能说明），并同步 v3.0.0 安装包表格与版本记录。</li>
+          </ul>
+          <div class="rel-links">
+            <a class="btn btn-primary" href="https://gitee.com/rick-works/devx/releases/tag/v3.0.1" target="_blank" rel="noopener">发布说明</a>
+            <a class="btn btn-ghost" href="https://gitee.com/rick-works/devx/releases/tag/v3.0.1" target="_blank" rel="noopener">下载 v3.0.1</a>
+          </div>
+        </div>
+      </article>
+      <!-- v3.0.0 -->
       <article class="rel-item reveal">
         <div class="rel-rail"><span class="rel-dot"></span></div>
         <div class="rel-body">
           <div class="rel-head">
             <span class="rel-ver">v3.0.0</span>
             <span class="rel-tag tag-major">大版本</span>
-            <span class="rel-tag tag-latest">最新</span>
             <span class="rel-date">2026-12-24</span>
           </div>
           <ul class="rel-notes">

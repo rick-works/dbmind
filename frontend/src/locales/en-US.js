@@ -2500,7 +2500,7 @@ export default {
   'settings.about.rel1.note1': 'Fixed missing minimize / maximize / close buttons and window dragging on non-database workspaces: Home/Servers, API Test, Tools and Notes now share the same three window buttons as Database, with drag anywhere on an empty part of the top bar and double-click to maximize or restore.',
   'settings.about.rel1.note2': 'Fixed the window not closing on Home and other pages: close requests (the custom X, Alt+F4, taskbar close and the macOS close button) are subscribed as soon as the app starts, and still run unsaved-script / background-task checks before asking whether to minimize to tray or quit.',
   'settings.about.rel1.note3': 'macOS top bar unified: Home, API Test, Tools and Notes now match Database with a 28px bar and 84px left inset for the system traffic lights, dropped when full screen.',
-  'settings.about.rel1.note4': 'The homepage now has a Core capabilities by module section below the six overview cards (four key features per module), and the website release history includes the v3.0.0 installer table.',
+  'settings.about.rel1.note4': 'Website module capabilities: the homepage now has a Core capabilities section below the six overview cards (four key features per module), alongside the v3.0.0 installer table and release history.',
   'settings.about.rel2.version': 'v3.0.0',
   'settings.about.rel2.level': 'major',
   'settings.about.rel2.date': '2026-12-24',
