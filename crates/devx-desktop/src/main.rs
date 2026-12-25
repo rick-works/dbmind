@@ -856,7 +856,11 @@ function Add-LegacyDir([string]$p) {
   }
 }
 foreach ($k in @('HKCU:\Software\dbmind\DBmind','HKLM:\Software\dbmind\DBmind','HKLM:\Software\WOW6432Node\dbmind\DBmind')) {
-  if (Test-Path -LiteralPath $k) { Add-LegacyDir ([string](Get-Item -LiteralPath $k).GetValue('')) }
+  if (Test-Path -LiteralPath $k) {
+    $ki = Get-Item -LiteralPath $k
+    Add-LegacyDir ([string]$ki.GetValue(''))
+    Add-LegacyDir ([string]$ki.GetValue('InstallDir'))
+  }
 }
 foreach ($root in @('HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall','HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall','HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall')) {
   if (-not (Test-Path -LiteralPath $root)) { continue }
@@ -903,7 +907,8 @@ foreach ($k in @(
   'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\DBmind',
   'HKCU:\Software\Classes\DBmind Database','HKCU:\Software\Classes\DBMind.Database',
   'HKLM:\Software\Classes\DBmind Database','HKLM:\Software\Classes\DBMind.Database',
-  'HKCU:\Software\Classes\Applications\dbmind-desktop.exe'
+  'HKCU:\Software\Classes\Applications\dbmind-desktop.exe',
+  'HKLM:\Software\Classes\Applications\dbmind-desktop.exe'
 )) {
   if (Test-Path -LiteralPath $k) { Remove-Item -LiteralPath $k -Recurse -Force -ErrorAction SilentlyContinue }
 }

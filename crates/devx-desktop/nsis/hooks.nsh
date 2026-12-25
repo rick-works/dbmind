@@ -28,6 +28,7 @@ Var DevxFirstChar
 Var DevxRet
 Var DevxWait
 Var DevxCheck
+Var DevxMsiexec
 Var DevxPrevUpdateMode
 Var DevxCtxAll
 Var DevxTmp
@@ -130,7 +131,14 @@ Var DevxStrPos
     Goto devx_wait_done_${TAG}
 
     devx_msi_${TAG}:
-      ExecWait '"$SYSDIR\msiexec.exe" /x $DevxEntry /qn /norestart' $DevxRet
+      ; Use the native 64-bit msiexec on 64-bit Windows: a 32-bit installer stub
+      ; may fail to remove a 64-bit MSI package (error 1633/1605).
+      StrCpy $DevxMsiexec "$SYSDIR\msiexec.exe"
+      ${If} ${RunningX64}
+      ${AndIf} ${FileExists} "$WINDIR\Sysnative\msiexec.exe"
+        StrCpy $DevxMsiexec "$WINDIR\Sysnative\msiexec.exe"
+      ${EndIf}
+      ExecWait '"$DevxMsiexec" /x $DevxEntry /qn /norestart' $DevxRet
 
     devx_wait_done_${TAG}:
     ; Remove leftover install directories (e.g. D:\app\DBmind, %LOCALAPPDATA%\DBmind)
@@ -203,17 +211,25 @@ Var DevxStrPos
   !insertmacro DEVX_CLEAN_LEGACY_ROOT HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall" hklm
   !insertmacro DEVX_CLEAN_LEGACY_ROOT HKLM "Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall" wow
 
-  ; Old install directories recorded by previous versions
+  ; Old install directories recorded by previous versions (NSIS default value
+  ; and WiX/MSI "InstallDir" named value, per-user and per-machine views)
   ReadRegStr $DevxTmp HKCU "Software\dbmind\DBmind" ""
+  !insertmacro DEVX_PURGE_LEGACY_DIR "$DevxTmp"
+  ReadRegStr $DevxTmp HKCU "Software\dbmind\DBmind" "InstallDir"
   !insertmacro DEVX_PURGE_LEGACY_DIR "$DevxTmp"
   ReadRegStr $DevxTmp HKLM "Software\dbmind\DBmind" ""
   !insertmacro DEVX_PURGE_LEGACY_DIR "$DevxTmp"
+  ReadRegStr $DevxTmp HKLM "Software\dbmind\DBmind" "InstallDir"
+  !insertmacro DEVX_PURGE_LEGACY_DIR "$DevxTmp"
   ReadRegStr $DevxTmp HKLM "Software\WOW6432Node\dbmind\DBmind" ""
+  !insertmacro DEVX_PURGE_LEGACY_DIR "$DevxTmp"
+  ReadRegStr $DevxTmp HKLM "Software\WOW6432Node\dbmind\DBmind" "InstallDir"
   !insertmacro DEVX_PURGE_LEGACY_DIR "$DevxTmp"
   !insertmacro DEVX_PURGE_LEGACY_DIR "$LOCALAPPDATA\DBmind"
   !insertmacro DEVX_PURGE_LEGACY_DIR "$APPDATA\DBmind"
   !insertmacro DEVX_PURGE_LEGACY_DIR "$PROGRAMFILES\DBmind"
   !insertmacro DEVX_PURGE_LEGACY_DIR "$PROGRAMFILES64\DBmind"
+  !insertmacro DEVX_PURGE_LEGACY_DIR "$PROGRAMFILES32\DBmind"
   !insertmacro DEVX_PURGE_LEGACY_DIR "$LOCALAPPDATA\Programs\DBmind"
 
   ; Old brand registry keys and file associations
