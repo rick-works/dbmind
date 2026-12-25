@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "DevX",
-  "version": "3.0.1",
+  "version": "3.0.2",
   "identifier": "com.devx.desktop",
   "build": {
     "frontendDist": "../../frontend/dist"
@@ -23,6 +23,20 @@
       "icons/icon.ico",
       "icons/icon.png"
     ],
+    "windows": {
+      "nsis": {
+        "installerHooks": "nsis/hooks.nsh"
+      },
+      "wix": {
+        "upgradeCode": "c21f1b11-dae5-5371-a9be-7b272ebc9398"
+      }
+    },
+    "linux": {
+      "deb": {
+        "conflicts": ["dbmind"],
+        "replaces": ["dbmind"]
+      }
+    },
     "macOS": {
       "dmg": {
         "windowSize": { "width": 660, "height": 440 },

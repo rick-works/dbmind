@@ -622,11 +622,234 @@ fn ensure_webview_compat() {
     let _ = ();
 }
 
+/// 非 Windows 上，旧品牌 identifier 下的 WebView 会话 / 缓存目录迁到 DevX。
+///
+/// Windows 的 WebView2 数据本来就在 `~/.dbmind/webview`，随主数据目录迁移一起搬；
+/// macOS 的 WKWebView 按 bundle id 存放（`~/Library/WebKit/<id>` 等），
+/// Linux 上 Tauri 把 `~/.local/share/<id>` 指定为 WebView 数据目录。
+///
+/// 只在新目录不存在时整目录改名；失败只记日志、绝不阻断启动。
+fn migrate_legacy_webview_dirs() {
+    let Some(home) = std::env::var_os("HOME")
+        .or_else(|| std::env::var_os("USERPROFILE"))
+        .map(PathBuf::from)
+    else {
+        return;
+    };
+    let mut pairs: Vec<(PathBuf, PathBuf)> = Vec::new();
+    if cfg!(target_os = "macos") {
+        for base in [
+            "Library/WebKit",
+            "Library/Caches",
+            "Library/Application Support",
+            "Library/HTTPStorages",
+        ] {
+            pairs.push((
+                home.join(base).join("com.dbmind.desktop"),
+                home.join(base).join("com.devx.desktop"),
+            ));
+        }
+    }
+    if cfg!(target_os = "linux") {
+        let data = std::env::var_os("XDG_DATA_HOME")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| home.join(".local/share"));
+        let cache = std::env::var_os("XDG_CACHE_HOME")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| home.join(".cache"));
+        pairs.push((
+            data.join("com.dbmind.desktop"),
+            data.join("com.devx.desktop"),
+        ));
+        pairs.push((
+            cache.join("com.dbmind.desktop"),
+            cache.join("com.devx.desktop"),
+        ));
+    }
+    for (old, new) in pairs {
+        if !old.is_dir() || new.exists() {
+            continue;
+        }
+        match std::fs::rename(&old, &new) {
+            Ok(()) => append_shell_log(&format!(
+                "已迁移旧 WebView 目录 {} → {}",
+                old.display(),
+                new.display()
+            )),
+            Err(err) => append_shell_log(&format!(
+                "迁移旧 WebView 目录 {} 失败（不影响启动）: {err}",
+                old.display()
+            )),
+        }
+    }
+}
+
+/// 旧版数据目录迁移（`~/.dbmind` → `~/.devx`）：桌面壳在起内核前先跑一遍迁移。
+///
+/// 迁移只做一次且幂等；真正的旧目录搬迁逻辑在 `devx_core::paths::migrate_legacy_home`。
+#[cfg(target_os = "macos")]
+fn migrate_legacy_macos_bundle() {
+    let Ok(exe) = std::env::current_exe() else {
+        return;
+    };
+    let Some(bundle) = exe
+        .ancestors()
+        .find(|p| {
+            p.extension()
+                .and_then(|e| e.to_str())
+                .map(|e| e.eq_ignore_ascii_case("app"))
+                .unwrap_or(false)
+        })
+        .map(Path::to_path_buf)
+    else {
+        return;
+    };
+    let Some(name) = bundle.file_name().and_then(|n| n.to_str()).map(str::to_string) else {
+        return;
+    };
+    let Some(parent) = bundle.parent().map(Path::to_path_buf) else {
+        return;
+    };
+    // 旧版 2.6 的在线更新脚本会把新内容覆盖进当时运行的 DBmind.app（名字还是旧的）：
+    // 这里把它改名为 DevX.app 并重新打开，应用列表 / 聚焦搜索才都会显示 DevX。
+    if name.eq_ignore_ascii_case("DBmind.app") {
+        let target = parent.join("DevX.app");
+        if !target.exists() {
+            match std::fs::rename(&bundle, &target) {
+                Ok(()) => {
+                    append_shell_log(&format!(
+                        "旧应用包改名 {} → {}，重新打开",
+                        bundle.display(),
+                        target.display()
+                    ));
+                    let _ = std::process::Command::new("open")
+                        .arg("-n")
+                        .arg(&target)
+                        .spawn();
+                    std::process::exit(0);
+                }
+                Err(err) => append_shell_log(&format!(
+                    "旧应用包改名 {} → {} 失败（继续运行）: {err}",
+                    bundle.display(),
+                    target.display()
+                )),
+            }
+        } else {
+            append_shell_log(&format!(
+                "检测到旧包 {} 且 {} 已存在 → 打开新包并退出",
+                bundle.display(),
+                target.display()
+            ));
+            let _ = std::process::Command::new("open")
+                .arg("-n")
+                .arg(&target)
+                .spawn();
+            std::process::exit(0);
+        }
+    } else {
+        cleanup_legacy_macos_bundles(&bundle);
+    }
+}
+
+/// 清理 `/Applications`、`~/Applications` 下旧的 DBmind.app（只删确认属于本软件的包）。
+#[cfg(target_os = "macos")]
+fn cleanup_legacy_macos_bundles(current: &Path) {
+    let mut candidates: Vec<PathBuf> = vec![
+        PathBuf::from("/Applications/DBmind.app"),
+        PathBuf::from("/Applications/DBMIND.app"),
+    ];
+    if let Some(home) = std::env::var_os("HOME") {
+        let home = PathBuf::from(home);
+        candidates.push(home.join("Applications/DBmind.app"));
+        candidates.push(home.join("Applications/DBMIND.app"));
+    }
+    for old in candidates {
+        if old.as_path() == current || !old.is_dir() {
+            continue;
+        }
+        let plist = old.join("Contents/Info.plist");
+        let Ok(bytes) = std::fs::read(&plist) else {
+            continue;
+        };
+        let text = String::from_utf8_lossy(&bytes);
+        if !text.contains("com.dbmind.desktop") && !text.contains("com.devx.desktop") {
+            continue;
+        }
+        match std::fs::remove_dir_all(&old) {
+            Ok(()) => append_shell_log(&format!("已移除旧品牌应用包 {}", old.display())),
+            Err(err) => append_shell_log(&format!("移除旧应用包 {} 失败: {err}", old.display())),
+        }
+    }
+}
+
+/// Windows：升级自旧品牌时补建 `DevX.lnk`（桌面 + 开始菜单），保证桌面图标与系统搜索都能找到 DevX。
+#[cfg(windows)]
+fn ensure_windows_shortcuts() {
+    use std::os::windows::process::CommandExt;
+    let Ok(exe) = std::env::current_exe() else {
+        return;
+    };
+    let Some(dir) = exe.parent() else {
+        return;
+    };
+    // 只做一次：之后用户主动删快捷方式就尊重用户的选择
+    let marker = devx_core::paths::home_dir().join(".shortcuts-ensured");
+    if marker.exists() {
+        return;
+    }
+    let esc = |s: &str| s.replace('\'', "''");
+    let exe_s = esc(&exe.display().to_string());
+    let dir_s = esc(&dir.display().to_string());
+    let script = format!(
+        "$ws = New-Object -ComObject WScript.Shell; \
+         $exe = '{exe_s}'; $dir = '{dir_s}'; \
+         foreach ($base in @([Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs'))) {{ \
+           if ([string]::IsNullOrEmpty($base)) {{ continue }}; \
+           $p = Join-Path $base 'DevX.lnk'; \
+           if (-not (Test-Path -LiteralPath $p)) {{ \
+             $l = $ws.CreateShortcut($p); \
+             $l.TargetPath = $exe; $l.WorkingDirectory = $dir; \
+             $l.IconLocation = \"$exe,0\"; $l.Description = 'DevX'; $l.Save() \
+           }} \
+         }}"
+    );
+    let mut cmd = std::process::Command::new("powershell");
+    cmd.args([
+        "-NoProfile",
+        "-NonInteractive",
+        "-WindowStyle",
+        "Hidden",
+        "-Command",
+        &script,
+    ]);
+    cmd.creation_flags(0x0800_0000);
+    let ok = cmd.status().map(|s| s.success()).unwrap_or(false);
+    if ok {
+        if let Some(parent) = marker.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        let _ = std::fs::write(&marker, b"1");
+    } else {
+        append_shell_log("补充 DevX 快捷方式失败（下次启动会重试）");
+    }
+}
+
 fn main() {
+    #[cfg(target_os = "macos")]
+    migrate_legacy_macos_bundle();
+
+    let _ = devx_core::paths::migrate_legacy_home();
+    migrate_legacy_webview_dirs();
+
     // 必须在建窗口**之前**：WebView2 初始化时读这个环境变量，晚设无效。
     // 也必须在 ensure_java 之前——后者可能起子进程，别让它继承到脏值。
     ensure_webview_data_dir();
     ensure_webview_compat();
+
+    // 每次启动自检一次（内部有 `.shortcuts-ensured` 标记，只补缺不覆盖用户操作）：
+    // 覆盖「旧品牌 NSIS/WiX 升级后桌面只剩旧快捷方式」「用户主动删掉后不再重建」两种情况。
+    #[cfg(windows)]
+    ensure_windows_shortcuts();
 
     // 必须在起内核**之前**：这个选择是通过进程环境变量传给内核的
     ensure_java();

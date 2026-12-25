@@ -102,49 +102,116 @@ pub fn factory_default_home() -> PathBuf {
 /// 更名把出厂数据目录从 `~/.dbmind/dbmind.db` 改成了 `~/.devx/devx.db`；
 /// 老用户在线升级后不能看起来像全新安装 —— 连接、口令、笔记、插件、驱动、提示词、令牌都在那里。
 ///
-/// 规则（幂等，只在新目录还没有真实库时动手）：
-/// - 显式设了 `DEVX_HOME` / 已有 `.devx-home` 指针：尊重用户选择，不迁移；
-/// - 旧指针 `.dbmind-home` 指向自定义目录：就地改名库文件并补写 `.devx-home`（不搬目录）；
-/// - 默认 `~/.dbmind`：并入 `~/.devx`（`dbmind.db*` → `devx.db*`，其余目录/文件原样搬过去）；
-/// - 新目录已有非空 `devx.db`：不碰旧目录（已经升级过，或旧版被再次运行）。
+/// 规则（幂等，必要时只搬不删）：
+/// - 显式设了 `DEVX_HOME` / `DBMIND_HOME`：尊重用户选择，不迁移；
+/// - `.devx-home` 指向真正的自定义目录（不是旧的默认目录 `~/.dbmind`）：尊重用户选择，不迁移；
+/// - 旧 `.dbmind-home` 指向真正的自定义目录：就地改名库文件并写 `.devx-home`（不搬目录）；
+/// - 出厂默认 `~/.dbmind`（包括旧版把 `.devx-home` 指回 `~/.dbmind` 的历史状态）：
+///   **整目录并入 `~/.devx`**，旧目录清空后删除，指回旧目录的指针一起删掉，之后默认落 `~/.devx`；
+/// - 两边都有真实库或同名文件时**不覆盖丢数据**：较新的一份为当前，另一份进 `~/.devx/backups/`。
 ///
 /// 失败只记警告、绝不阻断启动（最坏情况是回到尚未迁移前的状态，不会连带打不开应用）。
-pub fn migrate_legacy_home() {
-    if env_nonempty(HOME_ENV).is_some()
-        || env_nonempty(LEGACY_HOME_ENV).is_some()
-        || pointer_home().is_some()
-    {
-        return;
+pub fn migrate_legacy_home() -> bool {
+    if env_nonempty(HOME_ENV).is_some() || env_nonempty(LEGACY_HOME_ENV).is_some() {
+        return false;
     }
     match migrate_legacy_at(&base_dir()) {
-        Ok(Some(note)) => tracing::info!(target: "devx::paths", "已迁移旧版数据目录：{note}"),
-        Ok(None) => {}
-        Err(err) => tracing::warn!(
-            target: "devx::paths",
-            error = %err,
-            "迁移旧版数据目录失败（不影响启动）"
-        ),
+        Ok(Some(note)) => {
+            tracing::info!(target: "devx::paths", "已迁移旧版数据目录：{note}");
+            true
+        }
+        Ok(None) => false,
+        Err(err) => {
+            tracing::warn!(
+                target: "devx::paths",
+                error = %err,
+                "迁移旧版数据目录失败（不影响启动）"
+            );
+            false
+        }
     }
+}
+
+fn read_pointer_raw(path: &Path) -> Option<String> {
+    std::fs::read_to_string(path)
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+}
+
+fn normalize_path(p: &Path) -> String {
+    let s = p.to_string_lossy().replace('\\', "/");
+    let s = s.trim_end_matches('/').to_string();
+    if cfg!(windows) {
+        s.to_ascii_lowercase()
+    } else {
+        s
+    }
+}
+
+/// 两个目录是不是同一处（都真实存在时 canonicalize；否则按绝对路径字符串比较，Windows 忽略大小写）。
+fn same_dir_path(a: &Path, b: &Path) -> bool {
+    if let (Ok(ca), Ok(cb)) = (std::fs::canonicalize(a), std::fs::canonicalize(b)) {
+        return ca == cb;
+    }
+    normalize_path(a) == normalize_path(b)
+}
+
+fn pointer_points_to(pointer_file: &Path, target: &Path) -> bool {
+    read_pointer_raw(pointer_file)
+        .map(|raw| same_dir_path(Path::new(&raw), target))
+        .unwrap_or(false)
 }
 
 /// 迁移主体（`base` 是用户主目录；抽成入参只为可测，不碰真实 `~/.devx`）。
 fn migrate_legacy_at(base: &Path) -> std::io::Result<Option<String>> {
     let new_default = base.join(".devx");
-    if is_real_db(&new_default.join("devx.db")) {
-        return Ok(None);
-    }
-    // ① 旧版「迁移数据目录」指针：自定义目录就地迁移，不复制整份数据目录
-    if let Some(custom) = read_pointer(&base.join(".dbmind-home")) {
-        if migrate_dir_in_place(&custom)? {
-            std::fs::write(base.join(".devx-home"), custom.to_string_lossy().as_bytes())?;
-            return Ok(Some(custom.display().to_string()));
+    let old_default = base.join(".dbmind");
+    let legacy_pointer = base.join(".dbmind-home");
+    let new_pointer = base.join(".devx-home");
+
+    // ① `.devx-home` 已指向真正的自定义目录：尊重用户选择，不迁移（顺手清掉旧指针）
+    if let Some(custom) = read_pointer(&new_pointer) {
+        if !same_dir_path(&custom, &old_default) {
+            let _ = std::fs::remove_file(&legacy_pointer);
+            return Ok(None);
         }
-        return Ok(None);
     }
-    // ② 出厂默认 ~/.dbmind → ~/.devx
-    let old = base.join(".dbmind");
-    if migrate_default_dir(&old, &new_default)? {
-        return Ok(Some(format!("{} → {}", old.display(), new_default.display())));
+
+    // ② 旧版指针指向真正的自定义目录：就地改名 + 写 `.devx-home`（不搬目录）
+    if let Some(custom) = read_pointer(&legacy_pointer) {
+        if !same_dir_path(&custom, &old_default) {
+            if migrate_dir_in_place(&custom)? {
+                std::fs::write(&new_pointer, custom.to_string_lossy().as_bytes())?;
+                let _ = std::fs::remove_file(&legacy_pointer);
+                return Ok(Some(custom.display().to_string()));
+            }
+            return Ok(None);
+        }
+    }
+
+    // ③ 默认 `~/.dbmind` → 并入 `~/.devx`；`.devx-home` 指回 `~/.dbmind` 的历史状态也在这里修复
+    let new_ptr_to_old = pointer_points_to(&new_pointer, &old_default);
+    let old_ptr_to_old = pointer_points_to(&legacy_pointer, &old_default);
+    if migrate_default_dir(&old_default, &new_default)? {
+        if new_ptr_to_old {
+            let _ = std::fs::remove_file(&new_pointer);
+        }
+        if old_ptr_to_old {
+            let _ = std::fs::remove_file(&legacy_pointer);
+        }
+        return Ok(Some(format!(
+            "{} → {}",
+            old_default.display(),
+            new_default.display()
+        )));
+    }
+    // 旧目录已不在/没有内容可搬：清掉指向旧默认目录的失效指针
+    if new_ptr_to_old {
+        let _ = std::fs::remove_file(&new_pointer);
+    }
+    if old_ptr_to_old {
+        let _ = std::fs::remove_file(&legacy_pointer);
     }
     Ok(None)
 }
@@ -153,6 +220,17 @@ fn is_real_db(path: &Path) -> bool {
     std::fs::metadata(path)
         .map(|m| m.is_file() && m.len() > 0)
         .unwrap_or(false)
+}
+
+fn sidecar_path(path: &Path, suffix: &str) -> PathBuf {
+    let mut name = path.as_os_str().to_owned();
+    name.push(suffix);
+    PathBuf::from(name)
+}
+
+/// 主库非空，或主库 0 字节但 WAL 里已有未 checkpoint 的数据 —— 都算真实库，不能当空壳清掉。
+fn db_has_data(path: &Path) -> bool {
+    is_real_db(path) || is_real_db(&sidecar_path(path, "-wal"))
 }
 
 /// 清掉新目录里「建了但没写进任何内容」的 0 字节 `devx.db`（及其旁文件），给迁移让路。
@@ -182,7 +260,7 @@ fn rename_or_copy(src: &Path, dst: &Path, overwrite: bool) -> std::io::Result<()
 fn migrate_dir_in_place(dir: &Path) -> std::io::Result<bool> {
     let dst = dir.join("devx.db");
     let src = dir.join("dbmind.db");
-    if is_real_db(&dst) {
+    if db_has_data(&dst) {
         return Ok(true);
     }
     if !src.is_file() {
@@ -199,71 +277,275 @@ fn migrate_dir_in_place(dir: &Path) -> std::io::Result<bool> {
     Ok(true)
 }
 
-/// 默认目录 `~/.dbmind` 并入 `~/.devx`。
-fn migrate_default_dir(old: &Path, new: &Path) -> std::io::Result<bool> {
-    let old_db = old.join("dbmind.db");
-    if !old_db.is_file() {
-        return Ok(false);
-    }
-    if is_real_db(&new.join("devx.db")) {
-        return Ok(false);
-    }
-    std::fs::create_dir_all(new)?;
-    clear_empty_new_db(new);
-    // 1) 库文件连同 WAL/SHM 一起搬：只搬主文件会丢最近提交的事务
-    rename_or_copy(&old_db, &new.join("devx.db"), true)?;
+fn now_stamp() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+fn file_mtime(path: &Path) -> std::time::SystemTime {
+    std::fs::metadata(path)
+        .and_then(|m| m.modified())
+        .unwrap_or(std::time::UNIX_EPOCH)
+}
+
+/// 一个库文件连同 `-wal`/`-shm` 里最新的修改时间（只有主文件时间会把 WAL 里刚写的事务算旧）。
+fn db_set_mtime(dir: &Path, name: &str) -> std::time::SystemTime {
+    let main = dir.join(name);
+    let mut best = file_mtime(&main);
     for suffix in ["-wal", "-shm"] {
-        let from = old.join(format!("dbmind.db{suffix}"));
+        let m = file_mtime(&sidecar_path(&main, suffix));
+        if m > best {
+            best = m;
+        }
+    }
+    best
+}
+
+/// 搬一个库文件连同 `-wal`/`-shm`：只搬主文件会丢最近提交的事务。
+fn move_db_set(src_dir: &Path, src_name: &str, dst_dir: &Path, dst_name: &str) -> std::io::Result<()> {
+    let src = src_dir.join(src_name);
+    let dst = dst_dir.join(dst_name);
+    rename_or_copy(&src, &dst, true)?;
+    for suffix in ["-wal", "-shm"] {
+        let from = sidecar_path(&src, suffix);
+        let to = sidecar_path(&dst, suffix);
         if from.is_file() {
-            let _ = rename_or_copy(&from, &new.join(format!("devx.db{suffix}")), true);
+            rename_or_copy(&from, &to, true)?;
+        } else {
+            // 源侧没有这份旁文件时，目标侧残留的旧旁文件会污染刚搬来的库
+            let _ = std::fs::remove_file(&to);
         }
     }
-    // 2) 其余内容（驱动、插件、笔记图片、提示词、备份、日志、令牌…）
-    if let Ok(rd) = std::fs::read_dir(old) {
-        for entry in rd.flatten() {
-            let name = entry.file_name();
-            let name_str = name.to_string_lossy();
-            if name_str == "dbmind.db" || name_str.starts_with("dbmind.db-") {
-                continue;
-            }
-            move_entry(&entry.path(), &new.join(&name));
+    Ok(())
+}
+
+fn backup_db_set(src_dir: &Path, src_name: &str, backups_dir: &Path, dst_name: &str) -> std::io::Result<()> {
+    std::fs::create_dir_all(backups_dir)?;
+    move_db_set(src_dir, src_name, backups_dir, dst_name)
+}
+
+fn files_equal(a: &Path, b: &Path) -> bool {
+    let (ma, mb) = match (std::fs::metadata(a), std::fs::metadata(b)) {
+        (Ok(x), Ok(y)) if x.is_file() && y.is_file() && x.len() == y.len() => (x, y),
+        _ => return false,
+    };
+    let _ = (ma, mb);
+    use std::io::Read;
+    let (mut fa, mut fb) = match (std::fs::File::open(a), std::fs::File::open(b)) {
+        (Ok(x), Ok(y)) => (x, y),
+        _ => return false,
+    };
+    let mut ba = [0u8; 64 * 1024];
+    let mut bb = [0u8; 64 * 1024];
+    loop {
+        let na = match fa.read(&mut ba) {
+            Ok(n) => n,
+            Err(_) => return false,
+        };
+        let nb = match fb.read(&mut bb) {
+            Ok(n) => n,
+            Err(_) => return false,
+        };
+        if na != nb || ba[..na] != bb[..nb] {
+            return false;
+        }
+        if na == 0 {
+            return true;
         }
     }
-    // 3) 旧目录已空才删；还有没搬走的就留着，不丢东西
-    let _ = std::fs::remove_dir(old);
+}
+
+/// 移动文件/目录（先改名；跨盘或被占用时退回复制再删源）。
+fn move_path(src: &Path, dst: &Path) -> std::io::Result<()> {
+    if let Some(parent) = dst.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    if dst.exists() {
+        let meta = std::fs::symlink_metadata(dst)?;
+        if meta.is_dir() {
+            std::fs::remove_dir_all(dst)?;
+        } else {
+            std::fs::remove_file(dst)?;
+        }
+    }
+    if std::fs::rename(src, dst).is_ok() {
+        return Ok(());
+    }
+    let meta = std::fs::symlink_metadata(src)?;
+    if meta.is_dir() {
+        copy_dir(src, dst)?;
+        std::fs::remove_dir_all(src)?;
+    } else {
+        std::fs::copy(src, dst)?;
+        std::fs::remove_file(src)?;
+    }
+    Ok(())
+}
+
+/// 把旧目录条目合并进新目录：不存在就直接搬；目录递归合并；同名文件冲突时
+/// **保留较新的那份为当前，另一份按相对路径挪进 `backups_root`**，内容相同则不占备份。
+fn merge_entry(src: &Path, dst: &Path, backups_root: &Path, rel: &Path) -> std::io::Result<bool> {
+    let sm = std::fs::symlink_metadata(src)?;
+    if !dst.exists() {
+        move_path(src, dst)?;
+        return Ok(true);
+    }
+    let dm = std::fs::symlink_metadata(dst)?;
+    if sm.is_dir() && dm.is_dir() {
+        let mut changed = false;
+        for entry in std::fs::read_dir(src)? {
+            let entry = entry?;
+            let child_rel = rel.join(entry.file_name());
+            changed |= merge_entry(&entry.path(), &dst.join(entry.file_name()), backups_root, &child_rel)?;
+        }
+        if std::fs::remove_dir(src).is_ok() {
+            changed = true;
+        }
+        return Ok(changed);
+    }
+    if sm.is_file() && dm.is_file() && files_equal(src, dst) {
+        std::fs::remove_file(src)?;
+        return Ok(true);
+    }
+    let backup = backups_root.join(rel);
+    if file_mtime(src) > file_mtime(dst) {
+        move_path(dst, &backup)?;
+        move_path(src, dst)?;
+    } else {
+        move_path(src, &backup)?;
+    }
     Ok(true)
 }
 
-/// 把一个条目搬进目标目录：不存在就改名；目标已是目录则递归合并；冲突保留目标。
-fn move_entry(src: &Path, dst: &Path) {
-    if !dst.exists() {
-        if std::fs::rename(src, dst).is_ok() {
-            return;
-        }
-        // 跨盘/被占用：复制后删源；失败就把旧文件留在原处
-        match std::fs::symlink_metadata(src) {
-            Ok(meta) if meta.is_dir() => {
-                if copy_dir(src, dst).is_ok() {
-                    let _ = std::fs::remove_dir_all(src);
-                }
-            }
-            Ok(_) => {
-                if std::fs::copy(src, dst).is_ok() {
-                    let _ = std::fs::remove_file(src);
-                }
-            }
-            Err(_) => {}
-        }
-        return;
+/// 默认目录 `~/.dbmind` 整目录并入 `~/.devx`。
+///
+/// 返回 `true` 表示旧目录里有内容被处理（或旧目录本身被清掉）。
+fn migrate_default_dir(old: &Path, new: &Path) -> std::io::Result<bool> {
+    if !old.is_dir() {
+        return Ok(false);
     }
-    if src.is_dir() && dst.is_dir() {
-        if let Ok(rd) = std::fs::read_dir(src) {
-            for entry in rd.flatten() {
-                move_entry(&entry.path(), &dst.join(entry.file_name()));
+    std::fs::create_dir_all(new)?;
+    let stamp = now_stamp();
+    let backups = new.join("backups");
+    let mut changed = false;
+
+    let old_devx = old.join("devx.db");
+    let old_legacy = old.join("dbmind.db");
+    let new_devx = new.join("devx.db");
+    let new_real = db_has_data(&new_devx);
+    let old_devx_real = db_has_data(&old_devx);
+    let old_legacy_real = db_has_data(&old_legacy);
+
+    // 1) 目标还没有真实库：把旧目录里正在用的那份库连同 WAL/SHM 搬过去
+    let mut moved_legacy_as_active = false;
+    if !new_real {
+        if old_devx_real {
+            clear_empty_new_db(new);
+            move_db_set(old, "devx.db", new, "devx.db")?;
+            changed = true;
+        } else if old_legacy_real {
+            clear_empty_new_db(new);
+            move_db_set(old, "dbmind.db", new, "devx.db")?;
+            moved_legacy_as_active = true;
+            changed = true;
+        } else {
+            // 只清掉 0 字节空壳（及其空旁文件），别让空库挡住下次迁移
+            clear_empty_new_db(new);
+        }
+    } else if old_devx_real {
+        // 2) 两边都有真实库：较新的当当前库，另一份进 backups（不覆盖、不丢）
+        if db_set_mtime(old, "devx.db") > db_set_mtime(new, "devx.db") {
+            backup_db_set(new, "devx.db", &backups, &format!("devx-before-legacy-{stamp}.db"))?;
+            move_db_set(old, "devx.db", new, "devx.db")?;
+        } else {
+            backup_db_set(old, "devx.db", &backups, &format!("legacy-devx-{stamp}.db"))?;
+        }
+        changed = true;
+    }
+
+    // 旧品牌 `dbmind.db` 若没被当成活动库搬走，一律备份保留（旧版重跑后可能又写过它）
+    if old_legacy_real && !moved_legacy_as_active {
+        backup_db_set(old, "dbmind.db", &backups, &format!("legacy-dbmind-{stamp}.db"))?;
+        changed = true;
+    } else if moved_legacy_as_active {
+        // 搬走主文件与 wal/shm 后清掉残留（源侧没有的旁文件）
+    }
+
+    // 3) 其余目录/文件递归合并
+    let skip_db = |name: &str| {
+        matches!(
+            name,
+            "devx.db" | "devx.db-wal" | "devx.db-shm" | "dbmind.db" | "dbmind.db-wal" | "dbmind.db-shm"
+        )
+    };
+    let conflict_backups = backups.join(format!("migration-{stamp}"));
+    if let Ok(rd) = std::fs::read_dir(old) {
+        for entry in rd.flatten() {
+            let name = entry.file_name();
+            let name_str = name.to_string_lossy().to_string();
+            if skip_db(&name_str) {
+                continue;
+            }
+            let src = entry.path();
+            let dst = new.join(&name);
+            // WebView 缓存不混着合并（两份 profile 混写会坏）；旧缓存保留进 backups
+            if name_str == "webview" && dst.exists() {
+                let target = backups.join(format!("legacy-webview-{stamp}"));
+                match move_path(&src, &target) {
+                    Ok(()) => changed = true,
+                    Err(err) => tracing::warn!(
+                        target: "devx::paths",
+                        error = %err,
+                        "备份旧 WebView 缓存失败"
+                    ),
+                }
+                continue;
+            }
+            match merge_entry(&src, &dst, &conflict_backups, Path::new(&name_str)) {
+                Ok(did) => changed |= did,
+                Err(err) => tracing::warn!(
+                    target: "devx::paths",
+                    path = %src.display(),
+                    error = %err,
+                    "合并旧数据目录条目失败，保留在旧目录"
+                ),
             }
         }
-        let _ = std::fs::remove_dir(src);
     }
+
+    // 4) 清掉库文件的空壳/无主旁文件（有数据的早已搬走或进备份）
+    for name in [
+        "devx.db",
+        "devx.db-wal",
+        "devx.db-shm",
+        "dbmind.db",
+        "dbmind.db-wal",
+        "dbmind.db-shm",
+    ] {
+        let p = old.join(name);
+        if !p.is_file() {
+            continue;
+        }
+        let empty = std::fs::metadata(&p).map(|m| m.len() == 0).unwrap_or(false);
+        let main_missing = if let Some(base) = name.strip_suffix("-wal").or_else(|| name.strip_suffix("-shm")) {
+            !old.join(base).exists()
+        } else {
+            false
+        };
+        if empty || main_missing {
+            if std::fs::remove_file(&p).is_ok() {
+                changed = true;
+            }
+        }
+    }
+
+    // 5) 旧目录清空后才删；还有没搬走的就留着，不丢东西
+    if std::fs::remove_dir(old).is_ok() {
+        changed = true;
+    }
+    Ok(changed)
 }
 
 fn copy_dir(src: &Path, dst: &Path) -> std::io::Result<()> {
@@ -426,19 +708,21 @@ mod tests {
         let _ = std::fs::remove_dir_all(&base);
     }
 
+    /// 新目录已有真实库时：旧目录也不能原样留着 —— 旧库备份到 `.devx/backups/`，其余文件合并。
     #[test]
-    fn skips_when_new_db_already_has_data() {
+    fn backs_up_legacy_db_when_new_db_already_has_data() {
         let base = temp_base("skip");
         let new = base.join(".devx");
         put(&new.join("devx.db"), "new-db");
         put(&base.join(".dbmind/dbmind.db"), "legacy-db");
+        put(&base.join(".dbmind/work/a.sql"), "select 1");
 
-        assert!(migrate_legacy_at(&base).unwrap().is_none());
+        assert!(migrate_legacy_at(&base).unwrap().is_some());
         assert_eq!(std::fs::read_to_string(new.join("devx.db")).unwrap(), "new-db");
-        assert_eq!(
-            std::fs::read_to_string(base.join(".dbmind/dbmind.db")).unwrap(),
-            "legacy-db"
-        );
+        let backup = find_backup(&new.join("backups"), "legacy-dbmind-");
+        assert_eq!(std::fs::read_to_string(&backup).unwrap(), "legacy-db");
+        assert_eq!(std::fs::read_to_string(new.join("work/a.sql")).unwrap(), "select 1");
+        assert!(!base.join(".dbmind").exists());
         let _ = std::fs::remove_dir_all(&base);
     }
 
@@ -451,6 +735,159 @@ mod tests {
 
         assert!(migrate_legacy_at(&base).unwrap().is_some());
         assert_eq!(std::fs::read_to_string(new.join("devx.db")).unwrap(), "legacy-db");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    fn find_backup(dir: &Path, prefix: &str) -> PathBuf {
+        let mut found = Vec::new();
+        if let Ok(rd) = std::fs::read_dir(dir) {
+            for entry in rd.flatten() {
+                let name = entry.file_name().to_string_lossy().to_string();
+                let is_file = entry.file_type().map(|t| t.is_file()).unwrap_or(false);
+                if name.starts_with(prefix) && (!is_file || name.ends_with(".db")) {
+                    found.push(entry.path());
+                }
+            }
+        }
+        assert_eq!(found.len(), 1, "应恰好有一个 {prefix} 备份，实际 {found:?}");
+        found.remove(0)
+    }
+
+    /// 旧指针 `.dbmind-home` 指回默认目录 `~/.dbmind` 时，必须在默认并库路径里并入 `~/.devx`，
+    /// 不能走「自定义目录就地改名」——否则 `.dbmind` 永远留着、指针仍指着旧目录。
+    #[test]
+    fn legacy_pointer_to_default_dir_migrates_into_devx() {
+        let base = temp_base("ptrdef");
+        let old = base.join(".dbmind");
+        put(&old.join("dbmind.db"), "legacy-db");
+        put(&old.join("prompts/common.md"), "p");
+        std::fs::write(base.join(".dbmind-home"), old.to_string_lossy().as_bytes()).unwrap();
+
+        let note = migrate_legacy_at(&base).unwrap();
+        assert!(note.is_some());
+        let new = base.join(".devx");
+        assert_eq!(std::fs::read_to_string(new.join("devx.db")).unwrap(), "legacy-db");
+        assert_eq!(std::fs::read_to_string(new.join("prompts/common.md")).unwrap(), "p");
+        assert!(!old.exists(), "旧目录应整体搬走");
+        assert!(!base.join(".devx-home").exists(), "指回旧目录的指针应清掉");
+        assert!(!base.join(".dbmind-home").exists(), "旧指针应清掉");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// 复现真实用户现场：上次迁移把 `.devx-home` 写成了 `~/.dbmind`，旧目录里是 live `devx.db`
+    /// + 旧版重跑生成的 `dbmind.db` + 其它数据，新目录只有一个 0 字节空库。
+    #[test]
+    fn repairs_pointer_to_legacy_dir_and_moves_everything() {
+        let base = temp_base("repair");
+        let old = base.join(".dbmind");
+        let new = base.join(".devx");
+        put(&new.join("devx.db"), "");
+        put(&new.join("webview/EBWebView/keep"), "new-cache");
+        put(&new.join("agent-hosts"), "old-host-cache");
+        put(&old.join("devx.db"), "live-devx");
+        put(&old.join("devx.db-wal"), "live-wal");
+        put(&old.join("dbmind.db"), "old-legacy");
+        put(&old.join("dbmind.db-wal"), "old-legacy-wal");
+        put(&old.join("work/a.sql"), "select 1");
+        put(&old.join("drivers/postgresql/pg.jar"), "jar");
+        put(&old.join("webview/EBWebView/old"), "old-cache");
+        std::fs::write(base.join(".devx-home"), old.to_string_lossy().as_bytes()).unwrap();
+        std::fs::write(base.join(".dbmind-home"), old.to_string_lossy().as_bytes()).unwrap();
+
+        let note = migrate_legacy_at(&base).unwrap();
+        assert!(note.is_some());
+        // 活动库连同 WAL 搬到新家（0 字节空库让位）
+        assert_eq!(std::fs::read_to_string(new.join("devx.db")).unwrap(), "live-devx");
+        assert_eq!(std::fs::read_to_string(new.join("devx.db-wal")).unwrap(), "live-wal");
+        // 旧品牌库连同 WAL 被备份保留
+        let bak = find_backup(&new.join("backups"), "legacy-dbmind-");
+        assert_eq!(std::fs::read_to_string(&bak).unwrap(), "old-legacy");
+        let bak_wal = sidecar_path(&bak, "-wal");
+        assert_eq!(std::fs::read_to_string(&bak_wal).unwrap(), "old-legacy-wal");
+        // 其余目录/文件全部搬过去
+        assert_eq!(std::fs::read_to_string(new.join("work/a.sql")).unwrap(), "select 1");
+        assert_eq!(std::fs::read_to_string(new.join("drivers/postgresql/pg.jar")).unwrap(), "jar");
+        // WebView 新旧缓存不混用：新缓存保留、旧缓存进备份
+        assert_eq!(
+            std::fs::read_to_string(new.join("webview/EBWebView/keep")).unwrap(),
+            "new-cache"
+        );
+        let old_cache = find_backup(&new.join("backups"), "legacy-webview-");
+        assert_eq!(
+            std::fs::read_to_string(old_cache.join("EBWebView/old")).unwrap(),
+            "old-cache"
+        );
+        // 旧目录与指回旧目录的指针都清掉，之后 home_dir 默认落 ~/.devx
+        assert!(!old.exists(), "旧目录应搬空删除");
+        assert!(!base.join(".devx-home").exists());
+        assert!(!base.join(".dbmind-home").exists());
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn custom_devx_pointer_is_left_alone() {
+        let base = temp_base("customptr");
+        let custom = temp_base("customdir");
+        put(&custom.join("devx.db"), "custom-db");
+        std::fs::write(base.join(".devx-home"), custom.to_string_lossy().as_bytes()).unwrap();
+        put(&base.join(".dbmind/dbmind.db"), "legacy-db");
+
+        assert!(migrate_legacy_at(&base).unwrap().is_none());
+        assert_eq!(std::fs::read_to_string(custom.join("devx.db")).unwrap(), "custom-db");
+        assert!(base.join(".dbmind/dbmind.db").exists(), "自定义目录在用时不应搬默认旧目录");
+        assert_eq!(
+            std::fs::read_to_string(base.join(".devx-home")).unwrap().trim(),
+            custom.to_string_lossy().trim()
+        );
+        let _ = std::fs::remove_dir_all(&base);
+        let _ = std::fs::remove_dir_all(&custom);
+    }
+
+    #[test]
+    fn conflicting_file_keeps_both_versions() {
+        let base = temp_base("conflict");
+        put(&base.join(".devx/plugins/x/manifest.json"), "new-manifest");
+        put(&base.join(".dbmind/plugins/x/manifest.json"), "legacy-manifest");
+        put(&base.join(".dbmind/plugins/x/only-old.txt"), "old-only");
+
+        assert!(migrate_legacy_at(&base).unwrap().is_some());
+        let active = std::fs::read_to_string(base.join(".devx/plugins/x/manifest.json")).unwrap();
+        let backup = std::fs::read_to_string(
+            find_backup(&base.join(".devx/backups"), "migration-").join("plugins/x/manifest.json"),
+        )
+        .unwrap();
+        let mut kinds = vec![active, backup];
+        kinds.sort();
+        assert_eq!(kinds, vec!["legacy-manifest".to_string(), "new-manifest".to_string()]);
+        assert_eq!(
+            std::fs::read_to_string(base.join(".devx/plugins/x/only-old.txt")).unwrap(),
+            "old-only"
+        );
+        assert!(!base.join(".dbmind").exists());
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// 主库 0 字节但 WAL 非空也是真实库：不能被当成空壳被旧库覆盖。
+    #[test]
+    fn wal_only_db_counts_as_real() {
+        let base = temp_base("walonly");
+        put(&base.join(".devx/devx.db"), "");
+        put(&base.join(".devx/devx.db-wal"), "new-wal-data");
+        put(&base.join(".dbmind/dbmind.db"), "legacy-db");
+
+        assert!(migrate_legacy_at(&base).unwrap().is_some());
+        assert_eq!(std::fs::read_to_string(base.join(".devx/devx.db-wal")).unwrap(), "new-wal-data");
+        let bak = find_backup(&base.join(".devx/backups"), "legacy-dbmind-");
+        assert_eq!(std::fs::read_to_string(&bak).unwrap(), "legacy-db");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn stale_pointer_to_missing_legacy_dir_is_removed() {
+        let base = temp_base("staleptr");
+        std::fs::write(base.join(".devx-home"), base.join(".dbmind").to_string_lossy().as_bytes()).unwrap();
+        assert!(migrate_legacy_at(&base).unwrap().is_none());
+        assert!(!base.join(".devx-home").exists());
         let _ = std::fs::remove_dir_all(&base);
     }
 
@@ -470,6 +907,7 @@ mod tests {
         assert!(!custom.join("dbmind.db").exists());
         let pointer = std::fs::read_to_string(base.join(".devx-home")).unwrap();
         assert_eq!(pointer.trim(), custom.to_string_lossy().trim());
+        assert!(!base.join(".dbmind-home").exists(), "旧指针迁移完应清掉");
         assert!(!base.join(".devx").exists());
         let _ = std::fs::remove_dir_all(&base);
         let _ = std::fs::remove_dir_all(&custom);
