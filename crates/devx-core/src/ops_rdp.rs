@@ -597,6 +597,7 @@ pub fn start_rdp(host: &OpsHostSecret, opts: &RdpOptions) -> Result<RdpSession, 
     for flag in rdp_cli_flags(opts) {
         cmd.arg(flag);
     }
+    #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
         cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW，避免闪黑控制台
