@@ -622,13 +622,16 @@ fn ensure_webview_compat() {
     let _ = ();
 }
 
-/// 非 Windows 上，旧品牌 identifier 下的 WebView 会话 / 缓存目录迁到 DevX。
+/// 旧品牌 identifier 下的 WebView 会话 / 缓存目录迁到 DevX（全平台）。
 ///
-/// Windows 的 WebView2 数据本来就在 `~/.dbmind/webview`，随主数据目录迁移一起搬；
-/// macOS 的 WKWebView 按 bundle id 存放（`~/Library/WebKit/<id>` 等），
-/// Linux 上 Tauri 把 `~/.local/share/<id>` 指定为 WebView 数据目录。
+/// Windows 的 WebView2 profile 在 `%LOCALAPPDATA%\com.dbmind.desktop`（旧 Tauri 默认），
+/// 运行期自己的 WebView 数据另在 `~/.devx/webview`；macOS 的 WKWebView 按 bundle id
+/// 存放（`~/Library/WebKit/<id>` 等）；Linux 上 Tauri 把 `~/.local/share/<id>` /
+/// `~/.cache/<id>` 指定为 WebView 数据目录。
 ///
-/// 只在新目录不存在时整目录改名；失败只记日志、绝不阻断启动。
+/// 新目录不存在时整目录改名；新目录是空壳（例如安装器先建了空目录）时清掉空目录再改名；
+/// 两边都有内容时丢弃旧的缓存目录（里面只有会话/缓存，不含业务数据），确保旧品牌目录不残留。
+/// 失败只记日志、绝不阻断启动；下次启动会重试。
 fn migrate_legacy_webview_dirs() {
     let Some(home) = std::env::var_os("HOME")
         .or_else(|| std::env::var_os("USERPROFILE"))
@@ -649,6 +652,14 @@ fn migrate_legacy_webview_dirs() {
                 home.join(base).join("com.devx.desktop"),
             ));
         }
+        pairs.push((
+            home.join("Library/Saved Application State/com.dbmind.desktop.savedState"),
+            home.join("Library/Saved Application State/com.devx.desktop.savedState"),
+        ));
+        pairs.push((
+            home.join("Library/Preferences/com.dbmind.desktop.plist"),
+            home.join("Library/Preferences/com.devx.desktop.plist"),
+        ));
     }
     if cfg!(target_os = "linux") {
         let data = std::env::var_os("XDG_DATA_HOME")
@@ -666,9 +677,57 @@ fn migrate_legacy_webview_dirs() {
             cache.join("com.devx.desktop"),
         ));
     }
+    if cfg!(windows) {
+        let local = std::env::var_os("LOCALAPPDATA")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| home.join("AppData/Local"));
+        let roaming = std::env::var_os("APPDATA")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| home.join("AppData/Roaming"));
+        pairs.push((
+            local.join("com.dbmind.desktop"),
+            local.join("com.devx.desktop"),
+        ));
+        pairs.push((
+            roaming.join("com.dbmind.desktop"),
+            roaming.join("com.devx.desktop"),
+        ));
+    }
     for (old, new) in pairs {
-        if !old.is_dir() || new.exists() {
+        if !old.exists() {
             continue;
+        }
+        if new.exists() {
+            let new_is_empty_dir = new.is_dir()
+                && std::fs::read_dir(&new)
+                    .map(|mut rd| rd.next().is_none())
+                    .unwrap_or(false);
+            if new_is_empty_dir {
+                if let Err(err) = std::fs::remove_dir(&new) {
+                    append_shell_log(&format!(
+                        "清理空的新 WebView 目录 {} 失败（不影响启动）: {err}",
+                        new.display()
+                    ));
+                    continue;
+                }
+            } else {
+                let res = if old.is_dir() {
+                    std::fs::remove_dir_all(&old)
+                } else {
+                    std::fs::remove_file(&old)
+                };
+                match res {
+                    Ok(()) => append_shell_log(&format!(
+                        "已移除旧 WebView 缓存目录 {}（新目录已有数据）",
+                        old.display()
+                    )),
+                    Err(err) => append_shell_log(&format!(
+                        "移除旧 WebView 目录 {} 失败（不影响启动）: {err}",
+                        old.display()
+                    )),
+                }
+                continue;
+            }
         }
         match std::fs::rename(&old, &new) {
             Ok(()) => append_shell_log(&format!(
@@ -681,6 +740,284 @@ fn migrate_legacy_webview_dirs() {
                 old.display()
             )),
         }
+    }
+}
+
+/// 递归清理桌面 / 开始菜单 / 最近使用里名字含 `dbmind` 的快捷方式与目录（仅 Windows）。
+#[cfg(windows)]
+fn remove_legacy_entries_under(dir: &std::path::Path, depth: u8) {
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in rd.flatten() {
+        let name = entry.file_name();
+        let lower = name.to_string_lossy().to_lowercase();
+        let path = entry.path();
+        let is_dir = entry.file_type().map(|t| t.is_dir()).unwrap_or(false);
+        if lower.contains("dbmind") {
+            let res = if is_dir {
+                std::fs::remove_dir_all(&path)
+            } else {
+                std::fs::remove_file(&path)
+            };
+            match res {
+                Ok(()) => append_shell_log(&format!("已清理旧品牌条目 {}", path.display())),
+                Err(err) => append_shell_log(&format!(
+                    "清理旧品牌条目 {} 失败: {err}",
+                    path.display()
+                )),
+            }
+            continue;
+        }
+        if is_dir && depth > 0 {
+            remove_legacy_entries_under(&path, depth - 1);
+        }
+    }
+}
+
+/// Linux：清理用户级旧品牌入口（`~/.local/share/applications` / autostart 里的旧 desktop 文件）。
+#[cfg(target_os = "linux")]
+fn cleanup_legacy_linux_user_entries() {
+    let Some(home) = std::env::var_os("HOME").map(PathBuf::from) else {
+        return;
+    };
+    let xdg_data = std::env::var_os("XDG_DATA_HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| home.join(".local/share"));
+    let xdg_config = std::env::var_os("XDG_CONFIG_HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| home.join(".config"));
+    for dir in [xdg_data.join("applications"), xdg_config.join("autostart")] {
+        let Ok(rd) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in rd.flatten() {
+            let name = entry.file_name().to_string_lossy().to_lowercase();
+            if name.contains("dbmind") {
+                let path = entry.path();
+                let res = if path.is_dir() {
+                    std::fs::remove_dir_all(&path)
+                } else {
+                    std::fs::remove_file(&path)
+                };
+                match res {
+                    Ok(()) => append_shell_log(&format!("已清理旧品牌入口 {}", path.display())),
+                    Err(err) => append_shell_log(&format!(
+                        "清理旧品牌入口 {} 失败: {err}",
+                        path.display()
+                    )),
+                }
+            }
+        }
+    }
+}
+
+/// Windows：清理旧品牌残留的快捷方式（桌面 / 开始菜单 / 启动目录 / 最近使用）。
+/// 每次启动都跑一遍，幂等且开销很小（只扫描几个固定目录）。
+#[cfg(windows)]
+fn cleanup_legacy_windows_files() {
+    let mut roots: Vec<(PathBuf, u8)> = Vec::new();
+    if let Some(home) = std::env::var_os("USERPROFILE").map(PathBuf::from) {
+        roots.push((home.join("Desktop"), 1));
+    }
+    if let Some(public) = std::env::var_os("PUBLIC").map(PathBuf::from) {
+        roots.push((public.join("Desktop"), 1));
+    }
+    if let Some(appdata) = std::env::var_os("APPDATA").map(PathBuf::from) {
+        roots.push((appdata.join("Microsoft/Windows/Start Menu/Programs"), 2));
+        roots.push((appdata.join("Microsoft/Windows/Start Menu/Programs/Startup"), 1));
+        roots.push((appdata.join("Microsoft/Windows/Recent"), 0));
+    }
+    if let Some(programdata) = std::env::var_os("ProgramData").map(PathBuf::from) {
+        roots.push((programdata.join("Microsoft/Windows/Start Menu/Programs"), 2));
+        roots.push((programdata.join("Microsoft/Windows/Start Menu/Programs/Startup"), 1));
+    }
+    for (root, depth) in roots {
+        remove_legacy_entries_under(&root, depth);
+    }
+}
+
+/// Windows：升级自旧品牌后一次性清理注册表 / 目录里的 DBmind 残留（旧安装目录、
+/// `HKCU\Software\dbmind`、旧卸载项、旧文件关联 `.db` / OpenWith / MuiCache、
+/// 开始菜单磁贴元数据等）。用 PowerShell 做值枚举与删除，完成后写标记文件不再重复跑。
+#[cfg(windows)]
+fn cleanup_legacy_windows_brand() {
+    use std::os::windows::process::CommandExt;
+    let marker = devx_core::paths::home_dir().join(".legacy-brand-cleaned");
+    if marker.exists() {
+        return;
+    }
+    const SCRIPT: &str = r##"
+$ErrorActionPreference = 'SilentlyContinue'
+$dirs = New-Object System.Collections.Generic.List[string]
+function Add-LegacyDir([string]$p) {
+  if (-not [string]::IsNullOrWhiteSpace($p)) {
+    $dirs.Add($p.Trim().Trim('"').TrimEnd('\'))
+  }
+}
+foreach ($k in @('HKCU:\Software\dbmind\DBmind','HKLM:\Software\dbmind\DBmind','HKLM:\Software\WOW6432Node\dbmind\DBmind')) {
+  if (Test-Path -LiteralPath $k) { Add-LegacyDir ([string](Get-Item -LiteralPath $k).GetValue('')) }
+}
+foreach ($root in @('HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall','HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall','HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall')) {
+  if (-not (Test-Path -LiteralPath $root)) { continue }
+  Get-ChildItem -LiteralPath $root -ErrorAction SilentlyContinue | ForEach-Object {
+    $p = Get-ItemProperty -LiteralPath $_.PSPath -ErrorAction SilentlyContinue
+    if (($p.DisplayName -match '^\s*dbmind\s*$') -or ($_.PSChildName -match '^dbmind$')) {
+      Add-LegacyDir ([string]$p.InstallLocation)
+      $u = [string]$p.UninstallString
+      if ($u -and ($u -notmatch '(?i)msiexec')) {
+        $u = $u.Trim().Trim('"')
+        if ($u -match '^[A-Za-z]:\\') { Add-LegacyDir (Split-Path -Parent $u) }
+      }
+    }
+  }
+}
+foreach ($cmdKey in @('HKCU:\Software\Classes\DBmind Database\shell\open\command','HKCU:\Software\Classes\DBMind.Database\shell\open\command','HKLM:\Software\Classes\DBmind Database\shell\open\command','HKLM:\Software\Classes\DBMind.Database\shell\open\command')) {
+  if (Test-Path -LiteralPath $cmdKey) {
+    $cmd = [string](Get-Item -LiteralPath $cmdKey).GetValue('')
+    if ($cmd -match '^\s*"([^"]+)"') {
+      $exe = $Matches[1]
+      if ((Split-Path -Leaf $exe) -match '(?i)^dbmind') { Add-LegacyDir (Split-Path -Parent $exe) }
+    }
+  }
+}
+foreach ($p in @("$env:LOCALAPPDATA\DBmind","$env:APPDATA\DBmind","$env:ProgramFiles\DBmind","${env:ProgramFiles(x86)}\DBmind","$env:LOCALAPPDATA\Programs\DBmind")) {
+  Add-LegacyDir $p
+}
+foreach ($d in ($dirs | Select-Object -Unique)) {
+  if (-not $d) { continue }
+  if ($d -notmatch '^[A-Za-z]:\\') { continue }
+  if ((Split-Path -Leaf $d) -notmatch '(?i)^dbmind$') { continue }
+  if (Test-Path -LiteralPath $d) {
+    for ($i = 0; $i -lt 4; $i++) {
+      Remove-Item -LiteralPath $d -Recurse -Force -ErrorAction SilentlyContinue
+      if (-not (Test-Path -LiteralPath $d)) { break }
+      Start-Sleep -Milliseconds 300
+    }
+  }
+}
+foreach ($k in @(
+  'HKCU:\Software\dbmind','HKLM:\Software\dbmind','HKLM:\Software\WOW6432Node\dbmind',
+  'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\DBmind',
+  'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\DBmind',
+  'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\DBmind',
+  'HKCU:\Software\Classes\DBmind Database','HKCU:\Software\Classes\DBMind.Database',
+  'HKLM:\Software\Classes\DBmind Database','HKLM:\Software\Classes\DBMind.Database',
+  'HKCU:\Software\Classes\Applications\dbmind-desktop.exe'
+)) {
+  if (Test-Path -LiteralPath $k) { Remove-Item -LiteralPath $k -Recurse -Force -ErrorAction SilentlyContinue }
+}
+$db = 'HKCU:\Software\Classes\.db'
+if (Test-Path -LiteralPath $db) {
+  $item = Get-Item -LiteralPath $db
+  foreach ($n in @($item.GetValueNames())) {
+    $v = [string]$item.GetValue($n)
+    if ($n -eq '') {
+      if ($v -match '(?i)dbmind') { Set-Item -LiteralPath $db -Value 'DevX Database' -ErrorAction SilentlyContinue }
+    } elseif (($n -match '(?i)dbmind') -or ($v -match '(?i)dbmind')) {
+      Remove-ItemProperty -LiteralPath $db -Name $n -Force -ErrorAction SilentlyContinue
+    }
+  }
+  if (Test-Path -LiteralPath 'HKCU:\Software\Classes\DevX Database') {
+    $ct = [string](Get-ItemProperty -LiteralPath $db -Name 'Content Type' -ErrorAction SilentlyContinue).'Content Type'
+    if (-not $ct -or ($ct -match '(?i)dbmind')) {
+      Set-ItemProperty -LiteralPath $db -Name 'Content Type' -Value 'application/x-devx-database' -ErrorAction SilentlyContinue
+    }
+  }
+  foreach ($sub in @('OpenWithProgids','OpenWithList')) {
+    $sp = Join-Path $db $sub
+    if (-not (Test-Path -LiteralPath $sp)) { continue }
+    $si = Get-Item -LiteralPath $sp
+    foreach ($n in @($si.GetValueNames())) {
+      if (($n -match '(?i)dbmind') -or (([string]$si.GetValue($n)) -match '(?i)dbmind')) {
+        Remove-ItemProperty -LiteralPath $sp -Name $n -Force -ErrorAction SilentlyContinue
+      }
+    }
+    Get-ChildItem -LiteralPath $sp -ErrorAction SilentlyContinue | Where-Object { $_.PSChildName -match '(?i)dbmind' } | ForEach-Object {
+      Remove-Item -LiteralPath $_.PSPath -Recurse -Force -ErrorAction SilentlyContinue
+    }
+  }
+}
+$fe = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\.db'
+if (Test-Path -LiteralPath $fe) {
+  $owl = Join-Path $fe 'OpenWithList'
+  if (Test-Path -LiteralPath $owl) {
+    $oi = Get-Item -LiteralPath $owl
+    $removed = @()
+    foreach ($n in @($oi.GetValueNames())) {
+      if ($n -eq 'MRUList') { continue }
+      $v = [string]$oi.GetValue($n)
+      if (($n -match '(?i)dbmind') -or ($v -match '(?i)dbmind')) {
+        Remove-ItemProperty -LiteralPath $owl -Name $n -Force -ErrorAction SilentlyContinue
+        $removed += $n
+      }
+    }
+    if ($removed.Count -gt 0) {
+      $mru = [string]$oi.GetValue('MRUList')
+      if ($mru) {
+        $remain = @((Get-Item -LiteralPath $owl).GetValueNames())
+        $new = -join ($mru.ToCharArray() | Where-Object { ($remain -contains [string]$_) -and ($removed -notcontains [string]$_) })
+        if ($new) { Set-ItemProperty -LiteralPath $owl -Name 'MRUList' -Value $new -ErrorAction SilentlyContinue }
+        else { Remove-ItemProperty -LiteralPath $owl -Name 'MRUList' -Force -ErrorAction SilentlyContinue }
+      }
+    }
+  }
+  $owp = Join-Path $fe 'OpenWithProgids'
+  if (Test-Path -LiteralPath $owp) {
+    $pi = Get-Item -LiteralPath $owp
+    foreach ($n in @($pi.GetValueNames())) {
+      if (($n -match '(?i)dbmind') -or (([string]$pi.GetValue($n)) -match '(?i)dbmind')) {
+        Remove-ItemProperty -LiteralPath $owp -Name $n -Force -ErrorAction SilentlyContinue
+      }
+    }
+  }
+  $uc = Join-Path $fe 'UserChoice'
+  if (Test-Path -LiteralPath $uc) {
+    $choice = [string](Get-ItemProperty -LiteralPath $uc -ErrorAction SilentlyContinue).ProgId
+    if ($choice -match '(?i)dbmind') { Remove-Item -LiteralPath $uc -Recurse -Force -ErrorAction SilentlyContinue }
+  }
+}
+$mui = 'HKCU:\Software\Classes\Local Settings\Software\Microsoft\Windows\Shell\MuiCache'
+if (Test-Path -LiteralPath $mui) {
+  $mi = Get-Item -LiteralPath $mui
+  foreach ($n in @($mi.GetValueNames())) {
+    $v = [string]$mi.GetValue($n)
+    if (($n -match '(?i)dbmind') -or ($v -match '(?i)dbmind')) {
+      Remove-ItemProperty -LiteralPath $mui -Name $n -Force -ErrorAction SilentlyContinue
+    }
+  }
+}
+$cloud = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\CloudStore'
+if (Test-Path -LiteralPath $cloud) {
+  $hits = @(Get-ChildItem -LiteralPath $cloud -Recurse -ErrorAction SilentlyContinue | Where-Object { $_.PSChildName -match '(?i)dbmind' })
+  foreach ($h in $hits) { Remove-Item -LiteralPath $h.PSPath -Recurse -Force -ErrorAction SilentlyContinue }
+}
+$tiles = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Start\TileProperties'
+if (Test-Path -LiteralPath $tiles) {
+  $hits = @(Get-ChildItem -LiteralPath $tiles -ErrorAction SilentlyContinue | Where-Object { $_.PSChildName -match '(?i)dbmind' })
+  foreach ($h in $hits) { Remove-Item -LiteralPath $h.PSPath -Recurse -Force -ErrorAction SilentlyContinue }
+}
+"##;
+    let mut cmd = std::process::Command::new("powershell");
+    cmd.args([
+        "-NoProfile",
+        "-NonInteractive",
+        "-WindowStyle",
+        "Hidden",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-Command",
+        SCRIPT,
+    ]);
+    cmd.creation_flags(0x0800_0000);
+    let ok = cmd.status().map(|s| s.success()).unwrap_or(false);
+    if ok {
+        if let Some(parent) = marker.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        let _ = std::fs::write(&marker, b"1");
+    } else {
+        append_shell_log("旧品牌注册表清理失败（下次启动会重试）");
     }
 }
 
@@ -841,10 +1178,21 @@ fn main() {
     let _ = devx_core::paths::migrate_legacy_home();
     migrate_legacy_webview_dirs();
 
+    // Windows：清掉旧品牌的桌面 / 开始菜单 / 最近使用快捷方式（幂等，每次启动都扫）。
+    #[cfg(windows)]
+    cleanup_legacy_windows_files();
+    // Linux：清掉用户级旧品牌 desktop / autostart 入口（系统包由 deb 的 Conflicts/Replaces 移除）。
+    #[cfg(target_os = "linux")]
+    cleanup_legacy_linux_user_entries();
+
     // 必须在建窗口**之前**：WebView2 初始化时读这个环境变量，晚设无效。
     // 也必须在 ensure_java 之前——后者可能起子进程，别让它继承到脏值。
     ensure_webview_data_dir();
     ensure_webview_compat();
+
+    // Windows：升级自旧品牌时清理旧注册表 / 残留目录（一次性，带标记）。
+    #[cfg(windows)]
+    cleanup_legacy_windows_brand();
 
     // 每次启动自检一次（内部有 `.shortcuts-ensured` 标记，只补缺不覆盖用户操作）：
     // 覆盖「旧品牌 NSIS/WiX 升级后桌面只剩旧快捷方式」「用户主动删掉后不再重建」两种情况。

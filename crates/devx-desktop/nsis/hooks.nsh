@@ -2,7 +2,9 @@
 ;
 ; Goal: upgrading from the old brand "DBmind" (v2.x) must leave only DevX:
 ;   1. silently uninstall the old DBmind installation (NSIS or MSI entry),
-;   2. remove leftover DBmind shortcuts (desktop / Start Menu),
+;   2. remove the old DBmind install directories (including custom ones such as
+;      D:\app\DBmind), registry keys, file associations, shortcuts and WebView
+;      data so no "dbmind" remains on the machine (except the website domain),
 ;   3. make sure DevX desktop & Start Menu shortcuts exist even in silent /UPDATE
 ;      mode (Tauri skips shortcut creation in update mode, but a DBmind -> DevX
 ;      update has no DevX shortcut yet), so Windows Search finds "DevX".
@@ -19,7 +21,9 @@ Var DevxEntry
 Var DevxDisplay
 Var DevxIsLegacy
 Var DevxUninstall
+Var DevxUninstallDir
 Var DevxInstallLoc
+Var DevxOldDir
 Var DevxFirstChar
 Var DevxRet
 Var DevxWait
@@ -27,10 +31,50 @@ Var DevxCheck
 Var DevxPrevUpdateMode
 Var DevxCtxAll
 Var DevxTmp
+Var DevxLower
+Var DevxStrPos
 
-; Scan one uninstall registry root (HKCU / HKLM) and remove every legacy "DBmind" entry.
-; TAG must be a unique lowercase identifier (used to keep Goto labels unique).
-!macro DEVX_CLEAN_LEGACY_ROOT ROOT TAG
+; Remove a directory only when its leaf name is "dbmind" (case-insensitive) and
+; it is a rooted local path -- protects arbitrary paths from stale registry data
+; and never touches the current DevX install directory.
+!macro DEVX_PURGE_LEGACY_DIR DIR
+  StrCpy $DevxOldDir "${DIR}"
+  StrCpy $DevxFirstChar $DevxOldDir 1
+  ${If} $DevxFirstChar == '"'
+    StrCpy $DevxOldDir $DevxOldDir "" 1
+  ${EndIf}
+  StrCpy $DevxFirstChar $DevxOldDir 1 -1
+  ${If} $DevxFirstChar == '"'
+    StrCpy $DevxOldDir $DevxOldDir -1
+  ${EndIf}
+  StrCpy $DevxFirstChar $DevxOldDir 1 -1
+  ${If} $DevxFirstChar == '\'
+    StrCpy $DevxOldDir $DevxOldDir -1
+  ${EndIf}
+  StrCpy $DevxFirstChar $DevxOldDir 1 -1
+  ${If} $DevxFirstChar == '/'
+    StrCpy $DevxOldDir $DevxOldDir -1
+  ${EndIf}
+  ${If} $DevxOldDir != ""
+    ${GetFileName} $DevxOldDir $DevxTmp
+    ${StrCase} $DevxLower "$DevxTmp" "L"
+    ${If} $DevxLower == "dbmind"
+      RMDir /r "$DevxOldDir"
+      ${If} ${FileExists} "$DevxOldDir\*.*"
+        Sleep 300
+        RMDir /r "$DevxOldDir"
+      ${EndIf}
+      ${If} ${FileExists} "$DevxOldDir\*.*"
+        Sleep 500
+        RMDir /r "$DevxOldDir"
+      ${EndIf}
+    ${EndIf}
+  ${EndIf}
+!macroend
+
+; Scan one uninstall registry root and remove every legacy "DBmind" entry.
+; KEY is the uninstall subkey path; TAG must be a unique lowercase identifier.
+!macro DEVX_CLEAN_LEGACY_ROOT ROOT KEY TAG
   StrCpy $DevxPassCount 0
   devx_again_${TAG}:
   IntOp $DevxPassCount $DevxPassCount + 1
@@ -38,24 +82,27 @@ Var DevxTmp
   StrCpy $DevxScanAgain 0
   StrCpy $DevxScanIndex 0
   devx_enum_${TAG}:
-    EnumRegKey $DevxEntry ${ROOT} "Software\Microsoft\Windows\CurrentVersion\Uninstall" $DevxScanIndex
+    EnumRegKey $DevxEntry ${ROOT} "${KEY}" $DevxScanIndex
     StrCmp $DevxEntry "" devx_done_${TAG}
     IntOp $DevxScanIndex $DevxScanIndex + 1
-    ReadRegStr $DevxDisplay "${ROOT}" "Software\Microsoft\Windows\CurrentVersion\Uninstall\$DevxEntry" "DisplayName"
+    ReadRegStr $DevxDisplay "${ROOT}" "${KEY}\$DevxEntry" "DisplayName"
     StrCpy $DevxIsLegacy 0
-    StrCmp $DevxDisplay "DBmind" 0 devx_not_display_${TAG}
+    ${StrCase} $DevxTmp "$DevxDisplay" "L"
+    StrCmp $DevxTmp "dbmind" 0 devx_not_display_${TAG}
       StrCpy $DevxIsLegacy 1
       Goto devx_matched_check_${TAG}
     devx_not_display_${TAG}:
     StrCmp $DevxDisplay "" 0 devx_enum_${TAG}
-    StrCmp $DevxEntry "DBmind" 0 devx_enum_${TAG}
+    ${StrCase} $DevxTmp "$DevxEntry" "L"
+    StrCmp $DevxTmp "dbmind" 0 devx_enum_${TAG}
       StrCpy $DevxIsLegacy 1
     devx_matched_check_${TAG}:
     StrCmp $DevxIsLegacy 0 devx_enum_${TAG}
 
     StrCpy $DevxLegacyFound 1
-    ReadRegStr $DevxUninstall "${ROOT}" "Software\Microsoft\Windows\CurrentVersion\Uninstall\$DevxEntry" "UninstallString"
-    ReadRegStr $DevxInstallLoc "${ROOT}" "Software\Microsoft\Windows\CurrentVersion\Uninstall\$DevxEntry" "InstallLocation"
+    ReadRegStr $DevxUninstall "${ROOT}" "${KEY}\$DevxEntry" "UninstallString"
+    ReadRegStr $DevxInstallLoc "${ROOT}" "${KEY}\$DevxEntry" "InstallLocation"
+    StrCpy $DevxUninstallDir ""
 
     ; MSI entries are keyed by ProductCode GUID ({...})
     StrCpy $DevxFirstChar $DevxEntry 1
@@ -67,12 +114,13 @@ Var DevxTmp
     devx_noquote_${TAG}:
     StrCmp $DevxUninstall "" devx_wait_done_${TAG}
     IfFileExists "$DevxUninstall" 0 devx_wait_done_${TAG}
+      ${GetParent} $DevxUninstall $DevxUninstallDir
       ExecWait '"$DevxUninstall" /S' $DevxRet
       ; NSIS uninstaller copies itself to %TEMP% and returns immediately;
       ; wait until it removes its uninstall registry key (max ~20s).
       StrCpy $DevxWait 0
       devx_wait_${TAG}:
-        ReadRegStr $DevxCheck "${ROOT}" "Software\Microsoft\Windows\CurrentVersion\Uninstall\$DevxEntry" "DisplayName"
+        ReadRegStr $DevxCheck "${ROOT}" "${KEY}\$DevxEntry" "DisplayName"
         StrCmp $DevxCheck "" devx_wait_done_${TAG}
         IntOp $DevxWait $DevxWait + 1
         IntCmp $DevxWait 70 devx_wait_done_${TAG} devx_wait_sleep_${TAG} devx_wait_done_${TAG}
@@ -85,8 +133,11 @@ Var DevxTmp
       ExecWait '"$SYSDIR\msiexec.exe" /x $DevxEntry /qn /norestart' $DevxRet
 
     devx_wait_done_${TAG}:
+    ; Remove leftover install directories (e.g. D:\app\DBmind, %LOCALAPPDATA%\DBmind)
+    !insertmacro DEVX_PURGE_LEGACY_DIR "$DevxInstallLoc"
+    !insertmacro DEVX_PURGE_LEGACY_DIR "$DevxUninstallDir"
     ; Remove the legacy uninstall key even if the old uninstaller failed/left it behind
-    DeleteRegKey ${ROOT} "Software\Microsoft\Windows\CurrentVersion\Uninstall\$DevxEntry"
+    DeleteRegKey ${ROOT} "${KEY}\$DevxEntry"
     StrCpy $DevxScanAgain 1
     Goto devx_done_${TAG}
 
@@ -107,10 +158,14 @@ Var DevxTmp
   Delete "$DESKTOP\DBmind.lnk"
   Delete "$SMPROGRAMS\DBmind.lnk"
   RMDir /r "$SMPROGRAMS\DBmind"
+  Delete "$SMSTARTUP\DBmind.lnk"
+  Delete "$APPDATA\Microsoft\Windows\Recent\DBmind*.lnk"
+  Delete "$APPDATA\Microsoft\Windows\Recent\dbmind*.lnk"
   SetShellVarContext all
   Delete "$DESKTOP\DBmind.lnk"
   Delete "$SMPROGRAMS\DBmind.lnk"
   RMDir /r "$SMPROGRAMS\DBmind"
+  Delete "$SMSTARTUP\DBmind.lnk"
   ${If} $DevxCtxAll = 1
     SetShellVarContext all
   ${Else}
@@ -120,6 +175,16 @@ Var DevxTmp
 
 !macro NSIS_HOOK_PREINSTALL
   StrCpy $DevxLegacyFound 0
+
+  ; If /UPDATE inherited a DBmind-named install directory (e.g. a DevX registry
+  ; entry still pointing at ...\DBmind), install to a clean DevX directory.
+  ${GetFileName} $INSTDIR $DevxTmp
+  ${StrCase} $DevxLower "$DevxTmp" "L"
+  ${If} $DevxLower == "dbmind"
+    StrCpy $INSTDIR "$LOCALAPPDATA\DevX"
+    CreateDirectory "$INSTDIR"
+    SetOutPath "$INSTDIR"
+  ${EndIf}
 
   ; Stop old DBmind processes (hidden helper, no console window).
   ; The installer itself may have been spawned by dbmind-desktop.exe, so never
@@ -134,15 +199,70 @@ Var DevxTmp
   nsExec::ExecToLog '"$SYSDIR\taskkill.exe" /F /IM dbmind.exe /T'
   Pop $DevxTmp
 
-  !insertmacro DEVX_CLEAN_LEGACY_ROOT HKCU hkcu
-  !insertmacro DEVX_CLEAN_LEGACY_ROOT HKLM hklm
+  !insertmacro DEVX_CLEAN_LEGACY_ROOT HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall" hkcu
+  !insertmacro DEVX_CLEAN_LEGACY_ROOT HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall" hklm
+  !insertmacro DEVX_CLEAN_LEGACY_ROOT HKLM "Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall" wow
+
+  ; Old install directories recorded by previous versions
+  ReadRegStr $DevxTmp HKCU "Software\dbmind\DBmind" ""
+  !insertmacro DEVX_PURGE_LEGACY_DIR "$DevxTmp"
+  ReadRegStr $DevxTmp HKLM "Software\dbmind\DBmind" ""
+  !insertmacro DEVX_PURGE_LEGACY_DIR "$DevxTmp"
+  ReadRegStr $DevxTmp HKLM "Software\WOW6432Node\dbmind\DBmind" ""
+  !insertmacro DEVX_PURGE_LEGACY_DIR "$DevxTmp"
+  !insertmacro DEVX_PURGE_LEGACY_DIR "$LOCALAPPDATA\DBmind"
+  !insertmacro DEVX_PURGE_LEGACY_DIR "$APPDATA\DBmind"
+  !insertmacro DEVX_PURGE_LEGACY_DIR "$PROGRAMFILES\DBmind"
+  !insertmacro DEVX_PURGE_LEGACY_DIR "$PROGRAMFILES64\DBmind"
+  !insertmacro DEVX_PURGE_LEGACY_DIR "$LOCALAPPDATA\Programs\DBmind"
+
+  ; Old brand registry keys and file associations
+  DeleteRegKey HKCU "Software\dbmind"
+  DeleteRegKey HKLM "Software\dbmind"
+  DeleteRegKey HKLM "Software\WOW6432Node\dbmind"
+  DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\DBmind"
+  DeleteRegKey HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\DBmind"
+  DeleteRegKey HKLM "Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\DBmind"
+  DeleteRegKey HKCU "Software\Classes\DBmind Database"
+  DeleteRegKey HKCU "Software\Classes\DBMind.Database"
+  DeleteRegKey HKLM "Software\Classes\DBmind Database"
+  DeleteRegKey HKLM "Software\Classes\DBMind.Database"
+  DeleteRegKey HKCU "Software\Classes\Applications\dbmind-desktop.exe"
+  DeleteRegKey HKCU "Software\Classes\.db\OpenWithList\dbmind-desktop.exe"
+  DeleteRegValue HKCU "Software\Classes\.db\OpenWithProgids" "DBmind Database"
+  DeleteRegValue HKCU "Software\Classes\.db\OpenWithProgids" "DBMind.Database"
+  DeleteRegValue HKCU "Software\Classes\.db" "DBMind Database_backup"
+  DeleteRegValue HKCU "Software\Classes\.db" "DBmind Database_backup"
+  ; The old installer also stored backup values whose *data* names DBmind
+  ReadRegStr $DevxTmp HKCU "Software\Classes\.db" "Database File_backup"
+  ${StrCase} $DevxLower "$DevxTmp" "L"
+  ${StrLoc} $DevxStrPos $DevxLower "dbmind" ">"
+  ${If} $DevxStrPos != ""
+    DeleteRegValue HKCU "Software\Classes\.db" "Database File_backup"
+  ${EndIf}
+  ; MIME type of .db was application/x-dbmind-database
+  ReadRegStr $DevxTmp HKCU "Software\Classes\.db" "Content Type"
+  ${StrCase} $DevxLower "$DevxTmp" "L"
+  ${StrLoc} $DevxStrPos $DevxLower "dbmind" ">"
+  ${If} $DevxStrPos != ""
+    WriteRegStr HKCU "Software\Classes\.db" "Content Type" "application/x-devx-database"
+  ${EndIf}
 
   ; Leftovers when the old uninstaller did not remove them
   !insertmacro DEVX_DELETE_OLD_SHORTCUTS
-  DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\DBmind"
-  DeleteRegKey HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\DBmind"
-  ; Default legacy install dir (never the current DevX dir)
-  RMDir /r "$LOCALAPPDATA\DBmind"
+
+  ; Legacy WebView2 profile directory: move to the DevX identifier when the
+  ; target is absent/empty, otherwise drop the old cache directory.
+  StrCpy $DevxTmp "$LOCALAPPDATA\com.devx.desktop"
+  ${If} ${FileExists} "$DevxTmp\*.*"
+    RMDir /r "$LOCALAPPDATA\com.dbmind.desktop"
+  ${Else}
+    RMDir "$DevxTmp"
+    Rename "$LOCALAPPDATA\com.dbmind.desktop" "$DevxTmp"
+    ${If} ${FileExists} "$LOCALAPPDATA\com.dbmind.desktop\*.*"
+      RMDir /r "$LOCALAPPDATA\com.dbmind.desktop"
+    ${EndIf}
+  ${EndIf}
 !macroend
 
 !macro NSIS_HOOK_POSTINSTALL

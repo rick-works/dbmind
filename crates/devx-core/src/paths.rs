@@ -164,16 +164,37 @@ fn pointer_points_to(pointer_file: &Path, target: &Path) -> bool {
 }
 
 /// 迁移主体（`base` 是用户主目录；抽成入参只为可测，不碰真实 `~/.devx`）。
+/// 历史版本把旧品牌库备份成 `legacy-dbmind-<stamp>.db`；品牌清理后统一改成
+/// `legacy-2x-<stamp>.db`，文件内容不变、不覆盖已有目标。
+fn rename_legacy_backup_files(dir: &Path) {
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in rd.flatten() {
+        let name = entry.file_name();
+        let name_str = name.to_string_lossy();
+        let Some(rest) = name_str.strip_prefix("legacy-dbmind-") else {
+            continue;
+        };
+        let target = dir.join(format!("legacy-2x-{rest}"));
+        if !target.exists() {
+            let _ = std::fs::rename(entry.path(), &target);
+        }
+    }
+}
+
 fn migrate_legacy_at(base: &Path) -> std::io::Result<Option<String>> {
     let new_default = base.join(".devx");
     let old_default = base.join(".dbmind");
     let legacy_pointer = base.join(".dbmind-home");
     let new_pointer = base.join(".devx-home");
+    rename_legacy_backup_files(&new_default.join("backups"));
 
     // ① `.devx-home` 已指向真正的自定义目录：尊重用户选择，不迁移（顺手清掉旧指针）
     if let Some(custom) = read_pointer(&new_pointer) {
         if !same_dir_path(&custom, &old_default) {
             let _ = std::fs::remove_file(&legacy_pointer);
+            rename_legacy_backup_files(&custom.join("backups"));
             return Ok(None);
         }
     }
@@ -184,6 +205,7 @@ fn migrate_legacy_at(base: &Path) -> std::io::Result<Option<String>> {
             if migrate_dir_in_place(&custom)? {
                 std::fs::write(&new_pointer, custom.to_string_lossy().as_bytes())?;
                 let _ = std::fs::remove_file(&legacy_pointer);
+                rename_legacy_backup_files(&custom.join("backups"));
                 return Ok(Some(custom.display().to_string()));
             }
             return Ok(None);
@@ -200,6 +222,7 @@ fn migrate_legacy_at(base: &Path) -> std::io::Result<Option<String>> {
         if old_ptr_to_old {
             let _ = std::fs::remove_file(&legacy_pointer);
         }
+        rename_legacy_backup_files(&new_default.join("backups"));
         return Ok(Some(format!(
             "{} → {}",
             old_default.display(),
@@ -467,7 +490,7 @@ fn migrate_default_dir(old: &Path, new: &Path) -> std::io::Result<bool> {
 
     // 旧品牌 `dbmind.db` 若没被当成活动库搬走，一律备份保留（旧版重跑后可能又写过它）
     if old_legacy_real && !moved_legacy_as_active {
-        backup_db_set(old, "dbmind.db", &backups, &format!("legacy-dbmind-{stamp}.db"))?;
+        backup_db_set(old, "dbmind.db", &backups, &format!("legacy-2x-{stamp}.db"))?;
         changed = true;
     } else if moved_legacy_as_active {
         // 搬走主文件与 wal/shm 后清掉残留（源侧没有的旁文件）
@@ -719,7 +742,7 @@ mod tests {
 
         assert!(migrate_legacy_at(&base).unwrap().is_some());
         assert_eq!(std::fs::read_to_string(new.join("devx.db")).unwrap(), "new-db");
-        let backup = find_backup(&new.join("backups"), "legacy-dbmind-");
+        let backup = find_backup(&new.join("backups"), "legacy-2x-");
         assert_eq!(std::fs::read_to_string(&backup).unwrap(), "legacy-db");
         assert_eq!(std::fs::read_to_string(new.join("work/a.sql")).unwrap(), "select 1");
         assert!(!base.join(".dbmind").exists());
@@ -800,7 +823,7 @@ mod tests {
         assert_eq!(std::fs::read_to_string(new.join("devx.db")).unwrap(), "live-devx");
         assert_eq!(std::fs::read_to_string(new.join("devx.db-wal")).unwrap(), "live-wal");
         // 旧品牌库连同 WAL 被备份保留
-        let bak = find_backup(&new.join("backups"), "legacy-dbmind-");
+        let bak = find_backup(&new.join("backups"), "legacy-2x-");
         assert_eq!(std::fs::read_to_string(&bak).unwrap(), "old-legacy");
         let bak_wal = sidecar_path(&bak, "-wal");
         assert_eq!(std::fs::read_to_string(&bak_wal).unwrap(), "old-legacy-wal");
@@ -877,7 +900,7 @@ mod tests {
 
         assert!(migrate_legacy_at(&base).unwrap().is_some());
         assert_eq!(std::fs::read_to_string(base.join(".devx/devx.db-wal")).unwrap(), "new-wal-data");
-        let bak = find_backup(&base.join(".devx/backups"), "legacy-dbmind-");
+        let bak = find_backup(&base.join(".devx/backups"), "legacy-2x-");
         assert_eq!(std::fs::read_to_string(&bak).unwrap(), "legacy-db");
         let _ = std::fs::remove_dir_all(&base);
     }
@@ -911,6 +934,32 @@ mod tests {
         assert!(!base.join(".devx").exists());
         let _ = std::fs::remove_dir_all(&base);
         let _ = std::fs::remove_dir_all(&custom);
+    }
+
+    #[test]
+    fn renames_legacy_backup_files_to_clean_brand_name() {
+        let base = temp_base("bakrename");
+        let backups = base.join(".devx/backups");
+        put(&backups.join("legacy-dbmind-1700000000.db"), "old-db");
+        put(&backups.join("legacy-dbmind-1700000000.db-wal"), "old-wal");
+        put(&backups.join("legacy-devx-1700000000.db"), "keep-name");
+
+        assert!(migrate_legacy_at(&base).unwrap().is_none());
+        assert!(!backups.join("legacy-dbmind-1700000000.db").exists());
+        assert!(!backups.join("legacy-dbmind-1700000000.db-wal").exists());
+        assert_eq!(
+            std::fs::read_to_string(backups.join("legacy-2x-1700000000.db")).unwrap(),
+            "old-db"
+        );
+        assert_eq!(
+            std::fs::read_to_string(backups.join("legacy-2x-1700000000.db-wal")).unwrap(),
+            "old-wal"
+        );
+        assert_eq!(
+            std::fs::read_to_string(backups.join("legacy-devx-1700000000.db")).unwrap(),
+            "keep-name"
+        );
+        let _ = std::fs::remove_dir_all(&base);
     }
 
     #[test]
