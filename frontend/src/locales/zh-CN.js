@@ -2518,7 +2518,7 @@ export default {
   'settings.about.rel1.version': 'v3.0.2',
   'settings.about.rel1.level': 'patch',
   'settings.about.rel1.date': '2026-12-25',
-  'settings.about.rel1.note1': '旧版 DBmind 2.x 升级后彻底换成 DevX：Windows 安装器自动静默卸载旧版 DBmind（NSIS 与 MSI 安装都能识别），清掉旧的桌面 / 开始菜单快捷方式并补上 DevX 的快捷方式，桌面图标、应用列表和系统搜索都只见到 DevX；macOS 旧 DBmind.app 首次启动自动改名为 DevX.app，Linux deb 声明与旧 dbmind 包冲突并替换。',
+  'settings.about.rel1.note1': '旧版 DBmind 2.x 升级后彻底变成 DevX：Windows 安装器自动静默卸载旧版 DBmind（NSIS 与 MSI 安装都能识别），清理旧的桌面 / 开始菜单快捷方式并补上 DevX 的桌面与开始菜单快捷方式，桌面图标、应用列表和 Windows 搜索都只见到 DevX；macOS 旧 DBmind.app 首次启动自动改名为 DevX.app，Linux deb 声明与旧 dbmind 包冲突并替换。',
   'settings.about.rel1.note2': '修复 3.0.0 升级时旧数据没搬全：指向默认目录的 .dbmind-home 曾被误判为自定义目录，只把库文件改名留在 ~/.dbmind，驱动、插件、提示词、任务、备份、日志、证书、令牌与 WebView 数据都留在旧目录；现在整目录并入 ~/.devx，并修正多余的 .devx-home / .dbmind-home 指针。',
   'settings.about.rel1.note3': '迁移不丢数据：两边都有数据库时较新的一份作为当前库，另一份连同 WAL 备份到 ~/.devx/backups/；旧品牌 dbmind.db 备份为 legacy-dbmind-*.db，同名冲突文件保留较新内容、另一份进备份，旧 WebView 缓存单独存档；迁移可重复执行，清不空的旧目录会保留不删。',
   'settings.about.rel1.note4': '全平台同步改造：Windows NSIS 在线升级（/S /UPDATE /R）同样会补建 DevX 快捷方式，MSI 继承旧版 DBmind 的 UpgradeCode 以便升级时替换旧版本；macOS 与 Linux 除整目录迁移与旧品牌清理外，旧标识 com.dbmind.desktop 下的 WebView 会话与缓存目录也会并入 DevX。',
